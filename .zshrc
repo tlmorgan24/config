@@ -735,6 +735,16 @@ fr() { _for_each_record r "$@"; }
 # the arguments change.
 fl() { _for_each_record l $'\n' "$@"; }
 
+# Usage: `fw <code> [files]`
+#
+# fw stands for "For each Word".
+#
+# fr with any run of whitespace as the separator, with the word in $w ($s is the whitespace that
+# followed it). Ignores leading whitespace, so there are no empty words. My syntax highlighting (in
+# syntax-highlighting.zsh) colours <code> as shell code, so update it to match if the arguments
+# change.
+fw() { _for_each_record w '\s+' '[[ -n $w ]] || continue; '"$1" "${@:2}"; }
+
 # Usage: `br <sep> <code> [files]`
 #
 # br stands for "Batch Records".
@@ -755,6 +765,16 @@ br() { _batch_records r "$@"; }
 # mkdir. As with fl, a literal newline lets p skip the slower regex splitting. My syntax highlighting (in
 # syntax-highlighting.zsh) colours <code> as shell code, so update it to match if the arguments change.
 bl() { _batch_records l $'\n' "$@"; }
+
+# Usage: `bw <code> [files]`
+#
+# bw stands for "Batch Words".
+#
+# The batch counterpart of fw: run the code once, with every word in the array $w. As with fw, there
+# are no empty words, and as with bl, doesn't run the code if there are none. My syntax highlighting
+# (in syntax-highlighting.zsh) colours <code> as shell code, so update it to match if the arguments
+# change.
+bw() { _batch_records w '\s+' 'w=("${(@)w:#}"); (( $#w )) || return 0; '"$1" "${@:2}"; }
 
 alias python='python3'
 alias pip='pip3'

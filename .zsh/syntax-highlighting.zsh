@@ -192,7 +192,7 @@ _zsh_highlight_main_highlighter_highlight_double_quote() {
   done
 }
 
-# Colour the shell code given to my ff, fr, fl, bf, br and bl functions (in .zshrc), which they run with eval, as the
+# Colour the shell code given to my ff, fr, fl, fw, bf, br, bl and bw functions (in .zshrc), which they run with eval, as the
 # shell's own code, as zsh-syntax-highlighting colours the code in a `$( )`. This wraps the plugin's internal
 # (undocumented) function that colours a list of commands, so a plugin upgrade could stop it working (see the
 # pathunderline highlighter below for what to do then). Once the plugin's function has coloured the whole command line,
@@ -202,7 +202,7 @@ _zsh_highlight_main_highlighter_highlight_double_quote() {
 # would expand first. The highlighters below then see the code as more commands, as in a `$( )`, and colour it as they
 # colour the rest, e.g. its regexes.
 #
-# If the arguments of ff, fr, fl, bf, br or bl change, update _zsh_highlight_code_command to match.
+# If the arguments of ff, fr, fl, fw, bf, br, bl or bw change, update _zsh_highlight_code_command to match.
 typeset -gA _zsh_highlight_code_words  # The code's words: start -> "end <how many of the results are the word's own>"
 typeset -gi _zsh_highlight_code_busy  # Whether the code is being looked for, so the function's own calls are left alone
 functions[_zsh_highlight_code_list_plain]=$functions[_zsh_highlight_main_highlighter_highlight_list]
@@ -217,7 +217,7 @@ _zsh_highlight_main_highlighter_highlight_list() {
     ret=$? saved=$REPLY
     _zsh_highlight_code_words=()
     # Unless there can't be any, as is quick to rule out
-    [[ $BUFFER == *[fb][frl]* ]] || (( ${#${(M)aliases:#*[fb][frl]*}} )) && _zsh_highlight_code_expand
+    [[ $BUFFER == *[fb][frlw]* ]] || (( ${#${(M)aliases:#*[fb][frlw]*}} )) && _zsh_highlight_code_expand
     REPLY=$saved
   } always {
     _zsh_highlight_code_busy=0
@@ -225,7 +225,7 @@ _zsh_highlight_main_highlighter_highlight_list() {
   return ret
 }
 
-# Add the results for the shell code in the arguments of ff, fr, fl, bf, br and bl to $reply, the results of the
+# Add the results for the shell code in the arguments of ff, fr, fl, fw, bf, br, bl and bw to $reply, the results of the
 # plugin's function (as "start end style" triples, the style being a name in ZSH_HIGHLIGHT_STYLES), each straight after
 # those of the code's word, and note the words in _zsh_highlight_code_words. This runs in the main highlighter's paint
 # function (with its options and variables, which the plugin's function needs).
@@ -261,7 +261,7 @@ _zsh_highlight_code_expand() {
         nested+=($(( positions[i] - 1 )) $positions[k] $style)
       done
     done
-    # The code can have its own ff, fr, fl, bf, br and bl in.
+    # The code can have its own ff, fr, fl, fw, bf, br, bl and bw in.
     reply=("${nested[@]}")
     _zsh_highlight_code_expand
     triples[3*after-2,3*after-3]=("${reply[@]}")
@@ -282,19 +282,19 @@ _zsh_highlight_code_list() {
 
 # Usage: `_zsh_highlight_code_command <start> <end> <after precommand> <start:end>...`
 #
-# If the command at `$BUFFER[start+1,end]` is ff, fr, fl, bf, br or bl, add the word of its arguments (the `start:end`
+# If the command at `$BUFFER[start+1,end]` is ff, fr, fl, fw, bf, br, bl or bw, add the word of its arguments (the `start:end`
 # words) that's the code to $found (the caller's), as "start end".
 _zsh_highlight_code_command() {
   emulate -L zsh
   local name
   local -a values starts ends
   local -i i
-  _zsh_highlight_command_args '(ff|fr|fl|bf|br|bl)' "$@" || return
+  _zsh_highlight_command_args '(ff|fr|fl|fw|bf|br|bl|bw)' "$@" || return
   (( $+functions[$name] )) || return
   case $name in
     (ff|bf) i=$#values ;;  # `ff [fd args] <code>`, and bf alike
     (fr|br) i=2 ;;  # `fr <sep> <code> [files]`, and br alike
-    (fl|bl) i=1 ;;  # `fl <code> [files]`, and bl alike
+    (fl|fw|bl|bw) i=1 ;;  # `fl <code> [files]`, and fw, bl and bw alike
   esac
   (( i >= 1 && i <= $#values && starts[i] >= 0 )) && found+=("$starts[i] $ends[i]")
 }
@@ -587,7 +587,7 @@ _zsh_highlight_highlighter_rainbow_paint() {
   for entry in $_zsh_highlight__highlighter_main_cache; do  # Entries are "start end style ...".
     fields=(${(s: :)entry})
     style=${fields[3]%,} text=$BUFFER[fields[1]+1,fields[2]]
-    # The string that the shell code given to ff, fr, fl, bf, br or bl is in doesn't count, as the code's own entries
+    # The string that the shell code given to ff, fr, fl, fw, bf, br, bl or bw is in doesn't count, as the code's own entries
     # follow.
     if (( ! code_entries )); then
       code=$_zsh_highlight_code_words[$fields[1]]
@@ -640,7 +640,7 @@ _zsh_highlight_highlighter_rainbow_paint() {
 # or -g (for fd) for none. Only arguments that reach the command as typed (bar quotes and backslashes) are coloured, so
 # not ones with a `$var`, `$(command)`, glob etc in. Like the highlighters above, this relies on the main highlighter's
 # cache, which lists the words in order, including those of commands in `$( )` and `<( )` and in the shell code given to
-# ff, fr, fl, bf, br and bl (and the rainbow highlighter's, so a regex's brackets carry on the depth of the brackets
+# ff, fr, fl, fw, bf, br, bl and bw (and the rainbow highlighter's, so a regex's brackets carry on the depth of the brackets
 # around it).
 #
 # If the options of p, shuffle, fr, br, ff or bf change, update the parsing of them below to match, and if the grammar
@@ -658,7 +658,7 @@ _zsh_highlight_highlighter_regex_paint() {
 # "start end style ..."), as `<function> <start> <end> <after precommand> <start:end>...`: the command's word is at
 # `$BUFFER[start+1,end]`, it follows a precommand or not (1 or 0, as aliases aren't expanded after one, e.g.
 # `sudo grep`), and its arguments are the `start:end` words. The entries list the words in order, including those of
-# commands in `$( )` and `<( )`, and in the shell code given to ff, fr, fl, bf, br and bl (as noted in
+# commands in `$( )` and `<( )`, and in the shell code given to ff, fr, fl, fw, bf, br, bl and bw (as noted in
 # _zsh_highlight_code_words, see above), which are commands of their own.
 _zsh_highlight_commands() {
   emulate -L zsh

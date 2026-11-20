@@ -116,6 +116,10 @@ The differences I am aware of at the time of writing are:
 
 ## Zsh
 
+### Settings
+
+I keep `SH_WORD_SPLIT` and `GLOB_SUBST` off, and set IFS to be `\n`. This means word splitting never occurs for parameter expansion, and only splits at newlines for command substitution. This is because my commands which output a list of items generally output one item per line (if a line has spaces, it is still the same item). If you do ever want arguments to be split on whitespace, can use my custom `bw` command as alternative (below).
+
 ### Search and navigation
 
 * `fzf` - each line of its stdin becomes an option you can choose from interactively. Type to fuzzy search, navigate options with up/down arrows, then choose one by pressing enter. The chosen option then gets passed to its stdout.
@@ -158,7 +162,8 @@ Note the `cp`/`mv`/`rm` protections only apply to commands the shell itself runs
 * `ff [fd args] <code>` - "for each file": runs arbitrary shell code for each file/directory `fd` finds, with the path in `$f`. E.g. `ff -e md 'echo $f; head -1 $f'` prints each Markdown file's name and first line.
 * `fr <sep> <code> [files]` - "for each record": like `ff`, but for records split on a regex (as with `p -R`), with the record (excluding separator) in `$r` and the separator that ended it in `$s`. Reads stdin if no files given. E.g. `printf 'a,b,c' | fr , 'echo "item: $r"'`.
 * `fl <code> [files]` - "for each line": `fr` with a newline separator, but with the line in `$l`. E.g. `fl 'mkdir $l' names.txt` makes a directory for each line.
-* `bf [fd args] <code>` / `br <sep> <code> [files]` / `bl <code> [files]` - "batch files/records/lines": like `ff`/`fr`/`fl`, but run the code once, with all the paths/records/lines in the array `$f`/`$r`/`$l` (and no `$s`). Can then make use of the fact that providing an array (without extra quotes) in Zsh passes each element as its own argument. E.g., while `ff -e md 'wc -l $f'` runs `wc` once per file (`wc -l file1`, `wc -l file2`, ...), `bf -e md 'wc -l $f'` runs it once on all of them (`wc -l file1 file2 ...`). This is like `fd -x` vs `fd -X`.
+* `fw <code> [files]` - "for each word": `fr` with whitespace separator, but with the word in `$w`. Ignores leading whitespace, so there are no empty words.
+* `bf [fd args] <code>` / `br <sep> <code> [files]` / `bl <code> [files]` / `bw <code> [files]` - "batch files/records/lines/words": like `ff`/`fr`/`fl`/`fw`, but run the code once, with all the paths/records/lines/words in the array `$f`/`$r`/`$l`/`$w` (and no `$s`). Can then make use of the fact that providing an array (without extra quotes) in Zsh passes each element as its own argument. E.g., while `ff -e md 'wc -l $f'` runs `wc` once per file (`wc -l file1`, `wc -l file2`, ...), `bf -e md 'wc -l $f'` runs it once on all of them (`wc -l file1 file2 ...`). This is like `fd -x` vs `fd -X`.
 
 Limitations of `ff`/`fr`/`fl`/`bf`/`br`/`bl`:
 * Single-quote the code, otherwise the shell expands `$f` etc. before the function sees it.
