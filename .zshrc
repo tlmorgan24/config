@@ -2515,6 +2515,10 @@ bindkey $'\e[101;9u' edit-command-line-highlighted
 # Bind redo (undo is already the response to '^_', so needs no binding).
 bindkey '^[/' redo
 
-# Highlight the syntax of the command being typed. This must stay at the very end of this file
-# (zsh-syntax-highlighting's docs require it to be sourced after everything else that defines zle widgets).
+# Highlight the syntax of the command being typed. Load this after everything that defines zle widgets,
+# as required by zsh-syntax-highlighting.
 source ~/.zsh/syntax-highlighting.zsh
+
+# Split unquoted command substitution on newlines, preserving spaces and tabs. Set this after
+# third-party initialisations. Functions defined above but called later still see this updated IFS.
+IFS=$'\n'
