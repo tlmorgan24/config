@@ -724,7 +724,7 @@ _zsh_highlight_commands() {
 # Run the function given to _zsh_highlight_commands for the command at the current level (in its variables), if any,
 # then clear the level for the next command.
 _zsh_highlight_commands_end() {
-  [[ -n $command_words[level] ]] && $callback ${=command_words[level]} $precommand[level] ${=arguments[level]}
+  [[ -n $command_words[level] ]] && $callback ${(s: :)command_words[level]} $precommand[level] ${(s: :)arguments[level]}
   command_words[level]= precommand[level]=0 arguments[level]= redirected[level]=0
 }
 
@@ -1043,7 +1043,7 @@ _zsh_highlight_regex_command() {
       (( extended )) || found=() ;;
   esac
   for item in $found; do
-    fields=(${=item})
+    fields=(${(s: :)item})
     i=$fields[1] k=$fields[2] kind=$fields[3]
     (( i <= $#values && starts[i] >= 0 )) || continue
     _zsh_highlight_regex_unquote $starts[i] $ends[i] || continue

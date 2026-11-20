@@ -1137,7 +1137,7 @@ restore() {
   if [[ -z $p ]]; then
     local snap
     snap=$(git stash create 2>/dev/null)
-    [[ -n $snap ]] && git update-ref --create-reflog -m "restore snapshot: ${orig[*]}" \
+    [[ -n $snap ]] && git update-ref --create-reflog -m "restore snapshot: ${(j: :)orig}" \
       refs/restore-snapshot "$snap"
   fi
 
@@ -1476,7 +1476,7 @@ _fzf_help() {
       args+=(${(q)arg})
     fi
   done
-  REPLY="${code}"'[[ -n $FZF_SEARCH_STATE && ! -e $FZF_SEARCH_STATE/case-sensitive ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌃i|"; '"zsh -f ${(q)HOME}/.zsh/fzf-help.zsh $args"
+  REPLY="${code}"'[[ -n $FZF_SEARCH_STATE && ! -e $FZF_SEARCH_STATE/case-sensitive ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌃i|"; '"zsh -f ${(q)HOME}/.zsh/fzf-help.zsh ${(j: :)args}"
   reply=(
     --border-label-pos=3
     --bind="start,resize:+transform-border-label:$REPLY"
