@@ -340,7 +340,7 @@ alias grep='ggrep -P'
 alias find='gfind'  # But still prefer fd most of the time.
 alias tac='gtac'
 
-# Like `eza -1 --icons=auto`, but allows passing `--plain` as shorthand for `--icons=never --color=never`.
+# Like `eza -1 --no-quotes --icons=auto`, but allows passing `--plain` as shorthand for `--icons=never --color=never`.
 ls() {
   local args=()
   for arg in "$@"; do
@@ -350,7 +350,7 @@ ls() {
       args+=("$arg")
     fi
   done
-  command eza -1 --icons=auto "${args[@]}" # if --plain passed, --icons=auto gets overwritten by --icons=never
+  command eza -1 --no-quotes --icons=auto "${args[@]}" # if --plain passed, --icons=auto gets overwritten by --icons=never
 }
 
 alias lst='ls --tree'

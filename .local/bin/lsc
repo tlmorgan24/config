@@ -10,7 +10,7 @@ case "${1-}" in
   *) w="$1"; shift ;;
 esac
 
-eza -1 --color=always --icons=always "$@" | awk -v w="$w" '
+eza -1 --no-quotes --color=always --icons=always "$@" | awk -v w="$w" '
   {
     plain = $0
     gsub(/\033\[[0-9;]*m/, "", plain)
