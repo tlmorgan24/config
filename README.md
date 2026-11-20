@@ -485,7 +485,7 @@ The Comment Wrap extension (which provides the whole-document formatter) also re
 
 Enter first performs the "on enter" continuation action as above. Any new boundary within the same logical paragraph stays temporarily protected: text on either side can reflow, but cannot cross that boundary while you remain in the paragraph. Moving within that paragraph keeps the protection. Leaving it (including switching editors) or running the full formatter releases the protection and reflows the paragraph normally.
 
-Inserting spaces or tabs does not trigger live reflow. This lets you adjust spacing and indentation without repeated wrapping creating "staircases" or other messy behaviour. For a similar reason, editing a single-row table does not trigger live reflow. Other edits resume live reflow.
+Inserting spaces or tabs does not trigger live reflow. This lets you adjust spacing and indentation without repeated wrapping creating "staircases" or other messy behaviour. For similar reasons, editing a single-row table does not trigger live reflow. Other edits resume live reflow. Also, any deletion which would create a line break at the current cursor location is prevented, as it would otherwise be jarring or even make you stuck in a loop where pressing backspace deletes and immediately re-inserts a line break. Line breaks elsewhere than the cursor location can still get inserted.
 
 Tables use their whole table as the reflow scope because column widths depend on the other rows; table reflow waits if an Enter boundary inside the table is protected.
 

@@ -473,6 +473,90 @@ for (const [name, input, expected, width = 22] of [
   });
 }
 
+for (const eol of ["\n", "\r\n"]) {
+  for (const finish of ["type", "leave", "format"]) {
+    test(`a deleted wrap stays open for correction (${JSON.stringify(eol)}, ${finish})`, async () => {
+      const lines = [
+        "# The inputted perl code can wrap a flip-flop operator with once() to only activate the first range",
+        "# rather than all ranges. E.g. once(/START/ .. /END/) is true from first record containing START to",
+        "# next record containing END (inclusive), and stays false thereafter even if START is seen agai",
+        "#| allow the end on the starting record too. Calls on the same source line share a latch; range",
+        "# conditions still run after it closes.",
+        "code()",
+      ];
+      const h = harness(lines.join(eol), "shellscript", 100);
+      const backspace = async (length) => {
+        const at = h.document.offsetAt(h.editor.selection.active);
+        h.select(at - length);
+        h.type("", length);
+        await h.drain();
+      };
+      await backspace(1); // Remove #.
+      await backspace(eol.length); // Join the lines.
+      const joined = lines.slice(0, 3).join(eol) + "|" + lines[3].slice(2)
+        + eol + lines.slice(4).join(eol);
+      assert.equal(h.output(), joined);
+      // Cursor notifications, or waiting indefinitely, must not restore it.
+      h.controller.selected({ textEditor: h.editor });
+      await h.drain();
+      assert.equal(h.output(), joined);
+      assert.ok(h.controller.state(h.document).affected.length);
+      assert.equal(h.controller.state(h.document).needsReflow, false);
+      if (finish === "type") {
+        h.type("n"); await h.drain();
+        assert.equal(h.output(), lines.join(eol).replace("seen agai", "seen again"));
+        assert.equal(h.controller.state(h.document).affected.length, 0);
+      } else if (finish === "leave") {
+        h.select(h.document.text.length); await h.drain();
+        assert.ok(h.document.text.includes(`agai${eol}# allow`));
+      } else {
+        h.controller.reset(h.document);
+        assert.equal(h.controller.state(h.document).affected.length, 0);
+        assert.equal(h.controller.state(h.document).deleting, false);
+      }
+    });
+  }
+}
+
+test("deleting a trailing space after joining comments does not restore a wrap at the caret", async () => {
+  const first = "# My regex highlighter (in syntax-highlighting.zsh) parses these options too, to colour the in them";
+  const rest = " and the code, so update it to match if they change.";
+  const h = harness(`${first} \n#|${rest}`, "shellscript", 100);
+  const backspace = async () => {
+    h.select(h.document.offsetAt(h.editor.selection.active) - 1);
+    h.type("", 1); await h.drain();
+  };
+  await backspace(); // Comment marker.
+  await backspace(); // Newline; two spaces now separate the words.
+  assert.equal(h.output(), `${first} |${rest}`);
+  await backspace(); // Extra space; the row becomes prose again.
+  assert.equal(h.output(), `${first}|${rest}`);
+  await backspace(); // Continue deleting "them" without restoring the wrap.
+  assert.equal(h.output(), `${first.slice(0, -1)}|${rest}`);
+});
+
+test("forward deletion at a wrap holds the join until leaving the editor", async () => {
+  const h = harness("# alpha beta gamma|\n delta epsilon\ncode()", "shellscript", 20);
+  h.type("", 1); await h.drain();
+  assert.equal(h.output(), "# alpha beta gamma| delta epsilon\ncode()");
+  h.controller.leave(h.editor); await h.drain();
+  assert.equal(h.output(), "# alpha beta gamma\n#| delta epsilon\ncode()");
+  assert.equal(h.controller.state(h.document).affected.length, 0);
+});
+
+test("deleting a wrap invalidates an earlier in-flight reflow", async () => {
+  const h = harness("# alpha beta gamm|\n# delta epsilon", "shellscript", 20);
+  const release = h.delay();
+  h.type("a"); await h.drain();
+  const offset = h.document.text.indexOf("\n");
+  h.select(offset);
+  h.type("", 2); // Delete the newline and comment marker together.
+  release(); await new Promise((resolve) => setImmediate(resolve));
+  await h.drain();
+  assert.equal(h.output(), "# alpha beta gamma| delta epsilon");
+  assert.equal(h.editor.edits.length, 0);
+});
+
 test("deleting a comment prefix then backspacing the newline immediately reflows the joined bullet", async () => {
   const intro = '# <new-order> contains comma-separated fields, where each field can be:';
   const first = '#   an integer i, to mean the original field i (0-based).';

@@ -95,6 +95,7 @@ class LiveReflow {
     state.scope = null;
     state.affected = [];
     state.needsReflow = false;
+    state.deleting = false;
     state.enterChange = null;
   }
 
@@ -128,6 +129,7 @@ class LiveReflow {
     if (!this.enabled(document) || editor?.document !== document || editor.selections.length !== 1) {
       return this.reset(document);
     }
+    state.deleting = changes.every((change) => change.rangeLength > 0 && change.text === "");
     const newline = changes.length === 1 && state.enterChange && sameChanges(changes, [state.enterChange])
       && /^\r?\n[^\r\n]*$/.test(changes[0].text) ? changes[0] : null;
     if (!newline && changes.some((change) => /[\r\n]/.test(change.text))) {
@@ -311,13 +313,29 @@ class LiveReflow {
     }
     // Do not apply a result after the user has moved the cursor.
     if (editor.selections.length !== selections.length || editor.selections.some((selection, i) => !selection.isEqual(selections[i]))) return;
+    const caret = document.offsetAt(editor.selection.active);
+    let gapStart = caret, gapEnd = caret;
+    while (gapStart > 0 && /[ \t]/.test(source[gapStart - 1])) gapStart--;
+    while (gapEnd < source.length && /[ \t]/.test(source[gapEnd])) gapEnd++;
+    let deferred = false;
     const changes = edits.flatMap((edit) => {
       const start = document.offsetAt(new vscode.Position(edit.first, 0));
       const end = document.offsetAt(document.lineAt(edit.last).range.end);
-      return spacingChanges(source.slice(start, end), edit.text, start);
+      const changes = spacingChanges(source.slice(start, end), edit.text, start);
+      // Do not immediately restore a wrap at a gap the user is deleting.
+      // Keep this paragraph pending until typing resumes or the user leaves;
+      // wrapping elsewhere (including ordinary joined bullets) stays live.
+      if (!options.flush && state.deleting && changes.some((change) =>
+        /[\r\n]/.test(change.text) && change.rangeOffset <= gapEnd
+          && change.rangeOffset + change.rangeLength >= gapStart,
+      )) {
+        deferred = true;
+        return [];
+      }
+      return changes;
     });
     if (!changes.length) {
-      state.affected = [];
+      if (!deferred) state.affected = [];
       state.needsReflow = false;
       return;
     }
@@ -335,7 +353,7 @@ class LiveReflow {
         }
       }, { undoStopBefore: Boolean(options.flush), undoStopAfter: Boolean(options.flush) });
       if (applied && state.generation === generation) {
-        state.affected = [];
+        if (!deferred) state.affected = [];
         state.needsReflow = false;
       }
     } finally {
