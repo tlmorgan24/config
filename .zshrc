@@ -372,11 +372,18 @@ alias rg='rg -P'
 # With -R, $_ keeps its separator unless -l is given. With -l, the separator is stripped from $_ and put back by every
 # print (including -p's). This is the exact matched separator the record had, or nothing for a final unterminated
 # record. In END blocks, -l prints end in "\n" instead.
+# 
+# The inputted perl code can wrap a flip-flop operator with once() to only activate the first range
+# rather than all ranges. E.g. once(/START/ ... /END/) is truthy from first record containing START
+# to next record containing END (inclusive), and stays falsy thereafter even if START is seen again.
+# Do not use two `once()`s in the same line of perl, as they would share state.
 #
 # My regex highlighter (in syntax-highlighting.zsh) parses these options too, to colour the regexes in them and the
 # code, so update it to match if they change.
 p() {
   local -a args=() flags=()
+  # The prototype forces scalar context; E0 marks the final true value. Define before compiling the user's code.
+  local prelude='sub once($){my $r=shift;my $k=join ":",(caller)[1,2];our %ONCE;return "" if $ONCE{$k};$ONCE{$k}=1 if $r=~/E0$/;$r}'
   local rs= has_rs=0 has_0=0 regex=0 fs= nl=0 inplace= ip=0 b plain c
   while [[ $1 == -* ]]; do
     [[ $1 == -- ]] && { shift; break; }
@@ -401,7 +408,7 @@ p() {
     shift
   done
   if (( !has_rs )); then
-    perl -an "${args[@]}" -e "$1" "${@:2}"
+    perl -an "${args[@]}" -e "$prelude" -e "$1" "${@:2}"
     return
   fi
 
@@ -417,7 +424,7 @@ p() {
     PRS_RS=$rs PRS_FS=$fs PRS_L=$nl perl -n "${flags[@]}" -e '
 BEGIN { $/ = $ENV{PRS_RS}; ($PRS::FS = $ENV{PRS_FS}) =~ s{^/(.*)/$}{$1}s }
 if ($ENV{PRS_L}) { my $o = $_; chomp; $\ = substr $o, length }  # Put back exactly what chomp removed.
-'"$split" -e "$1" -e "$endfix" "${@:2}"
+'"$split" -e "$prelude" -e "$1" -e "$endfix" "${@:2}"
     return
   fi
 
@@ -486,7 +493,7 @@ if ($ARGV ne $PRS::cur) {
 }
 if (s/\0(\d+)\Q$PRS::S\E\z//) { $\ = substr($_, -$1, $1, "") if $ENV{PRS_L} }
 elsif ($ENV{PRS_L}) { $\ = "" }  # Final record had no separator, so nothing to put back.
-'"$split" -e "$1" -e "$endfix" "${@:2}"
+'"$split" -e "$prelude" -e "$1" -e "$endfix" "${@:2}"
 }
 
 # Like p, but slurp the whole input as one record (-0777).
