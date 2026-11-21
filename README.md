@@ -231,6 +231,7 @@ Note (to make the tools work intuitively), `pick` can mark any commit HEAD doesn
 
 ## Vim
 
+* Run `vim file:number` to open a file at a specific line (still accepts the usual `vim file +number` syntax).
 * Mouse click -	move cursor
 * Mouse drag - enter visual mode and select dragged-over region
 * Shift + mouse drag (not in VS Code) - terminal selection (rather than vim selection), copyable to clipboard with cmd+c
@@ -272,7 +273,7 @@ Most of these are default, some are custom (or the keybinding was customised) an
 
 ### Miscellaneous
 
-* Run `code <file>` or `code <directory>` to open files/folder in VS Code. If did not install VS Code through Homebrew, may have to manually add this to ~/.zprofile: `export PATH="/Applications/Visual Studio Code.app/Contents/Resources/app/bin:$PATH"`.
+* Run `code <files>` or `code <directory>` to open files/folder in VS Code (by default, files open in current window; folder opens in new window). Can use `file:number` syntax to open at specific line. If did not install VS Code through Homebrew, may have to manually add this to ~/.zprofile: `export PATH="/Applications/Visual Studio Code.app/Contents/Resources/app/bin:$PATH"`.
 * cmd+alt+c - copy relative path to current file, with reference to current line/selection if the editor is currently focused (e.g. `src/main.go`, `src/main.go:12` or `src/main.go:12-18`). With multiple cursors, copies one reference per line (separated by \n). If editor is focused, but still only want to copy only the file with no reference, do cmd+k then the same shortcut.
 * shift+cmd+alt+c - as above, but absolute instead of relative path.
 * Alt+z: Toggle between views that wrap long lines vs let them run off the screen.

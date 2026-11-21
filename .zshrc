@@ -926,6 +926,24 @@ EOF
   code . -g main.py:2:27 # opens at end of line 2 (the print line)
 }
 
+alias code='code -g' # to allow file:number syntax to open at specified line
+
+# Allow `vim file:number` to also open at specified line (alternative to `vim file +number`).
+vim() {
+  local -a args=()
+  local arg
+  local MATCH
+  local -a match
+  for arg in "$@"; do
+    if [[ "$arg" =~ '^(.+):([0-9]+)$' ]]; then
+      args+=("+${match[2]}" "${match[1]}")
+    else
+      args+=("$arg")
+    fi
+  done
+  command vim "${args[@]}"
+}
+
 # Convenient git shortcuts
 alias ga='git add'
 alias gaa='ga -u'  # Add tracked files (like the -a in `git commit -a`).
