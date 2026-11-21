@@ -283,12 +283,30 @@ Most of these are default, some are custom (or the keybinding was customised) an
 
 * Alt+click - place additional cursor. Anything you type (inserts/deletes) will apply to all cursors simultaneously.
 * Insert a 'wrapping' type of punctuation while have text selected - wraps the selected text. E.g. pressing `[` while `hello` is selected changes it to `[hello]`.
+* cmd+. - expand selection to contents of cursor's enclosing 'wrapping' punctuation. This includes `()`, `[]`, `{}`, `''`, `""`, backticks, or (for XML-style languages) markup element. Repeat to continue expanding outward; shrink back with `cmd+shift+.`.
 * Alt+up/down - swap current line with line before/after
 * cmd+click on a `file:line` path in any VS Code terminal output opens the file at that line.
 * Secondary click on a variable -> 'Rename symbol' - renames all occurrences of a symbol in a syntax-aware way (using the language server), rather than a dumb find-and-replace. Use this to change function/variable names.
 * ctrl+tab - switch between most-recently focused files.
 * cmd+alt+left/right - switch between most recent cursor locations (including across files)
 * cmd+c and cmd+p do "indent-aware" copying and pasting, as detailed in vscode-extensions/normalised-copy-paste/extension.js.
+
+### Search
+
+* Cmd+f - open find and replace. Can press buttons to make pattern case sensitive (insensitive by default) and match entire word. More powerfully, can press button to make pattern a regex pattern. Refer to captured groups in the "replace" box with e.g. `$1`, rather than `\1`.
+* cmd+p: "quick open". Allows searching and jumping to many useful things depending on what you type next (each has its own independent shortcut too, which I put in brackets):
+  * Default: recently-focused files.
+  * `@` (cmd+shift+o): "symbols" (e.g. classes/methods/functions) within current file. The symbols are indexed by the language server (e.g. Pylance), which is present if you have installed the appropriate extension.
+  * `#` (cmd+t): as above, but across entire repository. May be more picky (e.g. only show classes) unless specifically configure the language server.
+  * `:` (ctrl+g): line number
+  * `>` (cmd+shift+p): "command pallete", i.e., commands which are built in or provided by extensions.
+
+### Language-specific
+
+Markdown:
+* cmd+b - bold.
+* cmd+i - italicise.
+* alt+shift+f - format table.
 
 ### Formatting
 
@@ -493,19 +511,6 @@ Tables use their whole table as the reflow scope because column widths depend on
 ### Doc comments
 
 In a Go file, typing `/` at the end of a line containing only indentation and `//`, if the line is directly above a function declaration, generates `// FunctionName ` and a `//     - name: ` line for each named parameter.
-
-### Search
-
-* Cmd+f - open find and replace. Can press buttons to make pattern case sensitive (insensitive by default) and match entire word. More powerfully, can press button to make pattern a regex pattern. Refer to captured groups in the "replace" box with e.g. `$1`, rather than `\1`.
-* cmd+shift+o: Search for "symbols" (e.g. classes/methods/functions) within current file and jump to one. The symbols are indexed by the language server (e.g. Pylance), which is present if you have installed the appropriate extension.
-* cmd+t: Like cmd+shift+o, but across entire repository. May be more picky (e.g. only show classes) unless specifically configure the language server.
-
-### Language-specific
-
-* cmd+b - bold in .md files.
-* cmd+i - italicise in .md files.
-* alt+shift+f - format table in .md files.
-* ... and more markdown conveniences.
 
 ## Maccy (clipboard history)
 

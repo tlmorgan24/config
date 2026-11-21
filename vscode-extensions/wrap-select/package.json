@@ -1,0 +1,28 @@
+{
+  "name": "wrap-select",
+  "displayName": "Wrap Select",
+  "description": "Expand selection outward between wrapping punctuation and element contents, with isolated strings and comments.",
+  "version": "0.1.0",
+  "publisher": "tlmorgan24",
+  "engines": { "vscode": "^1.80.0" },
+  "main": "./extension.js",
+  "scripts": { "test": "node --test *.test.js" },
+  "contributes": {
+    "commands": [
+      { "command": "wrapSelect.expand", "title": "Wrap Select: Expand to Enclosing Punctuation" },
+      { "command": "wrapSelect.shrink", "title": "Wrap Select: Shrink to Previous Selection" }
+    ],
+    "configuration": {
+      "title": "Wrap Select",
+      "properties": {
+        "wrapSelect.markupLanguages": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["html", "xml", "xsl", "svg", "vue", "svelte", "astro", "javascriptreact", "typescriptreact", "php", "handlebars", "razor"],
+          "scope": "resource",
+          "description": "Language IDs in which element contents between an opening tag's > and a closing tag's < are wrapping punctuation."
+        }
+      }
+    }
+  }
+}

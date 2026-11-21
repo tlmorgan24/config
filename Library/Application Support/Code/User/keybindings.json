@@ -216,6 +216,18 @@
     "command": "normalisedCopyPaste.paste",
     "when": "editorTextFocus"
   },
+  // Expand selection to enclosing punctuation contents, or undo the last expansion. Overrides Quick
+  // Fix (never use it) and breadcrumbs (cmd+shift+o achieves basically the same thing).
+  {
+    "key": "cmd+.",
+    "command": "wrapSelect.expand",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "cmd+shift+.",
+    "command": "wrapSelect.shrink",
+    "when": "editorTextFocus"
+  },
   // Smart Home, with an extra stop at the text after a leading // or # comment marker.
   // Repeated presses reach the marker, then column 0. Delete uses the same stops.
   {
