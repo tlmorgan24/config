@@ -2,6 +2,8 @@
 # perlify-gen: expand `perl` command-line switches into a standalone script.
 #
 #   perlify-gen [--from TEXT] [--prelude CODE] -- PERL_ARGV...
+# Internal p options: --p-record-sep REGEX --p-field-sep REGEX [--p-chomp].
+# The record separator must decode to a fixed string; regex operations are rejected.
 #
 # PERL_ARGV is what you would have given to `perl`: switches, then -e code. Anything after the switches and code
 # (file operands) is ignored, since a script reads its files at runtime.
@@ -15,13 +17,41 @@ use strict;
 use warnings;
 use PPI;
 
-my ($from, $prelude);
+my ($from, $prelude, $p_rs, $p_fs, $p_chomp);
 while (@ARGV) {
     my $o = shift;
     if    ($o eq '--')        { last }
     elsif ($o eq '--from')    { $from    = shift // die "perlify-gen: --from needs a value\n" }
     elsif ($o eq '--prelude') { $prelude = shift // die "perlify-gen: --prelude needs a value\n" }
+    elsif ($o eq '--p-record-sep') { $p_rs = shift // die "perlify-gen: --p-record-sep needs a value\n" }
+    elsif ($o eq '--p-field-sep')  { $p_fs = shift // die "perlify-gen: --p-field-sep needs a value\n" }
+    elsif ($o eq '--p-chomp')      { $p_chomp = 1 }
     else                      { die "perlify-gen: unknown option $o\n" }
+}
+
+# Decode a fixed regex without evaluating user input. Unescaped metacharacters, character classes,
+# assertions, backreferences and other regex operations need the regex reader and are rejected.
+sub literal_separator {
+    my $source = shift;
+    $source =~ s{^/(.*)/$}{$1}s;
+    return $source unless $source =~ /[][\\^\$.|?*+(){}]/;
+    my $literal = '';
+    while (length $source) {
+        if ($source =~ s/^\\([^a-zA-Z0-9])//s) { $literal .= $1; next }
+        if ($source =~ s/^\\([nrtfae])//) {
+            my %escape = (n => "\n", r => "\r", t => "\t", f => "\f", a => "\a", e => "\e");
+            $literal .= $escape{$1}; next;
+        }
+        if ($source =~ s/^\\x\{([0-9a-fA-F]+)\}// || $source =~ s/^\\x([0-9a-fA-F]{2})//) {
+            $literal .= chr hex $1; next;
+        }
+        if ($source =~ s/^\\o\{([0-7]+)\}// || $source =~ s/^\\(0[0-7]{0,2})//) {
+            $literal .= chr oct $1; next;
+        }
+        if ($source =~ s/^([^][\\^\$.|?*+(){}]+)//s) { $literal .= $1; next }
+        die "perlify: p -R supports only literal separators; regex features or unsupported escapes in separator\n";
+    }
+    return $literal;
 }
 
 # --- perl-style switch parsing (a switch that takes a value uses up the rest of its bundle) -------------------------
@@ -72,6 +102,14 @@ while (@ARGV && $ARGV[0] =~ /^-./) {
     }
 }
 @code or die "perlify-gen: no -e code (running a script file needs no perlify)\n";
+if (defined $p_rs) {
+    my $literal = literal_separator($p_rs);
+    $rs = length $literal ? $literal : undef;
+    $auto_l = 0;
+    $auto_a = 1;
+    $fs = $p_fs;
+    $fs =~ s{^/(.*)/$}{$1}s;
+}
 my $body = join "\n", @code;    # perl joins multiple -e pieces with newlines
 
 # Ignore comments and non-interpolating quotes when checking for field references. Keep splitting conservatively for
@@ -214,6 +252,7 @@ push @begin, '$^W = 1;'                  if $warn;
 push @begin, rs_stmt('$/', $rs)          if !defined $rs or $rs ne "\n";
 push @begin, rs_stmt('$\\', $ors)        if defined $ors;
 push @begin, '$^I = ' . sq($inplace) . ';' if defined $inplace;
+push @begin, '$PRS::FS = ' . sq($fs) . ';' if defined $p_rs && $auto_a && length $fs;
 push @out, '', "BEGIN {", (map { "    $_" } @begin), "}" if @begin;
 
 push @out, '', $prelude if defined $prelude;
@@ -222,13 +261,17 @@ push @out, '';
 if ($loop) {
     my $split = "' '";
     if (defined $fs and length $fs) {
-        if    ($fs =~ m{^/(.*)/$}s)   { $split = "/$1/" }
+        if (defined $p_rs)           { $split = '/$PRS::FS/' }
+        elsif ($fs =~ m{^/(.*)/$}s)   { $split = "/$1/" }
         elsif ($fs =~ /^"(.*)"$/s)    { $split = dq($1) }
         elsif ($fs =~ /^'(.*)'$/s)    { $split = sq($1) }
         else                          { $split = sq($fs) }
     }
     push @out, 'LINE: while (<>) {';
-    push @out, '    chomp;'                          if $auto_l;
+    if ($p_chomp) {
+        push @out, '    { my $original_record = $_; chomp; $\\ = substr $original_record, length; }';
+    }
+    push @out, '    chomp;'                           if $auto_l;
     push @out, "    our \@F = split $split;"         if $auto_a;
     # Single-line code is indented; multi-line code is pasted untouched, since re-indenting could change the contents
     # of a heredoc or multi-line string.
@@ -241,6 +284,11 @@ if ($loop) {
 }
 else {
     push @out, $body;
+}
+
+# END blocks run in reverse order: restore p's output settings before the user's END blocks.
+if (defined $p_rs) {
+    push @out, '', $p_chomp ? 'END { $\\ = "\n"; select STDOUT }' : 'END { select STDOUT }';
 }
 
 my $script = join("\n", @out) . "\n";

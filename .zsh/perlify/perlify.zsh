@@ -10,6 +10,8 @@
 # never executed or expanded: `$.` and globs in it stay literal, which is what you want. File operands are dropped, since
 # the script reads its input (files or stdin) at runtime. DEST `-` prints the script instead of writing a file.
 #
+# p -R supports fixed separators (including escaped punctuation and character escapes); regex operations are rejected.
+#
 # Needs `_p_parse` and `_P_PRELUDE` from p's definition (source that first), and `perlify-gen` next to this file.
 #
 # Adding a command: define `_perlify_<cmd>`, called with the stage's arguments, which sets the global array PL_GEN to the
@@ -22,17 +24,24 @@ _pl_err() { print -ru2 -- "perlify: $*" }
 # perl SWITCHES -e CODE [FILES]: the generator takes perl's own argv.
 _perlify_perl() { PL_GEN=(-- "$@") }
 
-# p [SWITCHES] CODE [FILES]: p is `perl -an` plus a prelude, so rebuild exactly that argv from p's own parser.
+# p [SWITCHES] CODE [FILES]: rebuild the argv using p's own parser.
 _perlify_p() {
   local -a args=() flags=() files=()
   local rs= has_rs=0 has_0=0 regex=0 fs= nl=0 inplace= ip=0 code
   _p_parse "$@"
-  (( has_rs )) && { _pl_err "p -R is not supported yet"; return 1 }
   PL_GEN=()
   # The prelude only goes into the script if the code uses it.
   [[ $code == *'once('* ]] &&
     PL_GEN+=(--prelude $'# once(EXPR) is true only for the first flip-flop range (from p).\n'$_P_PRELUDE)
-  PL_GEN+=(-- -an "${args[@]}" -e "$code")
+  if (( has_rs )); then
+    (( has_0 )) && { _pl_err "p -R can't be combined with -0"; return 1 }
+    PL_GEN+=(--p-record-sep "$rs" --p-field-sep "$fs")
+    (( nl )) && PL_GEN+=(--p-chomp)
+    (( ip )) && flags+=("-i$inplace")
+    PL_GEN+=(-- -n "${flags[@]}" -e "$code")
+  else
+    PL_GEN+=(-- -an "${args[@]}" -e "$code")
+  fi
 }
 
 perlify() {

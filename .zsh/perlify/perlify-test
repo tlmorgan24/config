@@ -14,6 +14,7 @@ source $here/perlify.zsh
 typeset -a inputs=(
   $'a b c 1\nb,x, y,3\n5 foo\n\ttab\there\nd e f 4\n\nsecond para\nline two\nb again\nx:y:z\n'
   $'one two\nthree four'      # no trailing newline
+  $'a*b**c*tail\na|b||c|\nfirst<>second<>tail\nback\\slash\\\n'
   ''                          # empty
 )
 
@@ -68,6 +69,17 @@ second" if /b/; print "last"'\'
   'p -l '\''print @{"F"}; print ${"F"}[0]'\'
   'p -l '\''print if (/b/); print unless (/x/)'\'
 )
+# Fixed separators, including regex escapes, must preserve p's record and output semantics.
+for separator in ',' '<>' '' '/<>/' '\*' '/\|/' '\\' '\n' '\t' '\x2a' '\x{2a}' '\o{52}' '\052' '\0' '\.\$\[\]\(\)\{\}\+\?\^'; do
+  for record_flags code in \
+    '' 'print "$.:[$_]"' \
+    '-l' 'print "$.:[$_]"; END { print "end" }' \
+    '-lp' 'next LINE if /b/; $_ = uc' \
+    '-F: -l' 'print scalar @F; print $F[0]' \
+    '-i.bak -lp' 's/a/Z/g'; do
+    cases+=("p -R${(q)separator} $record_flags ${(q)code}")
+  done
+done
 [[ $# -gt 0 ]] && cases=("$@")
 
 pass=0 fail=0 skip=0
@@ -180,5 +192,23 @@ else
   print -u2 'FAIL formatting checks'
   (( fail++ ))
 fi
+check_record_separator_errors() {
+  local separator
+  for separator in '.*' '\s' '[,;]' 'a|b' 'a+' '^a' 'a$' '(a)' 'a?' 'a{2}' '\b' '\1' '(?{die})'; do
+    if perlify - "p -R${(q)separator} 'print'" > $tmp/rejected.out 2> $tmp/rejected.err; then
+      print -u2 -- "accepted regex separator: $separator"
+      return 1
+    fi
+    [[ ! -s $tmp/rejected.out && $(<$tmp/rejected.err) == *'only literal separators'* ]] || return 1
+  done
+  perlify - "p -R, -0 'print'" > $tmp/rejected.out 2> $tmp/rejected.err && return 1
+  [[ $(<$tmp/rejected.err) == *"can't be combined with -0"* ]]
+}
+if check_record_separator_errors; then
+  print 'record separator rejection checks passed'
+else
+  print -u2 'FAIL record separator rejection checks'
+  (( fail++ ))
+fi
 print "pass=$pass fail=$fail skip=$skip"
-(( fail == 0 ))
+(( fail == 0 && skip == 0 ))
