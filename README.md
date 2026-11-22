@@ -542,6 +542,9 @@ Some of these are default, others are custom and applied by `./copy.sh` with `de
 * Add ctrl to either of above to save to clipboard instead of default save location.
 * cmd+shift+5: show all capture options (including screen recording) and set default save location.
 
+* touch ID button - lock screen
+* `caffeinate` - prevent device from sleeping, even when device locks and display turns off (only while lid is open; a closed lid always sleeps)
+
 ### Scrollshot
 
 `scrollshot [options] output_path` - take scrolling screenshot of current Safari tab and save as PDF (if output path ends in .pdf) or PNG (otherwise).
