@@ -410,6 +410,23 @@ test("reported fast-typing sequence keeps every letter before the caret", async 
   assert.equal(h.output(), "# wdfkj sdkf dsk fhdsj fhdjskf hkjsd fdshfjksd hfkdjsfh kjsd dsf hdskjf hdskjfhdskj sdf jksh\n# fkjsdhfjkds jkfdsjkdhh|");
 });
 
+test("inserting a word before a wrap keeps every letter together and preserves comment spacing", async () => {
+  const before = "# is always a perl regex, optionally written `/like this/`, so e.g. a literal ( is `-R'\\('`. If";
+  const after = " `-R''` (or bare `-R`) slurps each file as one record, like -0777.It must not be able to match the";
+  const h = harness(`${before}|${after}`, "shellscript", 100);
+  let typed = "";
+  for (const character of " separator") {
+    typed += character;
+    h.type(character);
+    const writes = h.editor.selectionWrites;
+    await h.drain();
+    assert.equal(h.editor.selectionWrites, writes);
+    assert.ok(h.output().includes(`${typed.trimStart()}|`), h.output());
+    assert.ok(h.document.lines.every((line) => line.startsWith("# ")), h.output());
+  }
+  assert.equal(h.output(), `${before}\n# separator| \`-R''\` (or bare \`-R\`) slurps each file as one record, like -0777.It must not be able to\n# match the`);
+});
+
 test("a key accepted by the UI before its document event cannot be overtaken by a cursor update", async () => {
   const h = harness("# alpha beta gamma delt|", "shellscript", 22);
   const apply = h.editor.edit.bind(h.editor);
@@ -504,7 +521,11 @@ for (const eol of ["\n", "\r\n"]) {
       assert.equal(h.controller.state(h.document).needsReflow, false);
       if (finish === "type") {
         h.type("n"); await h.drain();
-        assert.equal(h.output(), lines.join(eol).replace("seen agai", "seen again"));
+        assert.equal(h.output(), joined.replace("seen agai", "seen again"));
+        assert.ok(h.controller.state(h.document).affected.length,
+          "a wrap immediately after the corrected word must wait until the caret leaves");
+        h.select(h.document.text.length); await h.drain();
+        assert.equal(h.document.text, lines.join(eol).replace("seen agai", "seen again").replace("|", ""));
         assert.equal(h.controller.state(h.document).affected.length, 0);
       } else if (finish === "leave") {
         h.select(h.document.text.length); await h.drain();

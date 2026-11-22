@@ -322,6 +322,16 @@ class LiveReflow {
       const start = document.offsetAt(new vscode.Position(edit.first, 0));
       const end = document.offsetAt(document.lineAt(edit.last).range.end);
       const changes = spacingChanges(source.slice(start, end), edit.text, start);
+      // A break inserted exactly after the active word would carry the caret
+      // into the new comment prefix, splitting the next letters from that word.
+      // Leave this paragraph pending until further typing allows a safe wrap
+      // or the user leaves. Native tracking can then follow the word.
+      if (!options.flush && changes.some((change) =>
+        change.rangeOffset === caret && /[\r\n]/.test(change.text),
+      )) {
+        deferred = true;
+        return [];
+      }
       // Do not immediately restore a wrap at a gap the user is deleting.
       // Keep this paragraph pending until typing resumes or the user leaves;
       // wrapping elsewhere (including ordinary joined bullets) stays live.
