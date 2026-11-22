@@ -1,7 +1,7 @@
 vim9script
 # Colour a zsh command line being edited in Vim (after cmd+e, see edit-command-line-highlighted in .zshrc) exactly as
 # zsh colours it on the command line. Zsh gives Vim its context file (its aliases, function names and options, which
-# decide the colours) in $ZSH_HIGHLIGHT_CONTEXT, and Vim keeps ~/.zsh/highlight-commands.zsh running with it for the
+# decide the colours) in $ZSH_HIGHLIGHT_CONTEXT, and Vim keeps ~/.zsh/highlighting/highlight-commands.zsh running with it for the
 # whole edit, asking it for the colours after each change. These are laid over the text as text properties, replacing
 # Vim's own zsh syntax colours (which still show if the highlighter can't run).
 #
@@ -26,7 +26,7 @@ var types: dict<string> = {}  # The text property type for each zle highlight sp
 def Start()
   bufnr = bufnr()
   const job = job_start(
-    ['zsh', '-f', expand('~/.zsh/highlight-commands.zsh'), '--ranges', context],
+    ['zsh', '-f', expand('~/.zsh/highlighting/highlight-commands.zsh'), '--ranges', context],
     # A reply that ch_read() in Request() gave up waiting for comes here instead (Vim drops it if there's no callback).
     {mode: 'nl', err_io: 'null', out_cb: (_, reply) => Receive(reply)}
   )

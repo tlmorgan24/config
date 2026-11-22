@@ -361,12 +361,12 @@ alias rg='rg -P'
 
 # Add -v/--invert-match to fd (including bundles like -Hvtf). The helper uses fd itself to match, so case sensitivity,
 # basename/full-path matching, globs and --and keep their native meaning. It subtracts NUL-delimited paths, never lines.
-# Inverse output is plain paths; use ff/bf for shell code. See .zsh/fd-invert.py for supported options and tradeoffs.
+# Inverse output is plain paths; use ff/bf for shell code. See .zsh/fd/fd-invert.py for supported options and tradeoffs.
 fd() {
   local arg
   for arg in "$@"; do
     if [[ $arg == --invert-match || ( $arg == -?* && $arg != --* && $arg == *v* ) ]]; then
-      python3 "$HOME/.zsh/fd-invert.py" "$@"
+      python3 "$HOME/.zsh/fd/fd-invert.py" "$@"
       return $?
     fi
   done
@@ -1377,7 +1377,7 @@ export FZF_TMUX_HEIGHT=100%
 # Usage: `_fzf_help <key> <description> [<key> <description> ...]`
 #
 # Put in $reply the fzf options to show the help for an fzf tool's keys at the top of its border, so each tool lists its
-# keys in the same place. fzf runs ~/.zsh/fzf-help.zsh for the label when it starts and whenever the window is resized,
+# keys in the same place. fzf runs ~/.zsh/fzf/fzf-help.zsh for the label when it starts and whenever the window is resized,
 # to fit it to the width. The binding is added to (`+`) any other `start` actions the tool has (e.g. `zi`'s). The
 # command to print the label is also put in $REPLY, for a tool whose help changes (e.g. `browse`'s).
 #
@@ -1400,7 +1400,7 @@ _fzf_help() {
       args+=(${(q)arg})
     fi
   done
-  REPLY="${code}"'[[ -n $FZF_SEARCH_STATE && ! -e $FZF_SEARCH_STATE/case-sensitive ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌃i|"; '"zsh -f ${(q)HOME}/.zsh/fzf-help.zsh ${(j: :)args}"
+  REPLY="${code}"'[[ -n $FZF_SEARCH_STATE && ! -e $FZF_SEARCH_STATE/case-sensitive ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌃i|"; '"zsh -f ${(q)HOME}/.zsh/fzf/fzf-help.zsh ${(j: :)args}"
   reply=(
     --border-label-pos=3
     --bind="start,resize:+transform-border-label:$REPLY"
@@ -1415,7 +1415,7 @@ _fzf_help() {
 # filtering cached rows shares the syntax across tools, at the cost of keeping a second copy of the source in memory.
 # Ctrl+i and Tab are the same terminal key, so browse uses Ctrl+Space to mark entries instead.
 _fzf_search() {
-  python3 "$HOME/.zsh/fzf-search.py" run "$@"
+  python3 "$HOME/.zsh/fzf/fzf-search.py" run "$@"
 }
 
 _fzf_search_mode_opts() {
@@ -1430,7 +1430,7 @@ _fzf_search_mode_opts() {
     --ignore-case  # The shared matcher applies case-sensitive filtering before rows reach fzf.
     --prompt='fuzzy> '
     --bind="ctrl-s:transform:${(j:; :)cycle}"
-    --bind="change:transform:zsh -f ${(q)HOME}/.zsh/fzf-search-mode.zsh --actions"
+    --bind="change:transform:zsh -f ${(q)HOME}/.zsh/fzf/fzf-search-mode.zsh --actions"
     --bind='load:+transform:python3 "$FZF_SEARCH_HELPER" poll'
     --bind="ctrl-i:execute-silent(python3 \"\$FZF_SEARCH_HELPER\" toggle-case)+trigger(change)+transform-border-label:$REPLY"
   )
@@ -1811,7 +1811,7 @@ if [[ -n "$_cmdlog_secret" ]]; then
   precmd_functions=(_cmdlog_precmd ${precmd_functions:#_cmdlog_precmd})
 fi
 
-# Save the context ~/.zsh/highlight-commands.zsh needs to colour commands as they're coloured on the command line (for
+# Save the context ~/.zsh/highlighting/highlight-commands.zsh needs to colour commands as they're coloured on the command line (for
 # my ctrl+r and cmd+e) to a new temp file, and put its path in $REPLY. This is the shell's aliases, function names and
 # options, as they decide how commands are coloured (e.g. without an alias, it's an unknown command, so red). Functions
 # starting with _ are left out, as they're mostly completions. The caller deletes the file.
@@ -1879,7 +1879,7 @@ if (( $+commands[cmdlog] )); then
     _fzf_search_mode_opts
     FZF_OPTS+=($reply)
     # cmdlog colours the commands (in the list and the preview) as they're coloured on the command line, using
-    # ~/.zsh/highlight-commands.zsh, which needs this shell's context.
+    # ~/.zsh/highlighting/highlight-commands.zsh, which needs this shell's context.
     local context
     _save_highlight_context || return
     context=$REPLY
@@ -1888,7 +1888,7 @@ if (( $+commands[cmdlog] )); then
       CMDLOG_HISTORY_STATE=$(mktemp -d) || return
       (( colour_rows )) && touch $CMDLOG_HISTORY_STATE/colour
       # Export for cmdlog, including when run by fzf.
-      local -x CMDLOG_HIGHLIGHT="zsh -f ${(q)HOME}/.zsh/highlight-commands.zsh ${(q)context}"
+      local -x CMDLOG_HIGHLIGHT="zsh -f ${(q)HOME}/.zsh/highlighting/highlight-commands.zsh ${(q)context}"
       local id
       local source='cmdlog search'
       (( colour_rows )) || source='CMDLOG_HIGHLIGHT= cmdlog search'
@@ -2441,7 +2441,7 @@ bindkey '^[/' redo
 
 # Highlight the syntax of the command being typed. Load this after everything that defines zle widgets,
 # as required by zsh-syntax-highlighting.
-source ~/.zsh/syntax-highlighting.zsh
+source ~/.zsh/highlighting/syntax-highlighting.zsh
 
 # Split unquoted command substitution on newlines, preserving spaces and tabs. Set this after
 # third-party initialisations. Functions defined above but called later still see this updated IFS.

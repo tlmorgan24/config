@@ -1,4 +1,4 @@
-"""Run with python3 .zsh/fzf-search-test.py (requires fzf, rg, and zsh)."""
+"""Run with python3 .zsh/fzf/fzf-search-test.py (requires fzf, rg, and zsh)."""
 
 import fcntl
 import importlib.util
@@ -19,8 +19,8 @@ import time
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("search", ROOT / ".zsh/fzf-search.py")
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("search", ROOT / ".zsh/fzf/fzf-search.py")
 search = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(search)
 

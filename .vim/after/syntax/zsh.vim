@@ -1,6 +1,6 @@
 " Additions to Vim's zsh syntax highlighting (/usr/share/vim/vim91/syntax/zsh.vim), which runs before this, so shell
 " scripts (which all use the zsh syntax, see .vimrc) are coloured as my zsh command line is
-" (~/.zsh/syntax-highlighting.zsh) and as VS Code colours shell scripts. Colours are from the Catppuccin Mocha palette,
+" (~/.zsh/highlighting/syntax-highlighting.zsh) and as VS Code colours shell scripts. Colours are from the Catppuccin Mocha palette,
 " assigned as per Catppuccin's style guide.
 
 " Commands: blue (the guide's colour for functions)

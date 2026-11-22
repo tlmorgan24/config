@@ -1,4 +1,4 @@
-"""Run with python3 .zsh/fd-invert-test.py (requires fd and zsh)."""
+"""Run with python3 .zsh/fd/fd-invert-test.py (requires fd and zsh)."""
 
 import os
 from pathlib import Path
@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class InverseMatching(unittest.TestCase):
