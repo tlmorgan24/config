@@ -46,7 +46,7 @@ for (const [language, marker] of [['go', '//'], ['javascript', '//'], ['python',
       assert.equal(expand(`${marker} (fi|rst\n${separator}\n${marker} last)`, language), null);
     }
     assert.equal(expand(`(code\n${marker} co|mment\nend)`, language), null);
-    assert.equal(expand(`(co|de\n${marker} comment\nend)`, language), null);
+    assert.equal(expand(`(co|de\n${marker} comment\nend)`, language), `code\n${marker} comment\nend`);
     assert.equal(expand(`${marker} (fi|rst\nlast)`, language), null);
     assert.equal(expand(`(first\n${marker} la|st)`, language), null);
   });
@@ -64,6 +64,34 @@ test('block comments are separate regions, even on the same line', () => {
   assert.equal(expand('/* (fir|st */ last)'), null);
   assert.equal(expand('/* (first "a|bc") */'), 'abc');
   assert.equal(expand('/* // (fi|rst\nlast) */'), 'first\nlast');
+});
+
+test('code brackets skip comment punctuation without losing enclosing pairs', () => {
+  assert.equal(expand('(be|fore /* ) ] } " */ after)'), 'before /* ) ] } " */ after');
+  assert.equal(expand('(before /* ( [ { " */ af|ter)'), 'before /* ( [ { " */ after');
+  assert.equal(expand('(before\n// ) ] } "\naf|ter)'), 'before\n// ) ] } "\nafter');
+  assert.equal(expand('(/* comment */|value)'), '/* comment */value');
+});
+
+test('repeated comment expansion stops within the same comment region', () => {
+  for (const text of ['fn(/* ([value]) */)', 'fn(\n// ([value])\n)']) {
+    const pairs = findPairs(text, 'javascript');
+    const cursor = text.indexOf('value') + 2;
+    const inner = enclosing(pairs, cursor, cursor);
+    assert.equal(text.slice(...inner), 'value');
+    const outer = enclosing(pairs, ...inner);
+    assert.equal(text.slice(...outer), '[value]');
+    assert.equal(enclosing(pairs, ...outer), null);
+  }
+  assert.equal(expand('(/* co|mment */ value)'), null);
+  assert.equal(expand('(value // co|mment\n)'), null);
+});
+
+test('markup tags skip comment contents when expanding from markup text', () => {
+  assert.equal(expand('<div><!-- </div><fake> -->va|lue</div>', 'html', true),
+    '<!-- </div><fake> -->value');
+  assert.equal(expand('<div>va|lue<!-- </div> --></div>', 'html', true),
+    'value<!-- </div> -->');
 });
 
 test('apostrophes and unmatched quotes in comment prose do not hide brackets', () => {
@@ -123,7 +151,7 @@ test('markup isolates comments, attributes and self-closing elements', () => {
   assert.equal(expand('<div title="<fake>">va|lue<br/></div>', 'html', true), 'value<br/>');
   assert.equal(expand('<div title="<fake>va|lue</fake>">text</div>', 'html', true), '<fake>value</fake>');
   assert.equal(expand('<div title="(va|lue)">text</div>', 'html', true), 'value');
-  assert.equal(expand('<div><!-- first -->va|lue</div>', 'html', true), null);
+  assert.equal(expand('<div><!-- first -->va|lue</div>', 'html', true), '<!-- first -->value');
   assert.equal(expand('<div>va|lue</div>', 'plaintext', false), null);
 });
 

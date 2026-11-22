@@ -113,3 +113,19 @@ test('configured markup language is passed through to the pair scanner', () => {
   assert.deepEqual(app.ranges(), [[7, 12]]);
 });
 
+test('JSONC expands from string to object to document array across comments', () => {
+  const text = '// Keybindings\n[\n  // Shortcut\n  { "command": "wrapSelect.expand" },\n  // Other shortcuts\n]\n';
+  const cursor = text.indexOf('wrapSelect.expand') + 4;
+  const app = setup(text, [new Selection(cursor, cursor)], 'jsonc');
+  const selected = () => text.slice(app.editor.selections[0].start, app.editor.selections[0].end);
+  app.expand();
+  assert.equal(selected(), 'wrapSelect.expand');
+  app.expand();
+  assert.equal(selected(), ' "command": "wrapSelect.expand" ');
+  app.expand();
+  assert.equal(selected(), text.slice(text.indexOf('[') + 1, text.lastIndexOf(']')));
+  app.expand();
+  app.shrink();
+  assert.equal(selected(), ' "command": "wrapSelect.expand" ');
+});
+

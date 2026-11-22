@@ -8,6 +8,7 @@ const C_STYLE = new Set(['go', 'javascript', 'javascriptreact', 'typescript', 't
   'jsonc', 'c', 'cpp', 'csharp', 'java', 'rust', 'swift', 'kotlin', 'dart', 'php']);
 const HASH = new Set(['python', 'shellscript', 'ruby', 'perl', 'r', 'yaml', 'toml', 'dockerfile', 'powershell']);
 const JS = new Set(['javascript', 'javascriptreact', 'typescript', 'typescriptreact']);
+const commentRegions = new WeakMap();
 
 function isEscaped(text, i) {
   let n = 0;
@@ -137,6 +138,8 @@ function regexEnd(text, from, to) {
 
 function findPairs(text, language = 'plaintext', markup = false) {
   const pairs = [];
+  const regions = [];
+  commentRegions.set(pairs, regions);
   const syntax = commentSyntax(language, markup);
 
   const rawSyntax = { script: commentSyntax('javascript', false), style: commentSyntax('css', false) };
@@ -158,18 +161,20 @@ function findPairs(text, language = 'plaintext', markup = false) {
         const line = !block && currentSyntax.lines.find((marker) => source.startsWith(marker, i) &&
           !isEscaped(source, i) && !(language === 'shellscript' && i > 0 && !/[\s;(&|]/.test(source[i - 1])));
         if (block || line) {
-          // Comments are hard boundaries, including for brackets/tags opened
-          // in code before the comment. Each comment gets fresh parser stacks.
-          stack.length = 0;
-          tags.length = 0;
+          // Skip comments in code while scanning their contents with fresh
+          // stacks. Remember their bounds so expansion inside stays local.
           if (block) {
             const start = i + block[0].length;
             let end = source.indexOf(block[1], start);
             if (end < 0 || end > to) end = to;
+            regions.push({ start: i + offset, end: Math.min(to, end + block[1].length) + offset,
+              contentStart: start + offset, contentEnd: end + offset, includeEnd: end === to });
             scan(source, start, end, false, true, offset);
             i = Math.min(to, end + block[1].length);
           } else {
             const region = lineComment(source, i, to, line);
+            regions.push({ start: i + offset, end: region.end + offset,
+              contentStart: region.start + offset, contentEnd: region.end + offset, includeEnd: true });
             scan(region.body, 0, region.body.length, false, true, offset + region.start);
             i = region.end;
           }
@@ -238,8 +243,11 @@ function findPairs(text, language = 'plaintext', markup = false) {
 // Every range excludes its delimiters. Equal ranges are skipped so repeated
 // expansion always makes progress, with no intermediate delimiter selection.
 function enclosing(pairs, a, b) {
+  const region = (commentRegions.get(pairs) || []).find(r =>
+    r.start <= a && b <= r.end && (a < r.end || r.includeEnd));
   let best = null;
   for (const p of pairs) {
+    if (region && (p[0] < region.contentStart || p[1] > region.contentEnd)) continue;
     if (p[0] <= a && p[1] >= b && (p[0] < a || p[1] > b) &&
         (!best || p[1] - p[0] < best[1] - best[0])) best = p;
   }
