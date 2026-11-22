@@ -1,0 +1,102 @@
+#!/usr/bin/env perl
+# Exact-byte differential checks against the installed awk, plus rejection and pipeline checks.
+use strict;
+use warnings;
+use FindBin;
+use Test::More;
+use IPC::Open3;
+use Symbol qw(gensym);
+use File::Temp qw(tempdir);
+require "$FindBin::Bin/perlify-gen";
+
+sub run_command {
+    my ($input, @command) = @_;
+    # BEGIN-only programs may exit before the parent finishes supplying unused input.
+    local $SIG{PIPE} = 'IGNORE';
+    my ($writer, $reader);
+    my $errors = gensym;
+    my $pid = open3($writer, $reader, $errors, @command);
+    print {$writer} $input;
+    close $writer;
+    local $/;
+    my $output = <$reader> // '';
+    my $error = <$errors> // '';
+    waitpid($pid, 0);
+    return [$output, $? >> 8, $error];
+}
+my @inputs = ('', "\n", "  a  b\t c \nlast line", "0\n00\n10\n2\nabc\n2foo\n",
+    "a:b::\nx:y:z\n::\n", "3.14 2\n-7.5 2.5\n1e2 0.2\n", "caf\xc3\xa9 \xce\xb1\n\xce\xb2\n");
+my @programs = (
+    'BEGIN {}', 'END {}', '{}',
+    '{print}', '{print $0, $1, $NF, NF, NR}', '{print $99}',
+    'NR > 1', 'NR == 1 {first = NR} END {print first, NR}', 'NF >= 2 && !($1 == "last") {print $2}',
+    '$1 ~ /a|last/ || $0 !~ /[0-9]/ {print NR, $0}',
+    '/^[a-z]+$/', '//', '/^.$/', '/[]^$]/', '$0 ~ /[[:alpha:]]/ {print}',
+    '{ print $1 "/" $2, "x" NR, NR "y" }',
+    '{ count++; total += $1; text = text $1 } END {print count, total, text}',
+    'BEGIN {y=2; z="hi"; pi=3.14; print y,z,pi} {print y++ + ++y} END {print y}',
+    'BEGIN {OFS=":"; ORS="!"} {print NR,$1,$NF} END {print "done"}',
+    '{ $2 = "new"; print $0, NF; $5 += 2; print $0, NF; $NF++; print }',
+    '{ $0 = "a:b:c"; print NF, $1, $NF }',
+    '{ $0 = 123; print $0, NF, $1; $1++; print }',
+    '{ NF = 1; print; NF = 4; print; NF = 0; print }',
+    'BEGIN {print u, u+2, u "x", (u==0), (u==""); u++; print u}',
+    '{ print ($1==0), ($1=="0"), ($1<2), ($1<"2"), ($1!=""), ($1>=$2) }',
+    'BEGIN {a="0"; b=0; print !a,!b,!!u; print (1 || ++b),(0 && ++b),b}',
+    'BEGIN {a=7.5; a%=2; print a, -7.5%2; a^=3; a/=2; a*=4; a-=1; print a}',
+    'BEGIN {x=2; print ++x^2; print --x^2}',
+    'BEGIN {x=2; y=3; print x (y+1)}',
+    'BEGIN {print -2^2, 2^3^2, (1+2)*3, 2+3 "x", "x" 2+3}',
+    'BEGIN {print "line\nquote\"slash\\tab\t", "\101"}',
+    'BEGIN {print "start"} BEGIN {print "more"} {print $1} END {print NR} END {print "end"}',
+    '{print $1++,$1,++$1,$1--,--$1}',
+    '$0 ~ /a\/b/ {print}',
+    "# comment\nBEGIN { n=1 # comment\nprint n\n}\n{ print NR; # comment\n}\nEND {print NR}",
+);
+for my $fs (' ', ':', '*', '|', '\\t', '\\\\') {
+    for my $program (@programs) {
+        my $stage = parse_stage('--command', 'awk', '--', '-F', $fs, $program);
+        my $script = pipeline_script(undef, $stage);
+        for my $input (@inputs) {
+            # POSIX character classes depend on awk/libc locale tables. Regex compatibility
+            # with Perl is an explicit input precondition, as for the sed translator.
+            next if $program =~ /\[\[:alpha:\]\]/ && $input =~ /[\x80-\xff]/;
+            my $expected = run_command($input, 'awk', '-F', $fs, $program);
+            my $actual = run_command($input, $^X, '-e', $script);
+            is_deeply($actual, $expected, "-F $fs $program (" . length($input) . ' bytes)');
+        }
+    }
+}
+for my $program (
+    'BEGIN {system("touch SHOULD_NOT_EXIST")}', '{system($0)}', '{print system("echo hi")}',
+    '{if (NF) print}', '{while (1) n++}', '{a[1]=2}', '{print length($1)}', '{print length}',
+    '{print > "out"}', '{print $1 > "out"}', '{print | "cat"}', '{getline}', '{exit}', '{NR=3}',
+    '{print $(1+1)}', '{print $-1}', '{FS=":"}', '{print $0 ~ /(?=a)/}', '/[/]/',
+    '{print $0 ~ /a+?/}', '{print $0 ~ /\d/}', '{print $0 ~ regex}', '{print "unterminated}',
+    '{print $1; system("echo hi")}', '{print "\q"}', '{print 1 + }',
+) {
+    my $ok = eval { generate_command('--command', 'awk', '--', $program); 1 };
+    ok(!$ok && $@ =~ /^perlify: awk:/, "reject $program");
+}
+for my $args (['-f', 'source.awk'], ['{print x}', 'x=1'], ['-v', 'a=2', '{print a}'], ['-F', '::', '{print}']) {
+    my $ok = eval { generate_command('--command', 'awk', '--', @$args); 1 };
+    ok(!$ok && $@ =~ /^perlify: awk:/, 'reject unsupported argv');
+}
+my $first = parse_stage('--command', 'awk', '--', 'BEGIN {n=40; print "start"} {print ++n, $1} END {print "end"}');
+my $second = parse_stage('--command', 'awk', '--', 'BEGIN {print "B"} {print NR, ++n, $0} END {print "E", NR}');
+my $input = "a b\nc d";
+my $middle = run_command($input, 'awk', 'BEGIN {n=40; print "start"} {print ++n, $1} END {print "end"}')->[0];
+is_deeply(run_command($input, $^X, '-e', pipeline_script(undef, $first, $second)),
+    run_command($middle, 'awk', 'BEGIN {print "B"} {print NR, ++n, $0} END {print "E", NR}'),
+    'awk stages isolate variables and preserve lifecycle output and record numbering');
+my $perl = parse_stage('--', '-nle', 'print "$.: $_"');
+is_deeply(run_command($input, $^X, '-e', pipeline_script(undef, $first, $perl)),
+    run_command($middle, $^X, '-nle', 'print "$.: $_"'), 'awk composes with Perl');
+my $dir = tempdir(CLEANUP => 1);
+open my $file, '>', "$dir/input" or die $!;
+print {$file} $input;
+close $file;
+my $script = generate_command('--command', 'awk', '--', '{print NR, $NF}', 'discarded-file');
+is_deeply(run_command('', $^X, '-e', $script, "$dir/input"),
+    run_command($input, 'awk', '{print NR, $NF}'), 'original file is dropped; runtime input file is read');
+done_testing;

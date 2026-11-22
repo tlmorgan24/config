@@ -13,7 +13,7 @@
 #
 # p -R supports fixed separators (including escaped punctuation and character escapes); regex operations are rejected.
 #
-# Pipelines: cat (no switches), rg -P/-F (one pattern; -v, -i, -w, -x, -e), GNU grep -P/-F,
+# Pipelines: cat (no switches), restricted awk/gawk (see README), rg -P/-F (one pattern; -v, -i, -w, -x, -e), GNU grep -P/-F,
 # GNU sed -E (see parse_sed_stage for its subset), GNU head and GNU/BSD tail (-n N,
 # including head -n -N and tail -n +N), and restricted p/perl stages. Aliases choose the executable before dispatch;
 # head/ghead, grep/ggrep and sed/gsed must identify themselves as GNU via --version. Generated scripts need only Perl.
@@ -79,6 +79,8 @@ _perlify_perl() { PL_GEN=(-- "$@") }
 
 _perlify_rg() { PL_GEN=(--command rg -- "$@") }
 _perlify_cat() { PL_GEN=(--command cat -- "$@") }
+_perlify_awk() { PL_GEN=(--command awk -- "$@") }
+_perlify_gawk() { PL_GEN=(--command awk -- "$@") }
 _perlify_grep() { _pl_gnu_command grep "$@" }
 _perlify_ggrep() { _pl_gnu_command grep "$@" }
 _perlify_sed() { _pl_gnu_command sed "$@" }

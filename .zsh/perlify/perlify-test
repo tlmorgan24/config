@@ -25,6 +25,14 @@ command head --version >/dev/null 2>&1 || test_head=ghead
 command grep --version 2>/dev/null | command grep -q "GNU grep" || test_grep=ggrep
 command sed --version 2>/dev/null | command grep -q "GNU sed" || test_sed=gsed
 typeset -a pipeline_cases=(
+  'awk '\''{print $1, $NF}'\'
+  'awk -F: '\''NF >= 2 {print $1 "/" $NF}'\'
+  'awk '\''$1 == "b" || $1 ~ /^f/ {print NR, $0}'\'
+  'awk '\''{count++; total += $1} END {print count, total}'\'
+  'awk '\''BEGIN {OFS=":"} {$2="changed"; print}'\'
+  'awk '\''NR > 1'\'' | awk '\''{print NR, $1} END {print NR}'\'
+  'rg -Pv foo | awk '\''{print NR, $NF} END {print "end", NR}'\'
+  'awk '\''BEGIN {print "start"} {print $1} END {print "end"}'\'' | p -l '\''print "$.: $_"'\'
   'cat'
   'rg -P "foo|second"'
   'rg -P ""'
@@ -512,7 +520,14 @@ check_command_registry() {
   fi
 }
 
-for check in check_gnu_detection check_pipeline_restrictions check_pipeline_bytes check_pipeline_layout check_command_registry; do
+check_awk_support() {
+  if ! perl $here/perlify-awk-test > $tmp/awk-test.log 2>&1; then
+    cat $tmp/awk-test.log >&2
+    return 1
+  fi
+}
+
+for check in check_gnu_detection check_pipeline_restrictions check_pipeline_bytes check_pipeline_layout check_command_registry check_awk_support; do
   if $check; then
     print "$check passed"
   else

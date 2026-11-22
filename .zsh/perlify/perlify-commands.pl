@@ -32,8 +32,10 @@
 # byte_identity means exact byte passthrough with zero success status; such steps need no generated code.
 use strict;
 use warnings;
+require 'perlify-awk.pl';
 
 my %STAGE_COMMANDS = (
+    awk  => { parse => \&parse_awk_stage, emit => \&emit_awk_stage },
     cat  => { parse => \&parse_cat_stage,  emit => \&emit_cat_stage, emit_filter => \&emit_cat_filter },
     head => { parse => \&parse_head_stage, emit => \&emit_head_stage, emit_filter => \&emit_head_filter },
     tail => { parse => \&parse_tail_stage, emit => \&emit_tail_stage, emit_filter => \&emit_tail_filter },
