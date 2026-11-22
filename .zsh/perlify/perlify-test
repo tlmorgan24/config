@@ -56,6 +56,17 @@ EOT
   'p '\''print if once(/b/ ... /d/)'\'
   'p -l '\''print "$.:$_"'\'
   'p -- -l '\''print'\'
+  'p -l '\''print q{literal; if @F $F[0]}; print "semi;colon" if /b/; print "other" unless /b/'\'
+  'p -l '\''my $x = 1 if /b/; print $x // "unset"'\'
+  'p -l '\''for (my $i=0; $i<2; $i++) { print $i if /b/; print "done" }'\'
+  'p -l '\''print "$F[0]"; print $#F; print @F[0,1]; print ${F}[0]; print $main::F[0]'\'
+  'p -l '\''print join ":", map { uc } @F'\'
+  'p -l '\''$F = "scalar"; print $F; print q{not fields: @F}'\'
+  'p -l '\''print "first
+second" if /b/; print "last"'\'
+  'p -l '\''print eval q{$F[0]}'\'
+  'p -l '\''print @{"F"}; print ${"F"}[0]'\'
+  'p -l '\''print if (/b/); print unless (/x/)'\'
 )
 [[ $# -gt 0 ]] && cases=("$@")
 
@@ -130,6 +141,43 @@ if check_stdin_interface; then
   print 'stdin interface checks passed'
 else
   print -u2 'FAIL stdin interface checks'
+  (( fail++ ))
+fi
+
+check_formatting() {
+  local actual expected code
+  actual=$(perl $here/perlify-gen -- -an -e 'print if /b/; next LINE if /x/; $_ = uc') || return 1
+  expected=$(cat <<'EOF'
+#!/usr/bin/env perl
+
+LINE: while (<>) {
+    if (/b/) {
+        print;
+    }
+    if (/x/) {
+        next LINE;
+    }
+    $_ = uc;
+}
+EOF
+) || return 1
+  [[ $actual == $expected ]] || { diff -u <(print -r -- $expected) <(print -r -- $actual); return 1 }
+  actual=$(perl $here/perlify-gen -- -e 'print "a; if b"; print "c" unless 0') || return 1
+  [[ $actual == *$'print "a; if b";\nunless (0) {\n    print "c";\n}'* ]] || return 1
+  # Literal mentions and scalar/hash variables named F do not use the autosplit array.
+  for code in 'print' 'print q{@F $F[0]}' 'print '\''@F'\' '$F = 1; print $F' '$F{x} = 1; print $F{x}' 'print %F' $'print; # @F'; do
+    actual=$(perl $here/perlify-gen -- -an -e "$code") || return 1
+    [[ $actual != *'our @F = split'* ]] || return 1
+  done
+  for code in 'print @F' 'print $F[0]' 'print $#F' 'print "$F[0]"' 'print ${F}[0]' 'print @main::F' 'print eval q{$F[0]}' 'print @{"F"}' 'print ${"F"}[0]'; do
+    actual=$(perl $here/perlify-gen -- -an -e "$code") || return 1
+    [[ $actual == *'our @F = split'* ]] || return 1
+  done
+}
+if check_formatting; then
+  print 'formatting checks passed'
+else
+  print -u2 'FAIL formatting checks'
   (( fail++ ))
 fi
 print "pass=$pass fail=$fail skip=$skip"
