@@ -20,9 +20,10 @@ typeset -a inputs=(
   $'café １２\nαβ\r\nplain\n'    # rg matches UTF-8; Perl stages still see their original bytes
 )
 # Select the GNU spelling available on this device; perlify independently verifies the executable.
-test_head=head test_tail=tail
+test_head=head test_tail=tail test_grep=grep test_sed=sed
 command head --version >/dev/null 2>&1 || test_head=ghead
-command tail --version >/dev/null 2>&1 || test_tail=gtail
+command grep --version 2>/dev/null | command grep -q "GNU grep" || test_grep=ggrep
+command sed --version 2>/dev/null | command grep -q "GNU sed" || test_sed=gsed
 typeset -a pipeline_cases=(
   'cat'
   'rg -P "foo|second"'
@@ -35,6 +36,9 @@ typeset -a pipeline_cases=(
   'rg -Px "plain"'
   'rg -Pw "foo"'
   'rg -Pe "-foo"'
+  'rg -PI foo'
+  'rg -FI foo'
+  'rg -P -I foo | p -l '\''print "$.: $_"'\'
   'rg -P foo | rg -P moo'
   'rg -P "foo|keep" | rg -Pv last | rg -P "[aeiou]"'
   'rg -Pv foo | p -l '\''print uc'\'
@@ -73,6 +77,55 @@ pipeline_cases+=(
   "rg -P 'foo|keep' | $test_head -n 2 | rg -P keep"
   "rg -Pv foo | $test_head -n -1 | p -l "\''print "$.: $_"; END { print "end: $." }'\'
   "$test_tail -n +2 | rg -Pv foo | $test_head -n 1"
+)
+
+# GNU and BSD tail share the supported finite line-count operations.
+if (( $+commands[gtail] )); then
+  for count in 0 1 3 +0 +1 +3 -0 -1 -3; do
+    pipeline_cases+=("gtail -n $count" "cat | gtail -n $count | cat")
+  done
+fi
+for flags pattern in \
+  '-P' 'foo|second' \
+  '-P' '' \
+  '-P' '(?<=f)oo' \
+  '-P' '\d+' \
+  '-P' '[\d]+' \
+  '-P' '\D+' \
+  '-Pi' 'CAFÉ' \
+  '-Pv' 'foo' \
+  '-Pw' 'foo' \
+  '-Px' 'plain' \
+  '-F' '.' \
+  '-F' 'a*b' \
+  '-F' '\d' \
+  '-F' '[\D]' \
+  '-F' '' \
+  '-Fv' 'foo' \
+  '-Fi' 'CAFÉ' \
+  '-Fw' 'foo' \
+  '-Fx' 'plain' \
+  '--fixed-strings' 'foo' \
+  '--perl-regexp --no-filename --color=never' 'foo'; do
+  pipeline_cases+=("$test_grep $flags ${(q)pattern}" "$test_grep $flags ${(q)pattern} | p -l "\''print "$.: $_"'\')
+done
+for script in \
+  's/a/X/' 's/a/X/g' 's/a/X/2' 's/a/X/2g' 's/a/X/p' \
+  's/^/> /;s/$/!/' 's/./[&]/g' 's/(a)/<\1>/g' \
+  's#foo#foo/bar#g' 's|a|\&\\|g' 's/a/$1 @x/g' \
+  's/a/é/g' 's/é/e/g' 's/[[:alpha:]]/X/g' 's/[/]/X/g' 's/aa*/X/g' 's/a*/X/' \
+  's/./X/3g' 's/FOO/bar/Ig' 's/a/\n/g' 's/a/\t/g' 's/a/\n/;s/./X/g' 's/a/\n/;s/$/X/' \
+  'p' 'd' 'p;d' '2d' '2!p' '/foo/d' '/foo/!s/o/X/g'; do
+  pipeline_cases+=("$test_sed -E ${(q)script}" "$test_sed -E -n ${(q)script}" \
+    "rg -Pv foo | $test_sed -E ${(q)script} | p -l "\''print "$.: $_"'\')
+done
+pipeline_cases+=(
+  "$test_sed -E 's/(a)(.*)/\\2-\\1/'"
+  "$test_sed -E 's/a+/X/g'"
+  "$test_sed -E -e 's/a/X/g' -e 's/b/Y/g'"
+  "$test_sed -E --quiet --expression='s/./X/gp'"
+  "$test_grep -P foo | $test_sed -E 's/o/X/g' | tail -n 2"
+  "$test_sed -E 's/a/X/g' | $test_grep -P X"
 )
 
 typeset -a cases=(
@@ -340,10 +393,13 @@ fi
 check_gnu_detection() (
   local bin=$tmp/gnu-bin non_gnu=$tmp/non-gnu-bin
   local head_exe=${commands[$test_head]} tail_exe=${commands[$test_tail]}
+  local grep_exe=${commands[$test_grep]} sed_exe=${commands[$test_sed]}
   mkdir -p $bin $non_gnu || return 1
   local name
   for name in head ghead; do ln -s $head_exe $bin/$name || return 1; done
   for name in tail gtail; do ln -s $tail_exe $bin/$name || return 1; done
+  for name in grep ggrep; do ln -s $grep_exe $bin/$name || return 1; done
+  for name in sed gsed; do ln -s $sed_exe $bin/$name || return 1; done
   local -x PATH=$bin:$PATH
   rehash
   perlify - 'head -n 1 | tail -n 1' > $tmp/gnu.pl || return 1
@@ -354,16 +410,29 @@ check_gnu_detection() (
   builtin alias 'rg=rg -P'
   perlify - 'rg foo | head -n 1' > $tmp/gnu.pl || return 1
   [[ $(print -l foo bar | perl $tmp/gnu.pl) == foo ]] || return 1
+  perlify - 'grep -P foo | sed -E s/o/X/g' > $tmp/gnu.pl || return 1
+  [[ $(print -l foo bar | perl $tmp/gnu.pl) == fXX ]] || return 1
+  builtin alias 'sed=gsed -E'
+  perlify - 'sed s/o/X/g' > $tmp/gnu.pl || return 1
+  [[ $(print -l foo bar | perl $tmp/gnu.pl) == $'fXX\nbar' ]] || return 1
   # Even a successful --version is insufficient unless it identifies the right GNU command.
-  for name in head tail ghead gtail; do
+  for name in head ghead grep ggrep sed gsed; do
     print -rl -- '#!/bin/sh' 'echo "BSD implementation"' > $non_gnu/$name
+    chmod +x $non_gnu/$name || return 1
+  done
+  for name in tail gtail; do
+    print -rl -- '#!/bin/sh' 'exit 99' > $non_gnu/$name
     chmod +x $non_gnu/$name || return 1
   done
   PATH=$non_gnu:$PATH
   rehash
-  for name in head tail ghead gtail; do
+  for name in head ghead grep ggrep sed gsed; do
     perlify - "$name -n 1" > $tmp/rejected.out 2>$tmp/rejected.err && return 1
     [[ ! -s $tmp/rejected.out && $(<$tmp/rejected.err) == *'must be GNU'* ]] || return 1
+  done
+  for name in tail gtail; do
+    perlify - "$name -n 1" > $tmp/gnu.pl || return 1
+    [[ $(print -l first second | perl $tmp/gnu.pl) == second ]] || return 1
   done
 )
 
@@ -383,7 +452,26 @@ check_pipeline_restrictions() {
     'rg --json -P foo | cat' \
     'rg foo | cat' \
     "$test_head -c 3 | cat" \
-    "$test_tail -f | cat"; do
+    "$test_tail -f | cat" \
+    'tail -r' \
+    "$test_grep foo" \
+    "$test_grep -PF foo" \
+    "$test_grep -PN foo" \
+    "$test_grep -PI foo" \
+    "$test_grep -P -e foo -e bar" \
+    "cat | $test_grep -P foo input.txt" \
+    "cat | $test_sed -E s/a/b/ input.txt" \
+    "$test_sed -E -i s/a/b/" \
+    "$test_sed -E 's/a/b/e'" \
+    "$test_sed -E 's/a/b/w output'" \
+    "$test_sed -E 's/a/b/z'" \
+    "$test_sed -E 's/a*/X/g'" \
+    "$test_sed -E 's//b/'" \
+    "$test_sed -E 's/a/\\1/'" \
+    "$test_sed -E 's/a|ab/X/'" \
+    "$test_sed -E 's/a/b/;e touch SHOULD_NOT_EXIST'" \
+    "$test_sed -E 'N;s/a/b/'" \
+    "$test_sed -E '1,2d'"; do
     perlify - "$command" > $tmp/rejected.out 2>$tmp/rejected.err && {
       print -u2 -- "accepted unsupported pipeline: $command"; return 1
     }

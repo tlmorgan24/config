@@ -162,7 +162,10 @@ Note the `cp`/`mv`/`rm` protections only apply to commands the shell itself runs
   EOF
   ```
 
-  Currently supports `p` (without `-R`) and `perl -e` only, one stage only, and no shell redirections.
+  * Supports pipelines of any length using `p` (with literal `-R` separators), `perl -e`, `cat`, `rg`, GNU `grep`, GNU `sed`, GNU `head`, and GNU or BSD `tail`. GNU tools also accept their `g`-prefixed names. Aliases are expanded before checking the executable.
+  * `head` and `tail` support finite line counts (`-n N`, including `head -n -N` and `tail -n +N`).
+  * `rg` and GNU `grep` both require `-P` (supplied automatically by my .zshrc alias) or `-F`, accept one pattern, and support `-v`, `-i`, `-w`, and `-x` (and corresponding long options), plus `--no-filename` (`-I` in `rg`, `-h` in `grep`) and `--color=never`.  `rg` additionally accepts `-N`/`--no-line-number`, and `--no-heading`.
+  * `sed` requires `-E` (supplied automatically by my .zshrc alias). It supports `s`, `p`, and `d`, single numeric or `/regex/` addresses with optional `!`, `-n`, and multiple `-e` scripts. Substitutions support `g`, `p`, `i`/`I`, occurrence numbers, custom punctuation delimiters, `&`, `\1`–`\9`, and common character escapes.
 * `p` - alias for `perl -ane`, while still allowing extra flags to be passed without `-e` swallowing them. Also supports extra options/syntax:
   * `-R<sep>` option, where `<sep>` is a custom record separator, acting like the record counterpart of `-F` (separator is a regex pattern, just like `-F`). Empty `-R ` slurps each file as one record (like `perl -0777`).
   * `once(<range>)` latches a flip-flop operator after its first range, instead of allowing it to flip back on. E.g. `once(/START/ ... /END/)` is truthy from first record containing START to next record containing END (inclusive), and stays falsy thereafter even if START is seen again. Do not use two `once()`s in the same line of perl, as they would share state.

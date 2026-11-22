@@ -13,13 +13,15 @@
 #
 # p -R supports fixed separators (including escaped punctuation and character escapes); regex operations are rejected.
 #
-# Pipelines: cat (no switches), rg -P/-F (one pattern; -v, -i/-s, -w, -x, -e), GNU head/tail (-n N,
+# Pipelines: cat (no switches), rg -P/-F (one pattern; -v, -i, -w, -x, -e), GNU grep -P/-F,
+# GNU sed -E (see parse_sed_stage for its subset), GNU head and GNU/BSD tail (-n N,
 # including head -n -N and tail -n +N), and restricted p/perl stages. Aliases choose the executable before dispatch;
-# head/ghead and tail/gtail must identify themselves as GNU coreutils via --version. Generated scripts need only Perl.
+# head/ghead, grep/ggrep and sed/gsed must identify themselves as GNU via --version. Generated scripts need only Perl.
 # Input is stdin or one runtime file. Only the first stage may have an original file operand (which is dropped).
 # Boundaries buffer bytes in memory, so input must be finite. Compatible rg filters followed by a Perl -n loop fuse.
-# rg stages accept UTF-8 text without NULs or BOMs and regexes shared by PCRE2 and Perl; recursive searching, binary
+# rg/grep stages accept UTF-8 text without NULs or BOMs and regexes shared by PCRE2 and Perl; recursive searching, binary
 # handling, configuration files, color, filenames, line numbers, multiline matching and replacement are not modeled.
+# sed also expects UTF-8 and regexes with shared POSIX/Perl match semantics; see README for supported syntax.
 # These text/input restrictions are preconditions, not validation code pasted into every generated script.
 # Pipeline p/perl code may read $. and use ordinary variables, fields, prints, next/last, and simple top-level BEGIN/END
 # initialization/printing. Each stage has its own variable namespace and lifecycle. Do not modify $. or I/O globals,
@@ -77,6 +79,22 @@ _perlify_perl() { PL_GEN=(-- "$@") }
 
 _perlify_rg() { PL_GEN=(--command rg -- "$@") }
 _perlify_cat() { PL_GEN=(--command cat -- "$@") }
+_perlify_grep() { _pl_gnu_command grep "$@" }
+_perlify_ggrep() { _pl_gnu_command grep "$@" }
+_perlify_sed() { _pl_gnu_command sed "$@" }
+_perlify_gsed() { _pl_gnu_command sed "$@" }
+
+_pl_gnu_command() {
+  local kind=$1 version
+  shift
+  version=$(command "$cmd" --version 2>/dev/null) || {
+    _pl_err "$cmd must be GNU $kind (could not identify GNU $kind)"; return 1
+  }
+  [[ $version == *"(GNU $kind)"* ]] || {
+    _pl_err "$cmd must be GNU $kind (BSD implementations are not supported)"; return 1
+  }
+  PL_GEN=(--command "$kind" -- "$@")
+}
 
 # Resolve through PATH after alias expansion. The executable's identity, rather than its spelling, decides support.
 _pl_gnu_lines() {
@@ -92,8 +110,8 @@ _pl_gnu_lines() {
 }
 _perlify_head() { _pl_gnu_lines head "$@" }
 _perlify_ghead() { _pl_gnu_lines head "$@" }
-_perlify_tail() { _pl_gnu_lines tail "$@" }
-_perlify_gtail() { _pl_gnu_lines tail "$@" }
+_perlify_tail() { PL_GEN=(--command tail -- "$@") }
+_perlify_gtail() { PL_GEN=(--command tail -- "$@") }
 
 # p [SWITCHES] CODE [FILES]: rebuild the argv using p's own parser.
 _perlify_p() {

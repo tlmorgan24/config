@@ -230,4 +230,52 @@ for my $case (
     is_deeply(run_generated($source, $input), [$expected, 0, ''], "compact regex rendering preserves $pattern");
 }
 
+# Compare exact bytes, including sed's delayed newline between repeated prints of an unterminated record.
+for my $case (
+    [['p'], 'last', "last\nlast"],
+    [['-n', 'p;p'], 'last', "last\nlast"],
+    [['s/a/\n/g'], 'a', "\n"],
+    [['s#foo#foo/bar#g'], "foo\n", "foo/bar\n"],
+    [['s/(a)(b)/\2\1-&/g'], "ab\n", "ba-ab\n"],
+    [['s/a/$1 @x/g'], "a\n", "\$1 \@x\n"],
+    [['s/a/\\\\/g'], "a\n", "\\\n"],
+    [['s/a/\n/;s/./X/g'], "a\n", "X\n"],
+    [['s/a/\n/;s/$/X/'], "a\n", "\nX\n"],
+    [['s/[/]/X/g'], "a/b\n", "aXb\n"],
+    [['s/\(a\)/X/g'], "(a)\na\n", "X\na\n"],
+    [['s/a\+/X/g'], "a+ aa\n", "X aa\n"],
+    [['2d'], "one\ntwo\nthree", "one\nthree"],
+    [['/foo/!s/o/X/g'], "foo\none", "foo\nXne"],
+) {
+    my ($args, $input, $expected) = @$case;
+    my $source = generate_command('--command', 'sed', '--', '-E', @$args);
+    is_deeply(run_generated($source, $input), [$expected, 0, ''], "sed preserves exact bytes: @$args");
+}
+for my $case (
+    ['\d+', "123\n\xef\xbc\x91\n", "123\n"],
+    ['[\d]+', "123\n\xef\xbc\x91\n", "123\n"],
+    ['\D+', "123\n\xef\xbc\x91\n", "\xef\xbc\x91\n"],
+) {
+    my ($pattern, $input, $expected) = @$case;
+    my $source = generate_command('--command', 'grep', '--', '-P', $pattern);
+    is_deeply(run_generated($source, $input), [$expected, 0, ''], "GNU grep digit semantics: $pattern");
+}
+my $grep_fusion = pipeline_script(undef,
+    parse_stage('--command', 'grep', '--', '-P', '(foo)'),
+    parse_stage('--', '-nl', '-e', 'print "$.: $_ ", $1 // "clear"'));
+unlike($grep_fusion, qr/\$_perlify_stream/, 'grep filtering can fuse with a Perl consumer');
+is_deeply(run_generated($grep_fusion, "foo\nbar\nfoo"), ["1: foo clear\n2: foo clear\n", 0, ''],
+    'grep fusion isolates captures and preserves downstream record numbers');
+
+for my $case (
+    ['.', "a.b\naxb\n", "a.b\n"],
+    ['\d', "\\d\n123\n", "\\d\n"],
+    ['[\D]', "[\\D]\n[abc]\n", "[\\D]\n"],
+    ['', "foo\nlast", "foo\nlast\n"],
+) {
+    my ($pattern, $input, $expected) = @$case;
+    my $source = generate_command('--command', 'grep', '--', '-F', $pattern);
+    is_deeply(run_generated($source, $input), [$expected, 0, ''], "grep -F preserves literal pattern: $pattern");
+}
+
 done_testing;
