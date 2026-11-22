@@ -16,7 +16,49 @@ typeset -a inputs=(
   $'one two\nthree four'      # no trailing newline
   $'a*b**c*tail\na|b||c|\nfirst<>second<>tail\nback\\slash\\\n'
   ''                          # empty
+  $'foo\nkeep\nfoo\nlast'       # filtering and downstream record counters
+  $'café １２\nαβ\r\nplain\n'    # rg matches UTF-8; Perl stages still see their original bytes
 )
+# Select the GNU spelling available on this device; perlify independently verifies the executable.
+test_head=head test_tail=tail
+command head --version >/dev/null 2>&1 || test_head=ghead
+command tail --version >/dev/null 2>&1 || test_tail=gtail
+typeset -a pipeline_cases=(
+  'cat'
+  'rg -P "foo|second"'
+  'rg -P ""'
+  'rg -P "(?<=f)oo"'
+  'rg -P "(.)\\1"'
+  'rg -P "\\w+"'
+  'rg -Pi "CAFÉ"'
+  'rg -PFv "foo"'
+  'rg -Px "plain"'
+  'rg -Pw "foo"'
+  'rg -Pe "-foo"'
+  'rg -Pv foo | p -l '\''print uc'\'
+  'rg -Pv foo | p -l '\''print "$.: $_"'\'
+  'rg -Pv foo | p -lp '\''next LINE if /keep/; $_ = uc'\'
+  'rg -P "(o)" | p -l '\''print $1 // "no capture"'\'
+  'rg -Pv foo | rg -P "[a-z]" | p -l '\''print "$.: $_"'\'
+  'p -l '\''print "first"; print "second"'\'' | '"$test_head"' -n 3'
+  'p -R, -l '\''print uc'\'' | p -l '\''print length'\'
+  'p -l '\''BEGIN { $n=0; print "start" } ++$n; print; END { print "end: $n" }'\'' | '"$test_head"' -n 3'
+  'rg -Pv foo | p -l '\''BEGIN { print "start" } print "$.: $_"; END { print "end: $." }'\'
+  'p -l '\''BEGIN { print "B1" } BEGIN { print "B2" } print; END { print "E1" } END { print "E2" }'\'' | cat'
+  'p -l '\''$n++; print $n'\'' | p -l '\''print ++$n'\'
+  'p -lp '\''next LINE if /foo/; $_ = uc'\'' | cat'
+  'p -l '\''print'\'' | rg -P "nomatch-at-all"'
+  'rg -P "nomatch-at-all" | p -l '\''END { print "empty" }'\'
+  'cat | perl -0777 -ne '\''print length, "\n"'\'
+  'cat | p -R, -l '\''print "[$_]"'\'
+)
+for tool in $test_head $test_tail; do
+  for count in 0 1 3 10 +0 +1 +3 -0 -1 -3; do
+    pipeline_cases+=("$tool -n $count" "cat | $tool -n $count | cat")
+  done
+done
+pipeline_cases+=("$test_tail -n 3 | $test_head -n 2 | p -l "\''print "$.: $_"'\')
+pipeline_cases+=("$test_head" "$test_tail")
 
 typeset -a cases=(
   'perl -ne '\''print unless $. == 2'\'
@@ -69,6 +111,7 @@ second" if /b/; print "last"'\'
   'p -l '\''print @{"F"}; print ${"F"}[0]'\'
   'p -l '\''print if (/b/); print unless (/x/)'\'
 )
+cases+=("${pipeline_cases[@]}")
 # Fixed separators, including regex escapes, must preserve p's record and output semantics.
 for separator in ',' '<>' '' '/<>/' '\*' '/\|/' '\\' '\n' '\t' '\x2a' '\x{2a}' '\o{52}' '\052' '\0' '\.\$\[\]\(\)\{\}\+\?\^'; do
   for record_flags code in \
@@ -89,7 +132,7 @@ tmp=$(mktemp -d); trap 'rm -rf $tmp' EXIT
 run() {  # run <snippet> <input> <stdin: 0|1>
   local d=$(mktemp -d -p $tmp) out st
   print -rn -- $2 > $d/in.txt
-  if [[ $3 == 1 ]]; then out=$(cd $d && eval $1 < in.txt 2>/dev/null; print "st=$?")
+  if [[ $3 == 1 ]]; then out=$(cd $d && command cat in.txt | eval $1 2>/dev/null; print "st=$?")
   else                   out=$(cd $d && eval $1 2>/dev/null; print "st=$?"); fi
   print -r -- $out
   for f in $d/*(.N); do print -r -- "== ${f:t}"; cat $f; done
@@ -104,9 +147,17 @@ for c in $cases; do
     # In-place edits make no sense on stdin.
     [[ $mode == 1 && $c == *' -i'* ]] && continue
     for in in "${inputs[@]}"; do
-      if [[ $mode == 0 ]]; then real="$c in.txt"; mine="perl $gen in.txt"
+      if [[ $mode == 0 ]]; then
+        # A pipeline's file belongs to its first command, not its last command.
+        real= inserted=0
+        for w in ${(z)c}; do
+          if [[ $w == '|' && $inserted == 0 ]]; then real+=' in.txt'; inserted=1; fi
+          real+=" $w"
+        done
+        (( inserted )) || real+=' in.txt'
+        mine="perl $gen in.txt"
       else                      real=$c;          mine="perl $gen"; fi
-      a=$(run $real $in $mode); b=$(run $mine $in $mode)
+      a=$(run "$real" "$in" "$mode"); b=$(run "$mine" "$in" "$mode")
       if [[ $a == $b ]]; then (( pass++ ))
       else
         (( fail++ )); print -P "%F{red}FAIL%f $c  (stdin=$mode)"
@@ -210,5 +261,154 @@ else
   print -u2 'FAIL record separator rejection checks'
   (( fail++ ))
 fi
+
+# Use a subshell so these aliases and probe translators cannot affect the differential cases or the caller.
+check_alias_expansion() (
+  local -a observed
+  _perlify_ggrep() { observed=(ggrep "$@"); PL_GEN=(-- -e 'print "translated\n"') }
+  _perlify_grep()  { observed=(grep "$@");  PL_GEN=(-- -e 'print "translated\n"') }
+  _perlify_rg()    { observed=(rg "$@");    PL_GEN=(-- -e 'print "translated\n"') }
+  builtin alias 'grep=ggrep -P' 'rg=rg -P' '_pl_test_short=grep -v'
+  perlify - 'grep "foo|bar" original.txt' > $tmp/alias.pl || return 1
+  [[ ${(j:,:)observed} == 'ggrep,-P,foo|bar,original.txt' ]] || return 1
+  [[ $(perl $tmp/alias.pl) == translated ]] || return 1
+  perlify - 'rg foo' > $tmp/alias.pl || return 1
+  [[ ${(j:,:)observed} == 'rg,-P,foo' ]] || return 1
+  perlify - '_pl_test_short foo' > $tmp/alias.pl || return 1
+  [[ ${(j:,:)observed} == 'ggrep,-P,-v,foo' ]] || return 1
+  builtin alias '_pl_test_cycle_a=_pl_test_cycle_b' '_pl_test_cycle_b=_pl_test_cycle_a'
+  _perlify__pl_test_cycle_a() { PL_GEN=(-- -e 'print "cycle terminated\n"') }
+  perlify - '_pl_test_cycle_a' > $tmp/alias.pl || return 1
+  [[ $(perl $tmp/alias.pl) == 'cycle terminated' ]] || return 1
+  perlify - 'rg grep' > $tmp/alias.pl || return 1
+  [[ ${(j:,:)observed} == 'rg,-P,grep' ]] || return 1
+  # Quoting a command name suppresses its alias, but dispatch still removes shell quoting.
+  perlify - '\grep foo' > $tmp/alias.pl || return 1
+  [[ ${(j:,:)observed} == 'grep,foo' ]] || return 1
+  perlify - "'grep' foo" > $tmp/alias.pl || return 1
+  [[ ${(j:,:)observed} == 'grep,foo' ]] || return 1
+  # A trailing blank allows the following word to be expanded; global aliases also expand in arguments.
+  builtin alias '_pl_test_space=rg ' '_pl_test_pattern=needle'
+  perlify - '_pl_test_space _pl_test_pattern' > $tmp/alias.pl || return 1
+  [[ ${(j:,:)observed} == 'rg,-P,needle' ]] || return 1
+  builtin alias -g '_PL_TEST_PATTERN=needle'
+  perlify - 'rg _PL_TEST_PATTERN' > $tmp/alias.pl || return 1
+  [[ ${(j:,:)observed} == 'rg,-P,needle' ]] || return 1
+  # Alias replacements are tokenized, never evaluated. Function bodies are not invoked either.
+  builtin alias '_pl_test_literal=rg $(touch SHOULD_NOT_EXIST)'
+  perlify - '_pl_test_literal' > $tmp/alias.pl || return 1
+  [[ $observed[3] == '$(touch SHOULD_NOT_EXIST)' && ! -e SHOULD_NOT_EXIST ]] || return 1
+  _pl_test_function() { return 99 }
+  _perlify__pl_test_function() { PL_GEN=(-- -e 'print "function translator\n"') }
+  perlify - '_pl_test_function' > $tmp/alias.pl || return 1
+  [[ $(perl $tmp/alias.pl) == 'function translator' ]] || return 1
+  # Shell operators introduced by aliases must go through the same validation as literal operators.
+  builtin alias '_pl_test_bad=rg foo; touch SHOULD_NOT_EXIST'
+  perlify - '_pl_test_bad' > $tmp/alias.pl 2>$tmp/alias.err && return 1
+  [[ ! -s $tmp/alias.pl && $(<$tmp/alias.err) == *'shell syntax'* ]] || return 1
+  builtin alias '_pl_test_pipe=rg foo | rg bar'
+  perlify - '_pl_test_pipe' > $tmp/alias.pl || return 1
+  [[ $(perl $tmp/alias.pl < /dev/null) == translated ]] || return 1
+  local -a PL_WORDS=()
+  local -A PL_ALIAS_ACTIVE=()
+  local PL_COMMAND_POSITION=1 PL_ALIAS_NEXT=0
+  _pl_expand_aliases rg foo '|' grep bar || return 1
+  [[ ${(j:,:)PL_WORDS} == 'rg,-P,foo,|,ggrep,-P,bar' ]]
+)
+if check_alias_expansion; then
+  print 'alias expansion checks passed'
+else
+  print -u2 'FAIL alias expansion checks'
+  (( fail++ ))
+fi
+
+check_gnu_detection() (
+  local bin=$tmp/gnu-bin non_gnu=$tmp/non-gnu-bin
+  local head_exe=${commands[$test_head]} tail_exe=${commands[$test_tail]}
+  mkdir -p $bin $non_gnu || return 1
+  local name
+  for name in head ghead; do ln -s $head_exe $bin/$name || return 1; done
+  for name in tail gtail; do ln -s $tail_exe $bin/$name || return 1; done
+  local -x PATH=$bin:$PATH
+  rehash
+  perlify - 'head -n 1 | tail -n 1' > $tmp/gnu.pl || return 1
+  [[ $(print -l first second | perl $tmp/gnu.pl) == first ]] || return 1
+  builtin alias 'head=ghead' 'tail=gtail'
+  perlify - 'head -n 1 | tail -n 1' > $tmp/gnu.pl || return 1
+  [[ $(print -l first second | perl $tmp/gnu.pl) == first ]] || return 1
+  builtin alias 'rg=rg -P'
+  perlify - 'rg foo | head -n 1' > $tmp/gnu.pl || return 1
+  [[ $(print -l foo bar | perl $tmp/gnu.pl) == foo ]] || return 1
+  # Even a successful --version is insufficient unless it identifies the right GNU command.
+  for name in head tail ghead gtail; do
+    print -rl -- '#!/bin/sh' 'echo "BSD implementation"' > $non_gnu/$name
+    chmod +x $non_gnu/$name || return 1
+  done
+  PATH=$non_gnu:$PATH
+  rehash
+  for name in head tail ghead gtail; do
+    perlify - "$name -n 1" > $tmp/rejected.out 2>$tmp/rejected.err && return 1
+    [[ ! -s $tmp/rejected.out && $(<$tmp/rejected.err) == *'must be GNU'* ]] || return 1
+  done
+)
+
+check_pipeline_restrictions() {
+  local command
+  for command in \
+    "cat | p 'print' input.txt" \
+    "cat | rg -P foo input.txt" \
+    "cat | $test_head -n 1 input.txt" \
+    "p -i 'print' | cat" \
+    "cat | p 'exit 3'" \
+    "cat | p 'print STDOUT'" \
+    "cat | p '\$. = 3; print'" \
+    "cat | p '\$.++; print'" \
+    "cat | p 'eval q{print}'" \
+    "cat | p -Mstrict 'print'" \
+    'rg --json -P foo | cat' \
+    'rg foo | cat' \
+    "$test_head -c 3 | cat" \
+    "$test_tail -f | cat"; do
+    perlify - "$command" > $tmp/rejected.out 2>$tmp/rejected.err && {
+      print -u2 -- "accepted unsupported pipeline: $command"; return 1
+    }
+    [[ ! -s $tmp/rejected.out && -s $tmp/rejected.err ]] || return 1
+  done
+}
+
+check_pipeline_bytes() {
+  local command
+  perl -e 'print "first\0second\nthird\0tail"' > $tmp/bytes.in
+  for command in \
+    "p -0 'print' | $test_head -n 1" \
+    "cat | $test_tail -n 1 | cat" \
+    "p -R'\\0' -l 'print uc' | p -l 'print length'"; do
+    perlify - "$command" > $tmp/bytes.pl || return 1
+    eval "$command" < $tmp/bytes.in > $tmp/bytes.expected || return 1
+    perl $tmp/bytes.pl $tmp/bytes.in > $tmp/bytes.actual || return 1
+    cmp -s $tmp/bytes.expected $tmp/bytes.actual || return 1
+  done
+  # Trailing filtered records must not advance the downstream counter, including in END.
+  command='rg -Pv foo | p -l '\''print "$.: $_"; END { print "end: $." }'\'
+  perlify - "$command" > $tmp/bytes.pl || return 1
+  [[ $(print -l keep foo foo | perl $tmp/bytes.pl) == $'1: keep\nend: 1' ]] || return 1
+}
+
+check_pipeline_layout() {
+  local actual
+  actual=$(perlify - 'rg -Pv foo | p -l '\''print "$.: $_"'\') || return 1
+  [[ $actual == *'# Stage 1: rg | perl'* && $actual != *'$_perlify_stream'* ]] || return 1
+  actual=$(perlify - "p -R, -l 'print uc' | p -l 'print length'") || return 1
+  [[ $actual == *'$_perlify_stream'* && $actual == *'# Stage 2: perl'* && $actual == *'local $/ = ","'* ]] || return 1
+}
+
+for check in check_gnu_detection check_pipeline_restrictions check_pipeline_bytes check_pipeline_layout; do
+  if $check; then
+    print "$check passed"
+  else
+    print -u2 "FAIL $check"
+    (( fail++ ))
+  fi
+done
 print "pass=$pass fail=$fail skip=$skip"
 (( fail == 0 && skip == 0 ))

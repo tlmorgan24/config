@@ -17,14 +17,16 @@ use strict;
 use warnings;
 use PPI;
 
+sub perl_stage {
+local @ARGV = @_;
 my ($from, $prelude, $p_rs, $p_fs, $p_chomp);
 while (@ARGV) {
-    my $o = shift;
+    my $o = shift @ARGV;
     if    ($o eq '--')        { last }
-    elsif ($o eq '--from')    { $from    = shift // die "perlify-gen: --from needs a value\n" }
-    elsif ($o eq '--prelude') { $prelude = shift // die "perlify-gen: --prelude needs a value\n" }
-    elsif ($o eq '--p-record-sep') { $p_rs = shift // die "perlify-gen: --p-record-sep needs a value\n" }
-    elsif ($o eq '--p-field-sep')  { $p_fs = shift // die "perlify-gen: --p-field-sep needs a value\n" }
+    elsif ($o eq '--from')    { $from    = shift @ARGV // die "perlify-gen: --from needs a value\n" }
+    elsif ($o eq '--prelude') { $prelude = shift @ARGV // die "perlify-gen: --prelude needs a value\n" }
+    elsif ($o eq '--p-record-sep') { $p_rs = shift @ARGV // die "perlify-gen: --p-record-sep needs a value\n" }
+    elsif ($o eq '--p-field-sep')  { $p_fs = shift @ARGV // die "perlify-gen: --p-field-sep needs a value\n" }
     elsif ($o eq '--p-chomp')      { $p_chomp = 1 }
     else                      { die "perlify-gen: unknown option $o\n" }
 }
@@ -60,7 +62,7 @@ my ($rs, $ors) = ("\n", undef);    # $/ and $\ ; $rs undef means slurp
 my (@use, @lib, @code);
 
 while (@ARGV && $ARGV[0] =~ /^-./) {
-    my $arg = shift;
+    my $arg = shift @ARGV;
     last if $arg eq '--';
     my $b = substr $arg, 1;
     while (length $b) {
@@ -90,11 +92,11 @@ while (@ARGV && $ARGV[0] =~ /^-./) {
             push @use, [$c, $b]; $b = '';
         }
         elsif ($c eq 'I') {
-            my $d = length $b ? $b : shift // die "perlify-gen: Missing argument to -I\n";
+            my $d = length $b ? $b : shift @ARGV // die "perlify-gen: Missing argument to -I\n";
             push @lib, $d; $b = '';
         }
         elsif ($c eq 'e' or $c eq 'E') {
-            my $s = length $b ? $b : shift // die "perlify-gen: No code specified for -$c\n";
+            my $s = length $b ? $b : shift @ARGV // die "perlify-gen: No code specified for -$c\n";
             push @code, $s; $b = '';
             $feature = 1 if $c eq 'E';
         }
@@ -126,6 +128,14 @@ $auto_a = 0 unless $field_source =~ /
     (?:\@|\*)\s*[\{\$] | \$\s*\{[^}]*\}\s*\[ |
     \beval\b
 /x;
+
+return {
+    from => $from, prelude => $prelude, p_rs => $p_rs, p_chomp => $p_chomp,
+    loop => $loop, auto_l => $auto_l, auto_a => $auto_a, fs => $fs,
+    inplace => $inplace, warn => $warn, feature => $feature, rs => $rs, ors => $ors,
+    use => \@use, lib => \@lib, body => $body, operands => [@ARGV], kind => 'perl',
+};
+}
 
 # Expand only ordinary statements and flow-control statements. Declarations must keep their original scope, and
 # postfix loops (particularly do/while) have different semantics from block loops.
@@ -220,6 +230,12 @@ sub rs_stmt {
 }
 
 # --- assemble -------------------------------------------------------------------------------------------------------
+sub single_script {
+my $stage = shift;
+my ($from, $prelude, $p_rs, $p_chomp, $loop, $auto_l, $auto_a, $fs, $inplace, $warn, $feature, $rs, $ors, $body) =
+    @{$stage}{qw(from prelude p_rs p_chomp loop auto_l auto_a fs inplace warn feature rs ors body)};
+my @use = @{$stage->{use}};
+my @lib = @{$stage->{lib}};
 my @out = ('#!/usr/bin/env perl');
 if (defined $from) {
     (my $f = $from) =~ s/\n/\n# /g;
@@ -258,6 +274,15 @@ push @out, '', "BEGIN {", (map { "    $_" } @begin), "}" if @begin;
 push @out, '', $prelude if defined $prelude;
 
 push @out, '';
+if (defined $p_rs && defined $inplace) {
+    (my $separator = $p_rs) =~ s{^/(.*)/$}{$1}s;
+    if ($separator =~ /[][\\^\$.|?*+(){}]/) {
+        # p's regex reader starts its in-place replacement only when it yields a record. Empty files are untouched.
+        push @out, '# Empty files produce no records in p\'s regex reader, so leave them untouched.',
+            'if (@ARGV) {', '    @ARGV = grep { !-f $_ || -s _ || !-r _ } @ARGV;',
+            '    exit 0 unless @ARGV;', '}';
+    }
+}
 if ($loop) {
     my $split = "' '";
     if (defined $fs and length $fs) {
@@ -292,7 +317,20 @@ if (defined $p_rs) {
 }
 
 my $script = join("\n", @out) . "\n";
+return format_script($script);
+}
+
+sub format_script {
+my $script = shift;
 my $document = PPI::Document->new(\$script) or die "perlify-gen: could not parse generated script\n";
 expand_conditions($document);
 layout($document, 0);
-print $document->serialize;
+return $document->serialize;
+}
+
+# Pipeline models and composition live here too, sharing switch parsing and PPI formatting with single stages.
+require File::Basename;
+require lib;
+lib->import(File::Basename::dirname(__FILE__));
+require 'perlify-pipeline.pl';
+print generate_command(@ARGV);
