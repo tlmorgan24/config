@@ -1,0 +1,147 @@
+# Alias for perl -ane, while still allowing extra flags to be passed without -e swallowing them. Note, can still provide
+# -p as a flag (effectively overwrites -n).
+#
+# Also accept `-R<sep>` for a custom record separator, acting as the record counterpart of -F and
+# better alternative to perl's native `-0` flag: <sep> is always a perl regex, optionally written
+# `/like this/`, so e.g. a literal | is `-R'\|'`. If separator is empty (`-R `), slurps each file as
+# one record, like -0777. Other than this special case, <sep> must not be able to match an empty
+# string.
+#
+# With -R, $_ keeps its separator unless -l is given. With -l, the separator is stripped from $_ and put back by every
+# print (including -p's). This is the exact matched separator the record had, or nothing for a final unterminated
+# record. In END blocks, -l prints end in "\n" instead.
+# 
+# The inputted perl code can wrap a flip-flop operator with once() to only activate the first range
+# rather than all ranges. E.g. once(/START/ ... /END/) is truthy from first record containing START
+# to next record containing END (inclusive), and stays falsy thereafter even if START is seen again.
+# Do not use two `once()`s in the same line of perl, as they would share state.
+#
+# My regex highlighter (in syntax-highlighting.zsh) parses these options too, to colour the regexes in them and the
+# code, so update it to match if they change.
+# The prototype forces scalar context; E0 marks the final true value. Define before compiling the user's code.
+# Shared with perlify, which pastes it into generated scripts that use once().
+typeset -g _P_PRELUDE='sub once($){my $r=shift;my $k=join ":",(caller)[1,2];our %ONCE;return "" if $ONCE{$k};$ONCE{$k}=1 if $r=~/E0$/;$r}'
+
+# Parse p's leading switches and then the code. Used by p and by perlify's translator for p. zsh is dynamically scoped, so
+# this assigns the *caller's* locals: args flags rs has_rs has_0 fs nl inplace ip code files.
+_p_parse() {
+  local b plain c
+  while [[ $1 == -* ]]; do
+    [[ $1 == -- ]] && { shift; break; }
+    args+=("$1")
+    # Split a switch bundle the way perl does: argless switches combine, and a switch that takes a value (-i, -F, -e,
+    # -M, ...) uses up the rest of the bundle.
+    b=${1#-} plain=
+    while [[ -n $b ]]; do
+      c=${b:0:1}; b=${b:1}
+      case $c in
+        R) has_rs=1; rs=$b; b= ;;
+        0) has_0=1; [[ $b =~ ^(x[[:xdigit:]]*|[0-7]*) ]] && b=${b:${#MATCH}} ;;
+        l) nl=1; [[ $b =~ ^[0-7]* ]] && b=${b:${#MATCH}} ;;
+        a) ;;
+        i) ip=1; inplace=$b; b= ;;
+        F) fs=$b; b= ;;
+        [npscSTtUuWwX]) plain+=$c ;;
+        *) flags+=("-$c$b"); b= ;;
+      esac
+    done
+    [[ -n $plain ]] && flags+=("-$plain")
+    shift
+  done
+  code=$1 files=("${@:2}")
+}
+
+p() {
+  local -a args=() flags=() files=()
+  local prelude=$_P_PRELUDE
+  local rs= has_rs=0 has_0=0 regex=0 fs= nl=0 inplace= ip=0 code
+  _p_parse "$@"
+  set -- "$code" "${files[@]}"  # From here on, $1 is the code and the rest are the files, as before.
+  if (( !has_rs )); then
+    perl -an "${args[@]}" -e "$prelude" -e "$1" "${@:2}"
+    return
+  fi
+
+  (( has_0 )) && { echo "p: -R can't be combined with -0" >&2; return 2; }
+  [[ $rs == /*/ && ${#rs} -ge 2 ]] && rs=${rs:1:${#rs}-2}
+  [[ $rs =~ '[][\\^$.|?*+(){}]' ]] && regex=1
+  (( ip && !regex )) && flags+=("-i$inplace")  # Perl's own -i works with its own $/.
+  local split='our @F = length $PRS::FS ? split(/$PRS::FS/) : split(" ");'
+  local endfix=';END { $\ = "\n" if $ENV{PRS_L}; select STDOUT }'  # Runs before user END blocks.
+
+  if (( !regex )); then
+    PRS_RS=$rs PRS_FS=$fs PRS_L=$nl perl -n "${flags[@]}" -e '
+BEGIN { $/ = length $ENV{PRS_RS} ? $ENV{PRS_RS} : undef; ($PRS::FS = $ENV{PRS_FS}) =~ s{^/(.*)/$}{$1}s }
+if ($ENV{PRS_L}) { my $o = $_; chomp; $\ = substr $o, length }  # Put back exactly what chomp removed.
+'"$split" -e "$prelude" -e "$1" -e "$endfix" "${@:2}"
+    return
+  fi
+
+  PRS_RS=$rs PRS_FS=$fs PRS_L=$nl PRS_IP=$ip PRS_BAK=$inplace \
+  perl -n -Mopen=IN,':via(PRS)' "${flags[@]}" -e '
+BEGIN {
+  package PRS;
+  our $S = "\x{1E}PRS\x{1E}";  # Sentinel that becomes $/
+  our $RS = qr/$ENV{PRS_RS}/;
+  if ("" =~ $RS) { warn "p: separator /$ENV{PRS_RS}/ can match the empty string\n"; exit 2 }
+  ($PRS::FS = $ENV{PRS_FS}) =~ s{^/(.*)/$}{$1}s;
+  # A flush (which perl does to every handle before system, fork, etc) drops whatever is left of the result of the last
+  # FILL, so FILL hands out one record at a time and nothing is left over.
+  sub PUSHED { bless ["", []], shift }  # [unscanned input, marked records waiting to be handed out]
+  sub FILL {  # Mark separators and hold back incomplete tail.
+    my ($self, $fh) = @_;
+    my ($buf, $q) = (\$self->[0], $self->[1]);
+    while (1) {
+      return shift @$q if @$q;
+      my $n = read $fh, my $chunk, 65536;
+      $$buf .= $chunk if $n;
+      my $at_eof = !$n;
+      my $keep = 0;
+      while ($$buf =~ /\G(.*?)($RS)/gcs) {
+        my ($rec, $sep) = ($1, $2);
+        last if !$at_eof && $+[0] >= length $$buf;  # Match might extend further.
+        last if !length $sep;  # Ignore empty matches.
+        push @$q, $rec . $sep . "\0" . length($sep) . $S;
+        $keep = $+[0];
+      }
+      substr($$buf, 0, $keep) = "";
+      if ($at_eof && length $$buf) { push @$q, $$buf; $$buf = "" }
+      return undef if $at_eof && !@$q;
+    }
+  }
+  # stdin must be opened by name so the layer applies.
+  @ARGV = ("-") unless @ARGV;
+  our %name;
+  for (@ARGV) { if ($_ eq "-") { $_ = "/dev/stdin"; $name{$_} = "-" } }
+  # Emulate -i the way perl does: write each file to a new temporary file beside it, which replaces the file (renamed to
+  # the backup first, if an extension was given) once the next file starts or the code ends. If the code dies, the file
+  # it was on is left untouched.
+  use Fcntl ();
+  our ($tmp, $orig);
+  sub commit {  # Return false, with a warning, if the file could not be replaced.
+    return 1 unless defined $tmp;
+    my $t = $tmp; undef $tmp;
+    my $ok = close(OUT) && (!length $ENV{PRS_BAK} || rename $orig, $orig . $ENV{PRS_BAK}) && rename $t, $orig;
+    unless ($ok) { warn "p: cannot replace $orig: $!\n"; unlink $t }
+    return $ok;
+  }
+  END { if ($? == 0) { commit() or $? = 2 } elsif (defined $tmp) { close OUT; unlink $tmp } }
+  our $cur = "";
+  $/ = $S;
+}
+if ($ARGV ne $PRS::cur) {
+  $PRS::cur = $ARGV = $PRS::name{$ARGV} // $ARGV;
+  if ($ENV{PRS_IP} && $ARGV ne "-") {
+    PRS::commit() or exit 2;
+    my $t = "$ARGV.prs$$";
+    sysopen PRS::OUT, $t, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() or die "p: cannot create $t: $!\n";
+    ($PRS::orig, $PRS::tmp) = ($ARGV, $t);  # Only once created, so the END block never removes an existing file.
+    chmod((stat $ARGV)[2] & 07777, $t);
+    select PRS::OUT;
+  }
+}
+if (s/\0(\d+)\Q$PRS::S\E\z//) { $\ = substr($_, -$1, $1, "") if $ENV{PRS_L} }
+elsif ($ENV{PRS_L}) { $\ = "" }  # Final record had no separator, so nothing to put back.
+'"$split" -e "$prelude" -e "$1" -e "$endfix" "${@:2}"
+}
+

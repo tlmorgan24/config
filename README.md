@@ -154,6 +154,15 @@ Note the `cp`/`mv`/`rm` protections only apply to commands the shell itself runs
 
 ### Record processing
 
+* `perlify [-f] [destination]` - read a command from stdin and turn it into an executable Perl script, saved as `destination` path. Omit destination (or use `-`) to print the script as stdout. `-f` allows overwriting an existing file. File operands in the original command are dropped; pass input files when running the generated script. A quoted heredoc lets you paste the original command without escaping anything:
+
+  ```zsh
+  perlify <<'EOF'
+  p -i 's/>\s{2,}/> - / if 554 < $. && $. < 562' README.md
+  EOF
+  ```
+
+  Currently supports `p` (without `-R`) and `perl -e` only, one stage only, and no shell redirections.
 * `p` - alias for `perl -ane`, while still allowing extra flags to be passed without `-e` swallowing them. Also supports extra options/syntax:
   * `-R<sep>` option, where `<sep>` is a custom record separator, acting like the record counterpart of `-F` (separator is a regex pattern, just like `-F`). Empty `-R ` slurps each file as one record (like `perl -0777`).
   * `once(<range>)` latches a flip-flop operator after its first range, instead of allowing it to flip back on. E.g. `once(/START/ ... /END/)` is truthy from first record containing START to next record containing END (inclusive), and stays falsy thereafter even if START is seen again. Do not use two `once()`s in the same line of perl, as they would share state.

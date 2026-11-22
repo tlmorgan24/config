@@ -1,0 +1,136 @@
+#!/usr/bin/env zsh
+# Differential tests: run each command for real and via its generated script on the same input, then compare stdout,
+# exit status and every file left in the working directory (which covers -i).
+#
+#   perlify-test            run the built-in cases
+#   perlify-test 'CMD' ...  run just these commands (file operand is appended; each also run reading stdin)
+#
+# Needs p's definition (with _p_parse) in P_FILE, default p.zsh next to this file.
+here=${${(%):-%x}:A:h}
+source ${P_FILE:-$here/p.zsh} || exit
+(( $+functions[_p_parse] )) || { print -u2 "perlify-test: p definition must provide _p_parse"; exit 1 }
+source $here/perlify.zsh
+
+typeset -a inputs=(
+  $'a b c 1\nb,x, y,3\n5 foo\n\ttab\there\nd e f 4\n\nsecond para\nline two\nb again\nx:y:z\n'
+  $'one two\nthree four'      # no trailing newline
+  ''                          # empty
+)
+
+typeset -a cases=(
+  'perl -ne '\''print unless $. == 2'\'
+  'perl -pe '\''s/a/X/g'\'
+  'perl -lane '\''print $F[1]'\'
+  'perl -nle '\''print "$.: $_"'\'
+  'perl -lpe '\''$_ = uc'\'
+  'perl -pe '\''next LINE if /b/; $_ = uc'\'
+  'perl -ne '\''print; exit 3 if $. == 2'\'
+  'perl -ne '\''print if /b/ .. /d/'\'
+  'perl -ne '\''$c++ }{ print "$c\n"'\'
+  'perl -F: -lane '\''print $F[0]'\'
+  'perl -F, -lane '\''print scalar @F'\'
+  'perl -F'\''\t'\'' -lane '\''print $F[1]'\'
+  'perl -F'\''/,\s*/'\'' -lane '\''print $F[1]'\'
+  'perl -00 -ne '\''print "para: $_"'\'
+  'perl -0777 -ne '\''print length, "\n"'\'
+  'perl -0 -ne '\''print length($_), "\n"'\'
+  'perl -l -0040 -ne '\''print "[$_]"'\'
+  'perl -0040 -l -ne '\''print "[$_]"'\'
+  'perl -l012 -ne '\''print length'\'
+  'perl -MList::Util=sum,max -lane '\''print sum(map { length } @F)'\'
+  'perl -Mstrict -wne '\''print if /x/'\'
+  'perl -i.bak -pe '\''s/a/Z/'\'
+  'perl -i -ne '\''print unless /b/'\'
+  'perl -E '\''say "hi"'\'
+  'perl -e '\''print "x\n"'\'' -e '\''print "y\n"'\'
+  'perl -ne '\''print <<EOT;
+got: $_
+EOT
+'\'
+  'perl -lane '\''BEGIN { print "start" } print $F[0]; END { print "end" }'\'
+  'p -l '\''print $F[1] if $F[0] > 3'\'
+  'p -F: -l '\''print $F[0]'\'
+  'p '\''print "$F[0]\n"'\'
+  'p -p '\''s/b/B/'\'
+  'p -i.orig '\''s/b/B/; print'\'
+  'p '\''print if once(/b/ ... /d/)'\'
+  'p -l '\''print "$.:$_"'\'
+  'p -- -l '\''print'\'
+)
+[[ $# -gt 0 ]] && cases=("$@")
+
+pass=0 fail=0 skip=0
+tmp=$(mktemp -d); trap 'rm -rf $tmp' EXIT
+
+# Run a shell snippet in a fresh dir holding in.txt; print stdout, exit status, then every file.
+run() {  # run <snippet> <input> <stdin: 0|1>
+  local d=$(mktemp -d -p $tmp) out st
+  print -rn -- $2 > $d/in.txt
+  if [[ $3 == 1 ]]; then out=$(cd $d && eval $1 < in.txt 2>/dev/null; print "st=$?")
+  else                   out=$(cd $d && eval $1 2>/dev/null; print "st=$?"); fi
+  print -r -- $out
+  for f in $d/*(.N); do print -r -- "== ${f:t}"; cat $f; done
+}
+
+for c in $cases; do
+  gen=$tmp/gen.pl
+  if ! perlify -f $gen $c 2>$tmp/err; then
+    print -P "%F{yellow}SKIP%f $c  ($(<$tmp/err))"; (( skip++ )); continue
+  fi
+  for mode in 0 1; do
+    # In-place edits make no sense on stdin.
+    [[ $mode == 1 && $c == *' -i'* ]] && continue
+    for in in "${inputs[@]}"; do
+      if [[ $mode == 0 ]]; then real="$c in.txt"; mine="perl $gen in.txt"
+      else                      real=$c;          mine="perl $gen"; fi
+      a=$(run $real $in $mode); b=$(run $mine $in $mode)
+      if [[ $a == $b ]]; then (( pass++ ))
+      else
+        (( fail++ )); print -P "%F{red}FAIL%f $c  (stdin=$mode)"
+        diff <(print -r -- $a) <(print -r -- $b) | head -8
+        print -r -- "--- generated:"; cat $gen
+      fi
+    done
+  done
+done
+
+# Exercise stdin separately from the generated script's runtime input. These commands must survive literally.
+check_stdin_interface() {
+  local command expected actual dest=$tmp/from-stdin.pl
+  command=$(cat <<'EOF'
+p -i 's/>\s{2,}/> - / if 554 < $. && $. < 562' README.md
+EOF
+)
+  expected=$(perlify - "$command") || return 1
+  actual=$(perlify <<'EOF'
+p -i 's/>\s{2,}/> - / if 554 < $. && $. < 562' README.md
+EOF
+) || return 1
+  [[ $actual == $expected ]] || return 1
+  [[ $(print -r -- "$command" | perlify -) == $expected ]] || return 1
+  print -r -- "$command" | perlify "$dest" || return 1
+  [[ -x $dest && $(<$dest) == $expected ]] || return 1
+  # Execute the user's example and compare its in-place behavior with p directly.
+  perl -e 'print ">   line $_\n" for 1..565' > $tmp/input.txt
+  cp $tmp/input.txt $tmp/original.txt
+  p -i 's/>\s{2,}/> - / if 554 < $. && $. < 562' $tmp/original.txt || return 1
+  "$dest" $tmp/input.txt || return 1
+  cmp -s $tmp/original.txt $tmp/input.txt || return 1
+  perlify "$dest" <<< "$command" 2>/dev/null && return 1
+  perlify -f "$dest" <<'EOF' || return 1
+perl -e 'print q{literal $ and @ and \n}, "\n"'
+EOF
+  [[ $("$dest") == 'literal $ and @ and \n' ]] || return 1
+  perlify < /dev/null > $tmp/empty.out 2>/dev/null && return 1
+  [[ ! -s $tmp/empty.out ]] || return 1
+  perlify a b c < /dev/null 2>/dev/null && return 1
+  return 0
+}
+if check_stdin_interface; then
+  print 'stdin interface checks passed'
+else
+  print -u2 'FAIL stdin interface checks'
+  (( fail++ ))
+fi
+print "pass=$pass fail=$fail skip=$skip"
+(( fail == 0 ))
