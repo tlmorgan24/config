@@ -154,9 +154,9 @@ Note the `cp`/`mv`/`rm` protections only apply to commands the shell itself runs
 
 ### Record processing
 
-* `p` - alias for `perl -ane`, while still allowing extra flags to be passed without `-e` swallowing them. Also takes `-R<sep>`, where `<sep>` is a custom record separator, acting like the record counterpart of `-F` (separator is a regex pattern, just like `-F`).
+* `p` - alias for `perl -ane`, while still allowing extra flags to be passed without `-e` swallowing them. Also supports extra options/syntax:
+  * `-R<sep>` option, where `<sep>` is a custom record separator, acting like the record counterpart of `-F` (separator is a regex pattern, just like `-F`). Empty `-R ` slurps each file as one record (like `perl -0777`).
   * `once(<range>)` latches a flip-flop operator after its first range, instead of allowing it to flip back on. E.g. `once(/START/ ... /END/)` is truthy from first record containing START to next record containing END (inclusive), and stays falsy thereafter even if START is seen again. Do not use two `once()`s in the same line of perl, as they would share state.
-* `pp` - like `p`, but slurps the whole input as one record (-0777), so don't use `-R`.
 * `shuffle [options] <new-order>` - rearrange/modify fields with a simpler syntax than awk/perl.
   * Use `-R<sep>` and `-F<sep>` for input record/field separator (regex), `-r<sep>` and `-f<sep>` for output separator (string, defaulting to what was matched by `-R` and `-F`). `-S<re>`/`-E<re>` to remove start/end record boundaries (regex) before processing, and `-s<str>`/`-e<str>` to add back at end (default to what was matched by `-S<re>`/`-E<re>`). `-t` trims whitespace from each field before processing. If a record doesn't have enough fields or doesn't match the boundary regex, error is thrown by default. Alternatively, `-p` prints it out unchanged or `d` drops it from the output.
   * `<new-order>` contains comma-separated entries, where each can be a 0-based integer field, ranges of fields `i-j`, field to exclude `-i`, all remaining fields `...`, or custom string `"s"`.

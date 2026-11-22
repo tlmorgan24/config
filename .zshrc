@@ -376,12 +376,11 @@ fd() {
 # Alias for perl -ane, while still allowing extra flags to be passed without -e swallowing them. Note, can still provide
 # -p as a flag (effectively overwrites -n).
 #
-# Also accept `-R<sep>` for a custom record separator, acting as the record counterpart of -F: <sep> is always a perl
-# regex, optionally written `/like this/`, so e.g. a literal | is `-R'\|'`. It must not be able to match the empty
-# string, and can't be combined with -0 (or used by pp).
-#
-# A separator with no regex metacharacters just uses perl's own $/; anything else is extra custom work, as not supported
-# by Perl. Neither loads whole files into memory. Both end up with $., eof, -p, etc working as expected.
+# Also accept `-R<sep>` for a custom record separator, acting as the record counterpart of -F and
+# better alternative to perl's native `-0` flag: <sep> is always a perl regex, optionally written
+# `/like this/`, so e.g. a literal | is `-R'\|'`. If separator is empty (`-R `), slurps each file as
+# one record, like -0777. Other than this special case, <sep> must not be able to match an empty
+# string.
 #
 # With -R, $_ keeps its separator unless -l is given. With -l, the separator is stripped from $_ and put back by every
 # print (including -p's). This is the exact matched separator the record had, or nothing for a final unterminated
@@ -428,7 +427,6 @@ p() {
 
   (( has_0 )) && { echo "p: -R can't be combined with -0" >&2; return 2; }
   [[ $rs == /*/ && ${#rs} -ge 2 ]] && rs=${rs:1:${#rs}-2}
-  [[ -z $rs ]] && { echo "p: -R separator can't be empty" >&2; return 2; }
   [[ $rs =~ '[][\\^$.|?*+(){}]' ]] && regex=1
   (( ip && !regex )) && flags+=("-i$inplace")  # Perl's own -i works with its own $/.
   local split='our @F = length $PRS::FS ? split(/$PRS::FS/) : split(" ");'
@@ -436,7 +434,7 @@ p() {
 
   if (( !regex )); then
     PRS_RS=$rs PRS_FS=$fs PRS_L=$nl perl -n "${flags[@]}" -e '
-BEGIN { $/ = $ENV{PRS_RS}; ($PRS::FS = $ENV{PRS_FS}) =~ s{^/(.*)/$}{$1}s }
+BEGIN { $/ = length $ENV{PRS_RS} ? $ENV{PRS_RS} : undef; ($PRS::FS = $ENV{PRS_FS}) =~ s{^/(.*)/$}{$1}s }
 if ($ENV{PRS_L}) { my $o = $_; chomp; $\ = substr $o, length }  # Put back exactly what chomp removed.
 '"$split" -e "$prelude" -e "$1" -e "$endfix" "${@:2}"
     return
@@ -509,9 +507,6 @@ if (s/\0(\d+)\Q$PRS::S\E\z//) { $\ = substr($_, -$1, $1, "") if $ENV{PRS_L} }
 elsif ($ENV{PRS_L}) { $\ = "" }  # Final record had no separator, so nothing to put back.
 '"$split" -e "$prelude" -e "$1" -e "$endfix" "${@:2}"
 }
-
-# Like p, but slurp the whole input as one record (-0777).
-pp() { p -0777 "$@"; }
 
 # Usage: shuffle [options] <new-order> [files]
 #
@@ -651,7 +646,8 @@ my @out = map {
 } @items;
 print $lo, join($j, @out), $ro;
 '
-  p -l -R"${o[R]-$'\n'}" -- "$code" "$@"
+  local rs=${o[R]-$'\n'}
+  p -l -R"$rs" -- "$code" "$@"
 }
 
 # Usage: `ff [fd args] <code>`

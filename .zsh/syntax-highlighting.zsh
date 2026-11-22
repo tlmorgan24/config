@@ -124,7 +124,7 @@ ZSH_HIGHLIGHT_STYLES[sed-escape]='fg=#f5c2e7'  # Pink: `\n` `\&` `\/` etc in a r
 ZSH_HIGHLIGHT_STYLES[sed-delimiter]='fg=#9399b2'  # Overlay 2: the `/`s of `s/.../.../` etc, and `;`
 ZSH_HIGHLIGHT_STYLES[sed-label]='fg=#89b4fa'  # Blue (functions): the `loop` of `:loop` and `b loop`
 
-# Perl code, in the arguments of perl and my p and pp functions (also see my regex highlighter below), coloured as the
+# Perl code, in the arguments of perl and my p function (also see my regex highlighter below), coloured as the
 # shell's own code is above. Its brackets are coloured by depth (as above). The <new-order> of my shuffle function is
 # coloured with these styles too (its numbers, `-`s, `...`, strings, escapes and commas).
 ZSH_HIGHLIGHT_STYLES[perl-default]='fg=#cdd6f4'  # Text: the rest, rather than the green of the shell string it's in
@@ -627,7 +627,7 @@ _zsh_highlight_highlighter_rainbow_paint() {
 }
 
 # Colour the regexes given to the commands that take Perl-style ones, or much the same (see
-# _zsh_highlight_regex_pattern): GNU grep with -P or -E, rg, fd, GNU sed with -E, and perl and my p, pp, shuffle, fr,
+# _zsh_highlight_regex_pattern): GNU grep with -P or -E, rg, fd, GNU sed with -E, and perl and my p, shuffle, fr,
 # br, ff and bf functions (in .zshrc). That's the pattern arguments of grep, rg and fd (and ff and bf, which pass them
 # to fd), the -F field separators of perl, p and shuffle, and the -R record separators of p, fr and br. Shuffle's -S,
 # -E and -B record-boundary regexes are also coloured. The code given to perl and p, and the scripts given to sed, are
@@ -772,7 +772,7 @@ _zsh_highlight_regex_command() {
   # The arguments: their text (unquoted), and their start and end on the command line (-1 for those of an alias)
   local -a values starts ends found reply positions fields
   local -i i k
-  _zsh_highlight_command_args '(grep|ggrep|rg|fd|fdfind|ff|bf|perl|p|pp|shuffle|fr|br|sed|gsed)' "$@" || return
+  _zsh_highlight_command_args '(grep|ggrep|rg|fd|fdfind|ff|bf|perl|p|shuffle|fr|br|sed|gsed)' "$@" || return
   # Which program it is, by its name, but for grep and sed, by whether it's GNU's (whose regexes these follow), as
   # ggrep and gsed are on macOS (where grep and sed are BSD's), and grep and sed are on Linux. Any other grep or sed
   # isn't coloured.
@@ -894,7 +894,7 @@ _zsh_highlight_regex_command() {
           esac
         done
       done ;;
-    (p|pp)
+    (p)
       (( $+functions[$name] )) || return
       # As p parses them: switches, then the code. A switch that takes a value (like -R, -F, -i or -M) uses the rest of
       # its bundle.
@@ -917,7 +917,7 @@ _zsh_highlight_regex_command() {
     (shuffle)
       (( $+functions[$name] )) || return
       # As shuffle parses them: options, then the order (which may start with a dash followed by a digit, as no option
-      # does), then files. Input regex options take the rest of their short-option bundle or the next argument, while
+      # does), then files. Short options take the rest of their bundle (possibly empty), while
       # long options take either --name=value or the next argument.
       local -A long_regex=(
         record-sep R field-sep F start S end E bounds B
@@ -943,7 +943,7 @@ _zsh_highlight_regex_command() {
           case $value[k] in
             ([RrFfSsEeBb])
               if (( k < $#value )); then found+=("$i $(( k + 1 )) slashed")
-              elif (( i < $#values )); then (( i++ )); found+=("$i 1 slashed"); fi
+              fi
               break ;;
             ([tpdx]) ;;
             (*) break ;;
