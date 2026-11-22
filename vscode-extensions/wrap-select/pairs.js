@@ -205,7 +205,8 @@ function findPairs(text, language = 'plaintext', markup = false) {
       }
 
       if ((ch === '"' || ch === "'" || ch === '`') && !isEscaped(source, i)) {
-        const prose = inComment || (markup && !attributes && !JS.has(language) && !rawTag);
+        const prose = inComment || language === 'markdown' || language === 'plaintext' ||
+          (markup && !attributes && !JS.has(language) && !rawTag);
         if (prose && ch === "'" && /\w/.test(source[i - 1] || '') && /\w/.test(source[i + 1] || '')) {
           i++;
           continue;

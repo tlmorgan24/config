@@ -72,6 +72,20 @@ test('apostrophes and unmatched quotes in comment prose do not hide brackets', (
   assert.equal(expand("// (don't do\n// th|is)"), "don't do\n// this");
 });
 
+for (const language of ['markdown', 'plaintext']) {
+  test(`${language}: prose apostrophes do not hide backtick contents`, () => {
+    assert.equal(expand("* Go back to Claude Code's version - `claude| install <version>`.", language),
+      'claude install <version>');
+    assert.equal(expand("Code's `claude| install` command isn't missing.", language), 'claude install');
+    assert.equal(expand("Don't lose (th|is selection).", language), 'this selection');
+  });
+
+  test(`${language}: an unmatched prose quote does not consume later inline code`, () => {
+    assert.equal(expand('An unmatched "quote before `claude| install`.', language), 'claude install');
+    assert.equal(expand("A stray ' before `claude| install`.", language), 'claude install');
+  });
+}
+
 test('unterminated strings and comments cannot leak brackets into code', () => {
   assert.equal(expand('fn(|`unfinished )'), null);
   assert.equal(expand('fn(/* unfinished )|'), null);
