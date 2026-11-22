@@ -283,7 +283,7 @@ Most of these are default, some are custom (or the keybinding was customised) an
 
 * Alt+click - place additional cursor. Anything you type (inserts/deletes) will apply to all cursors simultaneously.
 * Insert a 'wrapping' type of punctuation while have text selected - wraps the selected text. E.g. pressing `[` while `hello` is selected changes it to `[hello]`.
-* cmd+. - expand selection to contents of cursor's enclosing 'wrapping' punctuation. This includes `()`, `[]`, `{}`, `''`, `""`, backticks, or (for XML-style languages) markup element. Repeat to continue expanding outward; shrink back with `cmd+shift+.`.
+* shift+space - expand selection to contents of cursor's enclosing 'wrapping' punctuation. This includes `()`, `[]`, `{}`, `''`, `""`, backticks, or (for XML-style languages) markup element. Repeat to continue expanding outward; shrink back with option+shift+space.
 * Alt+up/down - swap current line with line before/after
 * cmd+click on a `file:line` path in any VS Code terminal output opens the file at that line.
 * Secondary click on a variable -> 'Rename symbol' - renames all occurrences of a symbol in a syntax-aware way (using the language server), rather than a dumb find-and-replace. Use this to change function/variable names.

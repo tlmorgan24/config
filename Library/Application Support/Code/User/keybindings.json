@@ -216,15 +216,14 @@
     "command": "normalisedCopyPaste.paste",
     "when": "editorTextFocus"
   },
-  // Expand selection to enclosing punctuation contents, or undo the last expansion. Overrides Quick
-  // Fix (never use it) and breadcrumbs (cmd+shift+o achieves basically the same thing).
+  // Expand selection to enclosing punctuation contents, or undo the last expansion.
   {
-    "key": "cmd+.",
+    "key": "shift+space",
     "command": "wrapSelect.expand",
     "when": "editorTextFocus"
   },
   {
-    "key": "cmd+shift+.",
+    "key": "alt+shift+space",
     "command": "wrapSelect.shrink",
     "when": "editorTextFocus"
   },
