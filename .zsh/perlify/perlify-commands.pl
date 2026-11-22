@@ -120,17 +120,16 @@ sub parse_grep_stage { return parse_search_stage('grep', @_) }
 sub parse_search_stage {
     my ($kind, @args) = @_;
     my $s = new_command_stage($kind);
-    my ($pattern, $pcre, $literal, $invert, $ignore_case, $word, $line) = (undef, 0, 0, 0, 0, 0, 0);
+    my (@patterns, @operands);
+    my ($pcre, $literal, $invert, $ignore_case, $word, $line) = (0, 0, 0, 0, 0, 0);
     while (@args) {
         my $arg = shift @args;
         if ($arg eq '--') {
-            $pattern = shift @args unless defined $pattern;
-            push @{$s->{operands}}, @args;
+            push @operands, @args;
             last;
         }
         if ($arg eq '-e' || $arg eq '--regexp' || $arg =~ /^--regexp=/) {
-            stage_error("$kind supports one pattern") if defined $pattern;
-            $pattern = $arg =~ /^--regexp=(.*)$/s ? $1 : shift @args // stage_error("$kind -e needs a pattern");
+            push @patterns, $arg =~ /^--regexp=(.*)$/s ? $1 : shift @args // stage_error("$kind -e needs a pattern");
         }
         elsif ($arg =~ /^--/) {
             if    (($arg eq '--pcre2' && $kind eq 'rg') || ($arg eq '--perl-regexp' && $kind eq 'grep'))       { $pcre = 1 }
@@ -155,33 +154,38 @@ sub parse_search_stage {
                 elsif ($flag eq 'x') { $line = 1 }
                 elsif (($kind eq 'rg' && ($flag eq 'N' || $flag eq 'I')) || ($flag eq 'h' && $kind eq 'grep')) { }
                 elsif ($flag eq 'e') {
-                    stage_error("$kind supports one pattern") if defined $pattern;
-                    $pattern = length $bundle ? $bundle : shift @args // stage_error("$kind -e needs a pattern");
+                    push @patterns, length $bundle ? $bundle : shift @args // stage_error("$kind -e needs a pattern");
                     $bundle = '';
                 }
                 else { stage_error("unsupported $kind option -$flag") }
             }
         }
-        elsif (!defined $pattern) { $pattern = $arg }
-        else { push @{$s->{operands}}, $arg }
+        else { push @operands, $arg }
     }
-    defined $pattern or stage_error("$kind needs a pattern");
+    push @patterns, shift @operands if !@patterns && @operands;
+    @patterns or stage_error("$kind needs a pattern");
+    $s->{operands} = \@operands;
     $pcre || $literal or stage_error("$kind regex filtering requires -P (or -F for literal matching)");
     stage_error('grep -P and -F are conflicting matchers') if $kind eq 'grep' && $pcre && $literal;
-    utf8::decode($pattern) or stage_error("$kind pattern must be valid UTF-8");
-    $pattern !~ /[\r\n]/ or stage_error("$kind multiline patterns are not supported");
-    if ($kind eq 'grep' && !$literal) {
-        # Preserve escaped backslashes; reject the uncommon complement inside a class.
-        my $in_class = 0;
-        $pattern =~ s{(\\Q.*?(?:\\E|\z)|\[:[a-z]+:\]|\\.|\[|\])}{
-            my $token = $1;
-            if ($token eq '[') { $in_class = 1 }
-            if ($token eq ']') { $in_class = 0 }
-            stage_error('grep \\D inside a class is not supported') if $in_class && $token eq '\\D';
-            $token eq '\\d' ? ($in_class ? '0-9' : '[0-9]') : $token eq '\\D' ? '[^0-9]' : $token;
-        }gex;
+    stage_error('grep -P supports one pattern') if $kind eq 'grep' && $pcre && @patterns > 1;
+    for my $pattern (@patterns) {
+        utf8::decode($pattern) or stage_error("$kind pattern must be valid UTF-8");
+        $pattern !~ /[\r\n]/ or stage_error("$kind multiline patterns are not supported");
+        if ($kind eq 'grep' && !$literal) {
+            # Preserve escaped backslashes; reject the uncommon complement inside a class.
+            my $in_class = 0;
+            $pattern =~ s{(\\Q.*?(?:\\E|\z)|\[:[a-z]+:\]|\\.|\[|\])}{
+                my $token = $1;
+                if ($token eq '[') { $in_class = 1 }
+                if ($token eq ']') { $in_class = 0 }
+                stage_error('grep \\D inside a class is not supported') if $in_class && $token eq '\\D';
+                $token eq '\\d' ? ($in_class ? '0-9' : '[0-9]') : $token eq '\\D' ? '[^0-9]' : $token;
+            }gex;
+        }
+        $pattern = quotemeta($pattern) if $literal;
     }
-    $pattern = quotemeta($pattern) if $literal;
+    # rg combines patterns in noncapturing branches: capture numbering spans all patterns.
+    my $pattern = @patterns == 1 ? $patterns[0] : join '|', map { "(?:$_)" } @patterns;
     $pattern = "(?<!\\w)(?:$pattern)(?!\\w)" if $word;
     $pattern = "\\A(?:$pattern)\\z" if $line;
     # Interpolated regex compilation does not evaluate Perl source or regex code assertions.

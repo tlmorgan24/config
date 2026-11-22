@@ -267,6 +267,25 @@ unlike($grep_fusion, qr/\$_perlify_stream/, 'grep filtering can fuse with a Perl
 is_deeply(run_generated($grep_fusion, "foo\nbar\nfoo"), ["1: foo clear\n2: foo clear\n", 0, ''],
     'grep fusion isolates captures and preserves downstream record numbers');
 
+for my $search (['rg', '-P'], ['rg', '-F'], ['grep', '-F']) {
+    my $stage = parse_stage('--command', $search->[0], '--', $search->[1], '-e', '(foo)', '-e', 'bar');
+    my $source = pipeline_script(undef, $stage,
+        parse_stage('--', '-nl', '-e', 'print "$.: $_ ", $1 // "clear"'));
+    unlike($source, qr/\$_perlify_stream/, "@$search multiple patterns fuse without a boundary");
+    is_deeply(run_generated($source, "(foo)\nbar\nother\n"),
+        ["1: (foo) clear\n2: bar clear\n", 0, ''],
+        "@$search OR matches isolate captures and preserve downstream numbering");
+    is_deeply(parse_stage('--command', $search->[0], '--', $search->[1],
+        'input.txt', '-e', 'foo', '-e', 'bar')->{operands}, ['input.txt'],
+        "@$search explicit patterns leave preceding filenames as operands");
+    my $no_match = generate_command('--command', $search->[0], '--', $search->[1], '-e', 'foo', '-e', 'bar');
+    is_deeply(run_generated($no_match, "other\n"), ['', 1, ''],
+        "@$search multiple patterns preserve no-match exit status");
+}
+my $numbered_patterns = generate_command('--command', 'rg', '--', '-P', '-e', '(a)\1', '-e', '(b)\2');
+is_deeply(run_generated($numbered_patterns, "aa\nbb\nab\n"), ["aa\nbb\n", 0, ''],
+    'rg capture numbering spans patterns as in the native combined matcher');
+
 for my $case (
     ['.', "a.b\naxb\n", "a.b\n"],
     ['\d', "\\d\n123\n", "\\d\n"],

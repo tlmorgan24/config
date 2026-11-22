@@ -13,7 +13,7 @@
 #
 # p -R supports fixed separators (including escaped punctuation and character escapes); regex operations are rejected.
 #
-# Pipelines: cat (no switches), restricted awk/gawk (see README), rg -P/-F (one pattern; -v, -i, -w, -x, -e), GNU grep -P/-F,
+# Pipelines: cat (no switches), restricted awk/gawk (see README), rg -P/-F (-v, -i, -w, -x, multiple -e), GNU grep -P/-F (multiple -e with -F),
 # GNU sed -E (see parse_sed_stage for its subset), GNU head and GNU/BSD tail (-n N,
 # including head -n -N and tail -n +N), and restricted p/perl stages. Aliases choose the executable before dispatch;
 # head/ghead, grep/ggrep and sed/gsed must identify themselves as GNU via --version. Generated scripts need only Perl.

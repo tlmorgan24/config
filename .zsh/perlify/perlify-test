@@ -18,6 +18,7 @@ typeset -a inputs=(
   ''                          # empty
   $'foo\nkeep\nfoo\nlast'       # filtering and downstream record counters
   $'café １２\nαβ\r\nplain\n'    # rg matches UTF-8; Perl stages still see their original bytes
+  $'aa\nbb\nab\nFOO\nfoo keep\na.b\na|b\na@b\n'
 )
 # Select the GNU spelling available on this device; perlify independently verifies the executable.
 test_head=head test_tail=tail test_grep=grep test_sed=sed
@@ -71,6 +72,28 @@ for tool in $test_head $test_tail; do
     pipeline_cases+=("$tool -n $count" "cat | $tool -n $count | cat")
   done
 done
+for search in 'rg -P' 'rg -F' "$test_grep -F"; do
+  for patterns in \
+    '-e foo -e keep' \
+    '-v -e foo -e keep' \
+    '-i -e FOO --regexp=café' \
+    '-w -e foo -e b' \
+    '-x -e foo -e plain' \
+    '-e "" -e foo' \
+    '-e foo -e ""' \
+    '-efoo --regexp keep' \
+    '-e "a.b" -e "a|b"' \
+    '-e "a@b" -e café' \
+    '-e nomatch -e absent' \
+    '-e foo --'; do
+    pipeline_cases+=("$search $patterns" "$search $patterns | p -l "\''print "$.: $_ ", $1 // "clear"'\')
+  done
+done
+pipeline_cases+=(
+  'rg -P -e "(a)\\1" -e "(b)\\2"'
+  'rg -P -e "(a)\\1" -e "(b)\\1"'
+  'rg -P -e "(?i)foo" -e KEEP'
+)
 pipeline_cases+=("$test_tail -n 3 | $test_head -n 2 | p -l "\''print "$.: $_"'\')
 pipeline_cases+=("$test_head" "$test_tail")
 # Exercise every pair of record filters and consumers, including EOF queues and start/stop counters.
