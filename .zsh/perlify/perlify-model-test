@@ -50,13 +50,13 @@ sub run_generated {
 my $filter = parse_stage('--command', 'test_filter', '--');
 my $consumer = parse_stage('--', '-nl', '-e', 'print "$.: $_"; END { print "end: $." }');
 my $script = pipeline_script(undef, $filter, $consumer);
-unlike($script, qr/my \$_perlify_stream\b/, 'a newly registered filter fuses without composer changes');
+unlike($script, qr/my \$_perlify_stream\d*\b/, 'a newly registered filter fuses without composer changes');
 is_deeply(run_generated($script, "\nkeep\n\nlast"), ["1: keep\n2: last\nend: 2\n", 0, ''],
     'a new filter preserves output records, downstream numbering, and finalization');
 
 my $unfused = {%$filter, capabilities => {}};
 my $buffered = pipeline_script(undef, $unfused, $consumer);
-like($buffered, qr/my \$_perlify_stream\b/, 'a missing capability keeps a byte boundary');
+like($buffered, qr/my \$_perlify_stream\d*\b/, 'a missing capability keeps a byte boundary');
 is_deeply(run_generated($buffered, "\nkeep\n\nlast"), run_generated($script, "\nkeep\n\nlast"),
     'buffered and fused execution agree for the same new command');
 
@@ -75,7 +75,7 @@ my $upper = generate_command('--command', 'test_upper', '--');
 is_deeply(run_generated($upper, "one\ntwo"), ["ONE\nTWO", 0, ''],
     'a new command uses the default loop and standalone composition');
 my $mixed = pipeline_script(undef, $filter, parse_stage('--command', 'test_upper', '--'));
-like($mixed, qr/my \$_perlify_stream\b/, 'a new command without fusion metadata works with a boundary');
+like($mixed, qr/my \$_perlify_stream\d*\b/, 'a new command without fusion metadata works with a boundary');
 is_deeply(run_generated($mixed, "\none\ntwo"), ["ONE\nTWO\n", 0, ''],
     'new command emitters share byte buffering and I/O without implementing them');
 
@@ -139,10 +139,10 @@ is(scalar(plan_pipeline(parse_stage('--command', 'tail', '--', '-n', '2'),
 
 my $passthrough = parse_stage('--command', 'cat', '--');
 my $slurp = pipeline_script(undef, $passthrough, parse_stage('--', '-0777', '-n', '-e', 'print length, "\n"'));
-unlike($slurp, qr/my \$_perlify_stream\b/, 'a byte identity introduces no boundary before a different record reader');
+unlike($slurp, qr/my \$_perlify_stream\d*\b/, 'a byte identity introduces no boundary before a different record reader');
 is_deeply(run_generated($slurp, "one\ntwo\n"), ["8\n", 0, ''], 'removing byte passthrough preserves slurp input');
 my $trailing_cat = pipeline_script(undef, parse_stage('--command', 'rg', '--', '-P', 'foo'), $passthrough);
-unlike($trailing_cat, qr/my \$_perlify_stream\b|\$matched/, 'a trailing identity needs neither a boundary nor upstream status bookkeeping');
+unlike($trailing_cat, qr/my \$_perlify_stream\d*\b|\$matched/, 'a trailing identity needs neither a boundary nor upstream status bookkeeping');
 is_deeply(run_generated($trailing_cat, "bar\n"), ['', 0, ''], 'a trailing identity retains its zero status after an upstream no-match');
 
 my $compact = pipeline_script(undef, parse_stage('--command', 'rg', '--', '-Pv', 'foo'),
@@ -159,6 +159,60 @@ while (<>) {
 PERL
 is_deeply(run_generated($compact, "foo\nkeep\nlast"), ["KEEP\nLAST\n", 0, ''],
     'the compact fused pipeline preserves filtering and output');
+
+my $unfused_simple = pipeline_script(undef,
+    parse_stage('--', '-n', '-e', 'print if $. == 1'),
+    parse_stage('--command', 'tail', '--', '-n', '3'));
+is(scalar(() = $unfused_simple =~ /my \$_perlify_stream\d+ =/g), 1,
+    'two unfused stages need only one intermediate byte buffer');
+unlike($unfused_simple, qr/package |local |previous_output|output_bytes|stage_status/,
+    'a simple unfused pipeline needs no namespace, localized globals, or bookkeeping variables');
+is_deeply(run_generated($unfused_simple, "one\ntwo\nthree\nfour"), ["one\n", 0, ''],
+    'the unfused first-line and tail example preserves output');
+is_deeply(run_generated($unfused_simple, ''), ['', 0, ''], 'the unfused example handles empty input');
+
+my $queues = pipeline_script(undef,
+    parse_stage('--command', 'tail', '--', '-n', '3'),
+    parse_stage('--command', 'head', '--', '-n', '-1'),
+    parse_stage('--', '-nl', '-e', 'print "$.: $_"; END { print "end: $." }'));
+unlike($queues, qr/select /, 'built-in stages write to intermediate handles without selecting them');
+is_deeply(run_generated($queues, "one\ntwo\nthree\nfour"), ["1: two\n2: three\nend: 2\n", 0, ''],
+    'multiple byte boundaries preserve queues, record numbers, and finalization');
+
+my $separate_globals = pipeline_script(undef,
+    parse_stage('--', '-nl', '-e', '$count++; print $count'),
+    parse_stage('--', '-nl', '-e', '$count++; print "$count: $_"'));
+is_deeply(run_generated($separate_globals, "one\ntwo"), ["1: 1\n2: 2\n", 0, ''],
+    'named Perl variables retain separate namespaces across unfused stages');
+my $underscore_names = pipeline_script(undef,
+    parse_stage('--', '-nl', '-e', 'print ++$__'),
+    parse_stage('--', '-nl', '-e', 'print ++$__'));
+is_deeply(run_generated($underscore_names, "one\ntwo"), ["1\n2\n", 0, ''],
+    'ordinary names beginning with underscores retain namespace isolation');
+
+my $ignores_input = pipeline_script(undef,
+    parse_stage('--', '-n', '-e', 'print'), parse_stage('--', '-e', 'print "constant"'));
+unlike($ignores_input, qr/my \$_perlify_input\b/, 'a stage that never reads needs no input handle');
+is_deeply(run_generated($ignores_input, "one\ntwo\n"), ['constant', 0, ''],
+    'a non-loop final stage still runs once and ignores upstream bytes');
+
+my $lifecycle_input = pipeline_script(undef,
+    parse_stage('--', '-n', '-e', 'print; last'),
+    parse_stage('--', '-nl', '-e', 'BEGIN { print 0 + length; print 0 + $. } print "$.: $_"'));
+is_deeply(run_generated($lifecycle_input, "one\ntwo\n"), ["0\n0\n1: one\n", 0, ''],
+    'lifecycle code starts with a fresh implicit topic and line number after an early stop');
+
+my $separators = pipeline_script(undef,
+    parse_stage('--', '-0', '-nl', '-e', 'print uc'),
+    parse_stage('--', '-nl', '-e', 'print length'));
+is_deeply(run_generated($separators, "a\0b\0"), ["4\n", 0, ''],
+    'nondefault separators are localized and restored before the next byte reader');
+
+my $final_search = pipeline_script(undef,
+    parse_stage('--command', 'tail', '--', '-n', '2'),
+    parse_stage('--command', 'rg', '--', '-P', 'foo'));
+is_deeply(run_generated($final_search, "foo\nbar\nbaz\n"), ['', 1, ''],
+    'an unfused final search keeps its no-match exit status without a saved status variable');
 
 # Literal rendering must keep regex data literal, even when it resembles Perl interpolation or source syntax.
 for my $case (

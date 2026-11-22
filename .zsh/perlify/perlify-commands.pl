@@ -16,6 +16,11 @@
 # last (the pipeline's final stage), and read_record (the input expression for a custom loop condition).
 # Record hooks operate on $_. An optional exit_status expression preserves a command's success/no-match result.
 # Default I/O state and the supported text-input preconditions need no generated checks or declarations.
+# Plans may opt out of namespace/local_topic/local_line_number isolation (conservative defaults are true).
+# explicit_output means prints use context->{print}; changes_ors requests localized output separator state.
+# reads_input may be false for a non-loop stage that ignores its input entirely.
+# preserves_io_defaults promises not to change I/O globals beyond the stage's declared settings.
+# context->{read_record} names the actual input; context->{print} targets the actual output.
 #
 # Fusion is opt-in: record_filter/output_records describe a zero-or-one-record step's output contract;
 # accepts_filters/input_records describe a consumer accepting that contract. A filter must register emit_filter,
@@ -256,23 +261,28 @@ sub terminated_body {
     return $body . ($body =~ /#/ ? "\n;" : ';');
 }
 
-sub emit_cat_stage { return { record => ['print;'] } }
-sub emit_cat_filter { return {} }
+sub controlled_plan {
+    return { namespace => 0, local_topic => 0, local_line_number => 0,
+        explicit_output => 1, preserves_io_defaults => 1, @_ };
+}
+
+sub emit_cat_stage { return controlled_plan(record => [$_[1]{print} . ' $_;']) }
+sub emit_cat_filter { return controlled_plan() }
 
 sub emit_head_filter {
     my ($s, $context) = @_;
     if ($s->{sign} eq '-') {
         my $queue = '@_perlify_last_records' . $context->{suffix};
-        return {
+        return controlled_plan(
             setup => ["my $queue;"],
             record => ["push $queue, \$_;", "next unless $queue > $s->{count};", "\$_ = shift $queue;"],
-        };
+        );
     }
     my $remaining = '$_perlify_remaining' . $context->{suffix};
-    return {
+    return controlled_plan(
         setup => ["my $remaining = $s->{count};"],
         record => ["last if $remaining-- <= 0;"],
-    };
+    );
 }
 
 sub emit_tail_filter {
@@ -280,37 +290,37 @@ sub emit_tail_filter {
     # Only tail +N emits records during input; tail N needs its final queue emitted after EOF.
     my $skip = '$_perlify_skip' . $context->{suffix};
     my $count = $s->{count} ? $s->{count} - 1 : 0;
-    return { setup => ["my $skip = $count;"], record => ["next if $skip-- > 0;"] };
+    return controlled_plan(setup => ["my $skip = $count;"], record => ["next if $skip-- > 0;"]);
 }
 
 sub emit_head_stage {
     my ($s, $context) = @_;
-    return emit_record_queue($s, 0) if $s->{sign} eq '-';
-    return {
+    return emit_record_queue($s, 0, $context) if $s->{sign} eq '-';
+    return controlled_plan(
         state => ['my $remaining = ' . $s->{count} . ';'],
         condition => '$remaining > 0 && defined($_ = ' . $context->{read_record} . ')',
-        record => ['print;', '--$remaining;'],
-    };
+        record => ["$context->{print} \$_;", '--$remaining;'],
+    );
 }
 
 sub emit_tail_stage {
-    my ($s) = @_;
-    return emit_record_queue($s, 1) unless $s->{sign} eq '+';
-    return {
+    my ($s, $context) = @_;
+    return emit_record_queue($s, 1, $context) unless $s->{sign} eq '+';
+    return controlled_plan(
         state => ['my $remaining = ' . $s->{count} . ';'],
-        record => ['next if --$remaining > 0;', 'print;'],
-    };
+        record => ['next if --$remaining > 0;', "$context->{print} \$_;"],
+    );
 }
 
 # Retain the last N records, either printing records as they leave the queue or printing the queue at EOF.
 sub emit_record_queue {
-    my ($s, $keep_tail) = @_;
-    return {
+    my ($s, $keep_tail, $context) = @_;
+    return controlled_plan(
         state => ['my $remaining = ' . $s->{count} . ';', 'my @last_records;'],
-        record => ['push @last_records, $_;', ($keep_tail ? '' : 'print ') .
+        record => ['push @last_records, $_;', ($keep_tail ? '' : "$context->{print} ") .
             'shift @last_records if @last_records > $remaining;'],
-        finish => $keep_tail ? ['print @last_records;'] : [],
-    };
+        finish => $keep_tail ? ["$context->{print} \@last_records;"] : [],
+    );
 }
 
 # Prefer a literal regex. Use a quoted pattern for interpolation-sensitive source, Unicode, extended-mode comments,
@@ -348,7 +358,7 @@ sub emit_rg_filter {
     push @record, 'next ' . ($s->{invert} ? 'if' : 'unless') . " $test;";
     push @record, 'utf8::encode($_);' if $unicode;
     push @record, '$_ .= "\n";';
-    return { setup => $setup, record => \@record };
+    return controlled_plan(setup => $setup, record => \@record);
 }
 
 sub emit_rg_stage {
@@ -356,7 +366,7 @@ sub emit_rg_stage {
     my ($setup, $match, $unicode) = rg_match($s, $context);
     my @record = ('chomp;');
     push @record, 'utf8::decode($_);' if $unicode;
-    my $print = $context->{last} ? '$matched += print "$_\n"' : 'print "$_\n"';
+    my $print = ($context->{last} ? '$matched += ' : '') . $context->{print} . ' "$_\n"';
     my $condition = $s->{invert} ? 'unless' : 'if';
     if ($unicode) {
         push @record, "$condition ($match) {", 'utf8::encode($_);', "$print;", '}';
@@ -364,11 +374,11 @@ sub emit_rg_stage {
     else {
         push @record, "$print $condition $match;";
     }
-    return {
+    return controlled_plan(
         setup => $setup, record => \@record,
         state => $context->{last} ? ['my $matched = 0;'] : [],
         exit_status => $context->{last} ? '!$matched' : undef,
-    };
+    );
 }
 
 sub emit_perl_stage {
@@ -399,6 +409,16 @@ sub emit_perl_stage {
     push @end, '$\ = "\n";' if $s->{p_chomp};
     push @end, @{$s->{end} || []};
     return {
+        # Ordinary symbols may occur inside strings and regexes too. Conservatively keep a namespace
+        # whenever source mentions a named symbol, even when it might be lexical or literal text.
+        namespace => !!(join('', @setup, @{$s->{begin} || []}, $source, @record) =~
+            /(?:\$\s*(?:\{\s*)?(?!_\b)[A-Za-z_]|[\@%]\s*(?:\{\s*)?[A-Za-z_]|[^\x00-\x7f])/),
+        # BEGIN may read the topic implicitly (print, length, etc.) before the loop initializes it.
+        local_topic => !$s->{loop} || !!@{$s->{begin} || []},
+        local_line_number => !!(join('', @{$s->{begin} || []}, $s->{loop} ? '' : $source) =~ /\$(?:\.|\{\.\})/),
+        changes_ors => !!$s->{p_chomp},
+        reads_input => !!$s->{loop},
+        preserves_io_defaults => 1,
         loop => !!$s->{loop}, setup => \@setup, begin => $s->{begin}, state => \@state, record => \@record,
         continue => $s->{loop} eq 'p' ? ['print or die "-p destination: $!\n";'] : [],
         finish => \@finish, end => \@end,
