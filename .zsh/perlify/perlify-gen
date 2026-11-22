@@ -321,16 +321,18 @@ return format_script($script);
 }
 
 sub format_script {
-my $script = shift;
+my ($script, $options) = @_;
 my $document = PPI::Document->new(\$script) or die "perlify-gen: could not parse generated script\n";
-expand_conditions($document);
+expand_conditions($document) unless $options && $options->{keep_modifiers};
 layout($document, 0);
 return $document->serialize;
 }
 
-# Pipeline models and composition live here too, sharing switch parsing and PPI formatting with single stages.
+# Command translators and composition share switch parsing and PPI formatting with single stages.
 require File::Basename;
 require lib;
 lib->import(File::Basename::dirname(__FILE__));
+require 'perlify-commands.pl';
 require 'perlify-pipeline.pl';
-print generate_command(@ARGV);
+print generate_command(@ARGV) unless caller;
+1;

@@ -20,6 +20,7 @@
 # Boundaries buffer bytes in memory, so input must be finite. Compatible rg filters followed by a Perl -n loop fuse.
 # rg stages accept UTF-8 text without NULs or BOMs and regexes shared by PCRE2 and Perl; recursive searching, binary
 # handling, configuration files, color, filenames, line numbers, multiline matching and replacement are not modeled.
+# These text/input restrictions are preconditions, not validation code pasted into every generated script.
 # Pipeline p/perl code may read $. and use ordinary variables, fields, prints, next/last, and simple top-level BEGIN/END
 # initialization/printing. Each stage has its own variable namespace and lifecycle. Do not modify $. or I/O globals,
 # use explicit handles/input reads, process/file operations, dynamic code/symbols, modules, compilation changes, or -i.
@@ -30,6 +31,9 @@
 #
 # Adding a command: define `_perlify_<cmd>`, called with the stage's arguments, which sets the global array PL_GEN to the
 # arguments for perlify-gen (or prints an error and returns non-zero if it can't translate the stage exactly).
+# For a new command kind, set PL_GEN=(--command KIND -- "$@") and register its parser/emitter in perlify-commands.pl.
+# That file documents the stage/fragment contract. perlify-pipeline.pl owns composition and needs no new command cases.
+# Function translators can also normalize into existing command kinds or Perl argv, as _perlify_p does.
 
 typeset -g _PERLIFY_DIR=${${(%):-%x}:A:h}
 

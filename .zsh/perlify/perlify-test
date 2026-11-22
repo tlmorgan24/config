@@ -35,6 +35,8 @@ typeset -a pipeline_cases=(
   'rg -Px "plain"'
   'rg -Pw "foo"'
   'rg -Pe "-foo"'
+  'rg -P foo | rg -P moo'
+  'rg -P "foo|keep" | rg -Pv last | rg -P "[aeiou]"'
   'rg -Pv foo | p -l '\''print uc'\'
   'rg -Pv foo | p -l '\''print "$.: $_"'\'
   'rg -Pv foo | p -lp '\''next LINE if /keep/; $_ = uc'\'
@@ -59,6 +61,19 @@ for tool in $test_head $test_tail; do
 done
 pipeline_cases+=("$test_tail -n 3 | $test_head -n 2 | p -l "\''print "$.: $_"'\')
 pipeline_cases+=("$test_head" "$test_tail")
+# Exercise every pair of record filters and consumers, including EOF queues and start/stop counters.
+stream_stages=(cat 'rg -P "foo|keep"' 'rg -Pv foo' "$test_head -n 1" "$test_head -n -1" "$test_tail -n +2" "$test_tail -n 2")
+for first_stage in "${stream_stages[@]}"; do
+  for second_stage in "${stream_stages[@]}"; do
+    pipeline_cases+=("$first_stage | $second_stage")
+  done
+done
+pipeline_cases+=(
+  "rg -P 'foo|keep' | $test_head -n 0 | rg -P keep"
+  "rg -P 'foo|keep' | $test_head -n 2 | rg -P keep"
+  "rg -Pv foo | $test_head -n -1 | p -l "\''print "$.: $_"; END { print "end: $." }'\'
+  "$test_tail -n +2 | rg -Pv foo | $test_head -n 1"
+)
 
 typeset -a cases=(
   'perl -ne '\''print unless $. == 2'\'
@@ -397,12 +412,19 @@ check_pipeline_bytes() {
 check_pipeline_layout() {
   local actual
   actual=$(perlify - 'rg -Pv foo | p -l '\''print "$.: $_"'\') || return 1
-  [[ $actual == *'# Stage 1: rg | perl'* && $actual != *'$_perlify_stream'* ]] || return 1
+  [[ $actual == *'while (<>)'* && $actual != *'$_perlify_stream'* && $actual == *'my $record_number = 0;'* ]] || return 1
   actual=$(perlify - "p -R, -l 'print uc' | p -l 'print length'") || return 1
   [[ $actual == *'$_perlify_stream'* && $actual == *'# Stage 2: perl'* && $actual == *'local $/ = ","'* ]] || return 1
 }
 
-for check in check_gnu_detection check_pipeline_restrictions check_pipeline_bytes check_pipeline_layout; do
+check_command_registry() {
+  if ! perl $here/perlify-model-test > $tmp/model-test.log 2>&1; then
+    cat $tmp/model-test.log >&2
+    return 1
+  fi
+}
+
+for check in check_gnu_detection check_pipeline_restrictions check_pipeline_bytes check_pipeline_layout check_command_registry; do
   if $check; then
     print "$check passed"
   else
