@@ -359,6 +359,20 @@ alias lst='ls --tree'
 # backreferences & lookarounds.
 alias rg='rg -P'
 
+# Add -v/--invert-match to fd (including bundles like -Hvtf). The helper uses fd itself to match, so case sensitivity,
+# basename/full-path matching, globs and --and keep their native meaning. It subtracts NUL-delimited paths, never lines.
+# Inverse output is plain paths; use ff/bf for shell code. See .zsh/fd-invert.py for supported options and tradeoffs.
+fd() {
+  local arg
+  for arg in "$@"; do
+    if [[ $arg == --invert-match || ( $arg == -?* && $arg != --* && $arg == *v* ) ]]; then
+      python3 "$HOME/.zsh/fd-invert.py" "$@"
+      return $?
+    fi
+  done
+  command fd "$@"
+}
+
 # Alias for perl -ane, while still allowing extra flags to be passed without -e swallowing them. Note, can still provide
 # -p as a flag (effectively overwrites -n).
 #
