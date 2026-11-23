@@ -11,6 +11,10 @@ import (
 //
 //	ESC ] 7777 ; <secret> ; start ; <dir> ; <command> BEL
 //	ESC ] 7777 ; <secret> ; end ; <exit status> BEL
+//	ESC ] 7777 ; <secret> ; prompt BEL
+//
+// The prompt marker is embedded in zsh's PROMPT_EOL_MARK, printed before precmd. It ends output capture before zsh
+// draws its missing-newline indicator and padding; the end marker still supplies the command's exit status.
 //
 // <dir> and <command> are percent-encoded by zsh, so they can't contain ';', BEL or newlines. <secret> is random per
 // session and only known to the recorder and its own zsh, so program output can't produce a valid marker by accident.
@@ -23,7 +27,7 @@ const markerPrefix = "\x1b]7777;"
 const maxMarkerLen = 1 << 20
 
 type marker struct {
-	kind   string // "start" or "end"
+	kind   string // "start", "end" or "prompt"
 	fields []string
 }
 
@@ -106,6 +110,7 @@ func (p *markerParser) parse(body []byte) (*marker, bool) {
 	switch {
 	case m.kind == "start" && len(fields) == 4:
 	case m.kind == "end" && len(fields) == 3:
+	case m.kind == "prompt" && len(fields) == 2:
 	default:
 		return nil, false
 	}

@@ -53,6 +53,20 @@ func TestWrongSecretPassesThrough(t *testing.T) {
 	}
 }
 
+func TestPromptMarkerAtEverySplitPoint(t *testing.T) {
+	stream := "last line\x1b]7777;s3cret;prompt\aprompt padding\r \r"
+	for split := 0; split <= len(stream); split++ {
+		out, markers := run(stream, split)
+		if out != "last lineprompt padding\r \r" || len(markers) != 1 || markers[0].kind != "prompt" || len(markers[0].fields) != 0 {
+			t.Fatalf("split %d: output %q, markers %+v", split, out, markers)
+		}
+	}
+	out, markers := run("\x1b]7777;guess;prompt\a\x1b]7777;s3cret;prompt;extra\a")
+	if out == "" || len(markers) != 0 {
+		t.Fatalf("accepted invalid prompt marker: output %q, markers %+v", out, markers)
+	}
+}
+
 func TestUnterminatedLookalikeDoesNotHideRealMarker(t *testing.T) {
 	out, markers := run("x\x1b]7777;junk \x1b]7777;s3cret;end;1\ay")
 	if out != "x\x1b]7777;junk y" || len(markers) != 1 || markers[0].fields[0] != "1" {

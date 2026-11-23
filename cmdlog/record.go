@@ -143,7 +143,7 @@ func record(args []string) error {
 	output := func(data []byte) {
 		writeAll(os.Stdout, data)
 		lastOutput = time.Now()
-		if running != nil {
+		if running != nil && !running.outputEnded {
 			running.capture(data)
 		}
 	}
@@ -176,6 +176,10 @@ loop:
 						w.finish(running, nil)
 					}
 					running = w.start(ev.marker.fields[0], ev.marker.fields[1])
+				case "prompt":
+					if running != nil {
+						running.outputEnded = true
+					}
 				case "end":
 					if running != nil {
 						if status, err := strconv.Atoi(ev.marker.fields[0]); err == nil {
@@ -258,11 +262,12 @@ func randomHex(n int) string {
 
 // command is a command that has started, whose output is being captured.
 type command struct {
-	id        int64 // Row id, only touched by the writer goroutine
-	started   time.Time
-	typedAt   int64 // Value of `typed` when the command started
-	output    []byte
-	truncated bool
+	id          int64 // Row id, only touched by the writer goroutine
+	started     time.Time
+	typedAt     int64 // Value of `typed` when the command started
+	output      []byte
+	truncated   bool
+	outputEnded bool // zsh has started drawing the prompt; wait for precmd's end marker to save the status.
 }
 
 func (c *command) capture(data []byte) {
