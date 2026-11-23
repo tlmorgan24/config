@@ -192,6 +192,48 @@ _zsh_highlight_main_highlighter_highlight_double_quote() {
   done
 }
 
+# Apply the same rule in `$'...'`: literal characters keep the string's colour, while escapes that produce a
+# special value (e.g. `\n` or `\x41`) keep their full highlight. As above, this wraps a plugin internal.
+functions[_zsh_highlight_dollar_quote_plain]=$functions[_zsh_highlight_main_highlighter_highlight_dollar_quote]
+
+_zsh_highlight_main_highlighter_highlight_dollar_quote() {
+  _zsh_highlight_dollar_quote_plain "$@"
+  local -i n i j
+  for (( n = 3; n <= $#reply; n += 3 )); do
+    [[ $reply[n] == back-dollar-quoted-argument ]] || continue
+    (( i = reply[n-2] - start_pos + 2 ))  # The character after the backslash, in $arg
+    if [[ $arg[i] != [abefnrtvExuUCM0-7] ]]; then
+      reply[n-1]=$(( reply[n-2] + 1 ))
+    elif [[ $arg[i] == [CM] ]]; then
+      # Control/meta escapes include the character they transform, and can nest: `\M-\C-x`.
+      j=i
+      while [[ $arg[j] == [CM] ]]; do
+        (( j++ ))
+        [[ $arg[j] == - ]] && (( j++ ))
+        [[ $arg[j] == '\' && $arg[j+1] == [CM] ]] || break
+        (( j++ ))
+      done
+      (( j <= $#arg )) && reply[n-1]=$(( start_pos + j ))
+    fi
+  done
+}
+
+# Backticks remove a layer of backslashes before highlighting the enclosed shell code. Colour those removed
+# backslashes too; the plugin maps the enclosed code's colours back onto the remaining characters.
+functions[_zsh_highlight_backtick_plain]=$functions[_zsh_highlight_main_highlighter_highlight_backtick]
+
+_zsh_highlight_main_highlighter_highlight_backtick() {
+  _zsh_highlight_backtick_plain "$@"
+  local -i i
+  for (( i = $1 + 1; i < REPLY; i++ )); do
+    if [[ $arg[i] == '\' ]]; then
+      [[ $arg[i+1] == [\$\`\\] ]] &&
+        reply+=($(( start_pos + i - 1 )) $(( start_pos + i )) back-unquoted-argument)
+      (( i++ ))
+    fi
+  done
+}
+
 # Colour the shell code given to my ff, fr, fl, fw, bf, br, bl and bw functions (in .zshrc), which they run with eval, as the
 # shell's own code, as zsh-syntax-highlighting colours the code in a `$( )`. This wraps the plugin's internal
 # (undocumented) function that colours a list of commands, so a plugin upgrade could stop it working (see the
@@ -1210,7 +1252,8 @@ _zsh_highlight_regex_pattern() {
         [[ $s[i+1] == [iIjJmMOqTyY] || $s[i+1] == o && $s[i+2] != '{' ]] && style=syntax-error
         (( ! interpolate )) && [[ $s[i+1] == [lLuUF] ]] && style=syntax-error
       fi
-      if [[ $style == regex-escape && $s[i+1] != [[:alnum:]] ]] && (( j == i + 1 )); then
+      if [[ $style == regex-escape && $s[i+1] != [[:alnum:]] ]] && (( j == i + 1 )) &&
+         ! { (( gnu )) && [[ $s[i+1] == [\<\>\`\'] ]]; }; then
         # An escaped metacharacter is literal, so only its backslash is an escape.
         _zsh_highlight_regex_add $i $i $style
       else
@@ -1323,8 +1366,9 @@ _zsh_highlight_regex_class() {
 _zsh_highlight_regex_code() {
   emulate -L zsh -o extended_glob
   local s=$2 word previous style  # previous: the last token, if it was a word
-  local -a pos=("${@:3}") brackets  # brackets: the brackets still open
+  local -a pos=("${@:3}") brackets hashkeys  # brackets: the brackets still open; hashkeys: which are subscripts
   local -i depth=$1 i j k n=$#2 regex=1 parts quoted interpolate  # regex: whether a `/` here would start a regex
+  local -i subscript=0 after_subscript  # Whether a following `{` would be a hash subscript, rather than a block
   # Colour the code as text, rather than as the shell string it's in, a stretch at a time (as e.g. a `'\''` in it keeps
   # the shell's colours).
   for (( i = 1; i <= n; i = j + 1 )); do
@@ -1333,6 +1377,7 @@ _zsh_highlight_regex_code() {
   done
   for (( i = 1; i <= n; i++ )); do
     [[ $s[i] == [[:space:]] ]] && continue
+    after_subscript=subscript subscript=0
     word=
     case $s[i] in
       ('#')
@@ -1365,7 +1410,7 @@ _zsh_highlight_regex_code() {
         esac
         (( j > n )) && j=n
         _zsh_highlight_regex_add $i $j perl-variable
-        i=j regex=0 ;;
+        i=j regex=0 subscript=1 ;;
       ([0-9])  # E.g. `42` `1.5` `1_000` `0x1f` `1e3`, but not the `..` of `1..9`
         for (( j = i; j < n; j++ )); do
           [[ $s[j+1] == [[:alnum:]_] || $s[j+1] == . && $s[j+2] == [0-9] ]] || break
@@ -1395,7 +1440,7 @@ _zsh_highlight_regex_code() {
           continue
         fi
         style=
-        if [[ $s[k,k+1] == '=>' || $s[i-1] == '{' && $s[k] == '}' ]]; then
+        if [[ $s[k,k+1] == '=>' || $s[i-1] == '{' && $s[k] == '}' && $hashkeys[-1] == 1 ]]; then
           :  # A hash key
         elif [[ $previous == (use|no|require|package) ]]; then
           style=perl-module
@@ -1429,18 +1474,27 @@ _zsh_highlight_regex_code() {
         fi ;;
       ([\(\[\{])
         brackets+=($s[i])
+        if [[ $s[i] == '{' ]] && (( after_subscript )); then
+          hashkeys+=(1)
+        else
+          hashkeys+=(0)
+        fi
         _zsh_highlight_regex_add $i $i bracket-depth-$(( (depth + $#brackets - 1) % 6 + 1 ))
         regex=1 ;;
       ([\)\]\}])
         if (( $#brackets )) && [[ $brackets[-1]$s[i] == ('()'|'[]'|'{}') ]]; then
           _zsh_highlight_regex_add $i $i bracket-depth-$(( (depth + $#brackets - 1) % 6 + 1 ))
           brackets[-1]=()
+          hashkeys[-1]=()
         else
           _zsh_highlight_regex_add $i $i bracket-unexpected
         fi
-        regex=0 ;;
+        regex=0
+        [[ $s[i] == (']'|'}') ]] && subscript=1 ;;
       ([\;,]) _zsh_highlight_regex_add $i $i perl-punctuation; regex=1 ;;
-      (*) _zsh_highlight_regex_add $i $i perl-operator; regex=1 ;;
+      (*)
+        _zsh_highlight_regex_add $i $i perl-operator; regex=1
+        [[ $s[i-1,i] == '->' ]] && subscript=1 ;;
     esac
     previous=$word
   done
@@ -1466,7 +1520,7 @@ typeset -ga _zsh_highlight_perl_before_value=(split grep map join print say push
 _zsh_highlight_regex_quoted() {
   emulate -L zsh -o extended_glob
   local open close kind flavour
-  local -i k=$1 j part nesting flags
+  local -i k=$1 j part nesting flags replacement_start=0 replacement_end=0
   for (( part = 1; part <= $3; part++ )); do
     # The second part has its own delimiters if the first's were brackets (e.g. `s{...}{...}`, with spaces allowed
     # between), else shares the first's closing one (e.g. `s/.../.../`).
@@ -1495,6 +1549,9 @@ _zsh_highlight_regex_quoted() {
         (( nesting++ ))
       fi
     done
+    if [[ $2 == s ]] && (( part == 2 )); then
+      replacement_start=k+1 replacement_end=j-1
+    fi
     # What the part is: a regex (the first of `m`, `qr` and `s`), a string that variables are interpolated into (`qq`,
     # `qx` and the second of `s`), or a plain string. A `'` delimiter stops variables being interpolated, as in a
     # string.
@@ -1521,6 +1578,12 @@ _zsh_highlight_regex_quoted() {
   flags=j+1
   while [[ $s[j+1] == [[:alpha:]] ]]; do (( j++ )); done  # E.g. `g` `i` `x`
   (( j >= flags )) && _zsh_highlight_regex_add $flags $j perl-quote-operator
+  # With /e the replacement is Perl code, so recolour it after reading the flags. This also handles substitutions
+  # nested inside it, whose replacements can themselves have /e.
+  if [[ $2 == s && $s[flags,j] == *e* ]] && (( replacement_start <= replacement_end )); then
+    _zsh_highlight_regex_code $(( depth + $#brackets )) "$s[replacement_start,replacement_end]" \
+      "${(@)pos[replacement_start,replacement_end]}"
+  fi
   REPLY=$j
 }
 
@@ -1531,7 +1594,7 @@ _zsh_highlight_regex_quoted() {
 # escapes are `\\` and the delimiter's.
 _zsh_highlight_regex_string() {
   emulate -L zsh
-  local -i k j
+  local -i k j escape_end
   for (( k = $1; k <= $2; k = j + 1 )); do
     j=k
     if [[ $s[k] == '\' ]]; then  # E.g. `\n` `\"` `\x41` `\x{263A}` `\N{U+263A}` `\cA` `\012`
@@ -1555,7 +1618,11 @@ _zsh_highlight_regex_string() {
       style=perl-escape
       # Perl warns of an escape of any other letter (but any other character can be escaped, e.g. `\(` is just `(`).
       (( $3 )) && [[ $s[k+1] == [[:alpha:]] && $s[k+1] != [tnrfbaexNocluLUFQE] ]] && style=syntax-error
-      _zsh_highlight_regex_add $k $(( j > $2 ? $2 : j )) $style
+      (( escape_end = j > $2 ? $2 : j ))
+      # Escaped punctuation is literal (e.g. `\\`, `\"`, `\$`), so only its backslash is an escape. Keep j past
+      # both characters so the literal one isn't read again as an escape or variable.
+      [[ $s[k+1] != [[:alnum:]] ]] && (( j == k + 1 )) && escape_end=k
+      _zsh_highlight_regex_add $k $escape_end $style
     elif (( $3 )) && [[ $s[k] == [\$@] && $s[k+1] == [[:alpha:]_{:] || $s[k] == '$' && $s[k+1] == [0-9] ]]; then
       if [[ $s[k+1] == '{' ]]; then
         while (( j < $2 )) && [[ $s[j] != '}' ]]; do (( j++ )); done
@@ -1643,7 +1710,7 @@ _zsh_highlight_regex_sed() {
 # variables) whose delimiter is at $1: a regex, a replacement, or text. Put the position of its closing delimiter in
 # $REPLY (or of the script's end, if it's unclosed).
 _zsh_highlight_regex_sed_part() {
-  local -i k=$1 j end
+  local -i k=$1 j end escape_end
   local delimiter=$s[$1] char style
   for (( j = k + 1; j <= n; j++ )); do
     [[ $s[j] == '\' ]] && { (( j++ )); continue }
@@ -1667,7 +1734,10 @@ _zsh_highlight_regex_sed_part() {
             [[ $2 == replacement && $s[k+1] == [LlUuE] ]] || [[ $s[k+1] == [dox] && $s[k+2] == [[:xdigit:]] ]] ||
               style=syntax-error
           fi
-          _zsh_highlight_regex_add $k $(( k + 1 )) $style
+          escape_end=k+1
+          # `\\`, `\&` and escaped delimiters produce literal characters, as in regexes and Perl strings.
+          [[ $style == sed-escape && $s[k+1] != [[:alnum:]] ]] && escape_end=k
+          _zsh_highlight_regex_add $k $escape_end $style
           (( k++ ))
         elif [[ $2 == replacement && $char == '&' ]]; then
           _zsh_highlight_regex_add $k $k sed-reference
@@ -1717,7 +1787,8 @@ _zsh_highlight_regex_order() {
         (( j > n )) && j=n  # Unclosed, e.g. while still typing
         _zsh_highlight_regex_add $i $j perl-string
         for (( k = i + 1; k < j; k++ )); do
-          [[ $s[k] == '\' ]] && { _zsh_highlight_regex_add $k $(( k + 1 )) perl-escape; (( k++ )) }
+          # Shuffle removes every backslash without interpreting escapes, so even `\n` is a literal `n`.
+          [[ $s[k] == '\' ]] && { _zsh_highlight_regex_add $k $k perl-escape; (( k++ )) }
         done
         i=j ;;
       ('-')  # `-0`: ignore a field
