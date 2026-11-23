@@ -138,6 +138,8 @@ ZSH_HIGHLIGHT_STYLES[perl-punctuation]='fg=#9399b2'  # Overlay 2: `;` and `,`
 ZSH_HIGHLIGHT_STYLES[perl-string]='fg=#a6e3a1'  # Green, including the literal parts of regexes
 ZSH_HIGHLIGHT_STYLES[perl-escape]='fg=#f5c2e7'  # Pink: `\n` `\t` `\"` etc in strings
 ZSH_HIGHLIGHT_STYLES[perl-comment]='fg=#9399b2,italic'  # Overlay 2, italic
+ZSH_HIGHLIGHT_STYLES[output-escape]='fg=#f5c2e7'  # Pink: escapes interpreted by print, echo and printf
+ZSH_HIGHLIGHT_STYLES[output-format]='fg=#f5e0dc'  # Rosewater (placeholders): printf conversions and print -P sequences
 ZSH_HIGHLIGHT_STYLES[perl-quote-operator]='fg=#cba6f7'  # Mauve: `m` `s` `qr` `q` `tr` etc and their flags (`g` `i` etc)
 ZSH_HIGHLIGHT_STYLES[perl-delimiter]='fg=#9399b2'  # Overlay 2: the `/`s of `/.../` `s/.../.../` etc
 ZSH_HIGHLIGHT_STYLES[shuffle-number]='fg=#f9e2af'  # Yellow: an included field number in shuffle's <new-order>
@@ -1838,6 +1840,284 @@ _zsh_highlight_regex_add() {
   _zsh_highlight_add_highlight $(( pos[$1] - 1 )) $pos[$2] $3
 }
 
+# Colour the literal arguments of zsh's output builtins, after shell quoting has been removed. The command traversal
+# also covers aliases, pipelines, command substitutions and the shell code passed to ff etc. Dynamic arguments are
+# left to the shell highlighters when they affect options or the format. Known text around variables in double-quoted
+# data arguments can still be coloured, with the variable contents acting as unknown boundaries.
+_zsh_highlight_highlighter_output_predicate() { _zsh_highlight_highlighter_main_predicate }
+
+_zsh_highlight_highlighter_output_paint() {
+  local -a entries=("${_zsh_highlight__highlighter_main_cache[@]}")
+  _zsh_highlight_commands _zsh_highlight_output_command
+}
+
+_zsh_highlight_output_command() {
+  emulate -L zsh -o extended_glob
+  local name value option s REPLY
+  local -a values starts ends reply pos format_slots
+  local -i i=1 k escapes=1 bsd=0 bindkey=0 format=0 format_offset=1 want_prompt=0 pattern=0 repeat_format=1
+  local -i base slot consumed=0 reordered=0
+  _zsh_highlight_command_args '(print|echo|printf)' "$@" || return
+  [[ $name == (print|echo|printf) ]] && (( ! $+functions[$name] )) || return
+  [[ $name == echo && $zsyh_user_options[bsdecho] == on ]] && escapes=0
+  while (( i <= $#values )); do
+    value=$values[i]
+    # Options have to be known literally. A variable could supply -r, -f, --, etc.
+    if (( starts[i] >= 0 )); then
+      if ! _zsh_highlight_regex_unquote $starts[i] $ends[i]; then
+        # A known non-option prefix in a quoted argument ends option parsing even if the rest contains variables.
+        [[ $BUFFER[starts[i]+1,starts[i]+2] == '"'[[:alnum:]] ]] && break
+        return
+      fi
+    fi
+    [[ $value == - ]] && { (( i++ )); break }
+    [[ $value == -- && $name != echo ]] && { (( i++ )); break }
+    [[ $value == -?* ]] || break
+    if [[ $name == echo ]] || (( bsd )); then
+      [[ $value == -[neE]## ]] || break
+      (( bsd )) && [[ $value == *E* ]] && break
+      for (( k = 2; k <= $#value; k++ )); do
+        [[ $value[k] == e ]] && escapes=1
+        [[ $value[k] == E ]] && escapes=0
+      done
+    else
+      for (( k = 2; k <= $#value; k++ )); do
+        option=$value[k]
+        [[ $name == printf && $option != v ]] && return
+        case $option in
+          (r) escapes=0 repeat_format=0 ;;
+          (R) escapes=0 bsd=1 ;;
+          (e) (( bsd )) && escapes=1 || return ;;
+          (P) want_prompt=1 ;;
+          (m) pattern=1 reordered=1 ;;
+          ([oO]) reordered=1 ;;
+          (b) bindkey=1 ;;
+          ([fuCvxX])
+            # These options take the rest of the bundle, or the next argument.
+            if (( k < $#value )); then
+              # The format may be attached to -f; keep its offset in the original word.
+              [[ $option == f ]] && { format=i; format_offset=k+1; }
+              break
+            fi
+            (( i++ ))
+            [[ $option == f ]] && { format=i; format_offset=1; }
+            break ;;
+          ([acDilnNpsSz]) ;;
+          (*) return ;;
+        esac
+      done
+    fi
+    (( i++ ))
+  done
+  [[ $name == printf ]] && { format=i; (( i++ )); }
+  if (( format )); then
+    (( format <= $#values )) || return
+    _zsh_highlight_output_word $format || return
+    # An attached print -f format starts after the option letter.
+    s=$s[format_offset,-1] pos=("${(@)pos[format_offset,-1]}")
+    _zsh_highlight_output_format
+    _zsh_highlight_output_escapes printf  # print -r disables reuse of a format, not its escapes.
+    if (( want_prompt )); then
+      for (( base = i; base <= $#values; base++ )); do
+        _zsh_highlight_output_word $base 1 && _zsh_highlight_output_prompt
+      done
+    fi
+    # %b arguments are the only data arguments that printf interprets as backslash escapes. Account for widths,
+    # precision, positional conversions and reuse of the format when more arguments are supplied.
+    (( consumed && ! reordered )) || return
+    for (( base = i; base >= i && base <= $#values; base += consumed )); do
+      for (( slot = 1; slot <= $#format_slots; slot++ )); do
+        [[ $format_slots[slot] == b ]] || continue
+        (( base + slot - 1 <= $#values )) || continue
+        _zsh_highlight_output_word $(( base + slot - 1 )) 1 || continue
+        _zsh_highlight_output_escapes echo
+      done
+      (( repeat_format )) || break
+    done
+    return
+  fi
+  (( pattern )) && (( i++ ))  # print -m's first argument is a matching pattern.
+  for (( ; i <= $#values; i++ )); do
+    _zsh_highlight_output_word $i 1 || continue
+    if (( escapes )); then
+      if (( bindkey )); then
+        _zsh_highlight_output_escapes bindkey
+      elif [[ $name == print && bsd -eq 0 ]]; then
+        _zsh_highlight_output_escapes print
+      else
+        _zsh_highlight_output_escapes echo
+      fi
+    fi
+    (( want_prompt )) && _zsh_highlight_output_prompt
+  done
+}
+
+# Get an argument's literal text and source positions. Alias-supplied arguments can affect parsing but have no text
+# to colour; zero positions let the same parsers handle them without adding highlights.
+_zsh_highlight_output_word() {
+  local -i index=$1 character
+  if (( starts[index] < 0 )); then
+    s=$values[index] pos=()
+    for (( character = 1; character <= $#s; character++ )); do pos+=(0); done
+  else
+    if ! _zsh_highlight_regex_unquote $starts[index] $ends[index]; then
+      (( $2 )) && _zsh_highlight_output_dynamic $starts[index] $ends[index] || return
+    fi
+    s=$REPLY pos=("${reply[@]}")
+  fi
+}
+
+# Mask variables in double-quoted data without evaluating them. Their original shell colours remain untouched. The
+# private-use character is only an internal barrier; it prevents an escape from being inferred across a variable.
+_zsh_highlight_output_dynamic() {
+  local -h BUFFER=$BUFFER
+  local entry
+  local -a fields
+  local -i character
+  [[ $BUFFER[$1+1] == '"' ]] || return 1
+  for entry in $_zsh_highlight__highlighter_main_cache; do
+    fields=(${(s: :)entry})
+    [[ ${fields[3]%,} == $ZSH_HIGHLIGHT_STYLES[dollar-double-quoted-argument] ]] || continue
+    (( fields[1] >= $1 && fields[2] <= $2 )) || continue
+    for (( character = fields[1] + 1; character <= fields[2]; character++ )); do BUFFER[character]=$'\uE000'; done
+  done
+  _zsh_highlight_regex_unquote "$@"
+}
+
+# Unlike a simple bounding range, this preserves shell quotes between joined pieces of an argument.
+_zsh_highlight_output_add() {
+  local -i first=$1 last
+  while (( first <= $2 )); do
+    [[ $s[first] == $'\uE000' ]] && { (( first++ )); continue }
+    last=first
+    while (( last < $2 && pos[last+1] == pos[last] + 1 )) && [[ $s[last+1] != $'\uE000' ]]; do (( last++ )); done
+    (( pos[first] > 0 )) && _zsh_highlight_add_highlight $(( pos[first] - 1 )) $pos[last] $3
+    first=last+1
+  done
+}
+
+_zsh_highlight_output_escapes() {
+  local mode=$1 char
+  local -i k j limit digits
+  for (( k = 1; k <= $#s; k = j + 1 )); do
+    j=k
+    if [[ $mode == bindkey && $s[k] == '^' ]] && (( k < $#s )); then
+      (( j++ )); _zsh_highlight_output_add $k $j output-escape; continue
+    fi
+    [[ $s[k] == '\' && k -lt $#s && $s[k+1] != $'\uE000' ]] || continue
+    char=$s[k+1]
+    (( j++ ))
+    case $char in
+      ([abefnrtv]) ;;
+      (c)
+        if [[ $mode == bindkey ]]; then
+          _zsh_highlight_output_add $k $k output-escape; continue
+        fi
+        _zsh_highlight_output_add $k $j output-escape; return ;;
+      ([xuU])
+        case $char in (x) digits=2 ;; (u) digits=4 ;; (U) digits=8 ;; esac
+        limit=j+digits
+        while (( j < limit )) && [[ $s[j+1] == [[:xdigit:]] ]]; do (( j++ )); done ;;
+      ([0-7])
+        [[ $mode == echo && $char != 0 ]] && continue
+        limit=k+3
+        [[ $mode == echo ]] && (( limit++ ))
+        while (( j < limit )) && [[ $s[j+1] == [0-7] ]]; do (( j++ )); done ;;
+      (E) [[ $mode == (print|bindkey) ]] || continue ;;
+      ([CM])
+        [[ $mode == (print|bindkey) ]] || continue
+        while [[ $s[j] == [CM] ]]; do
+          (( j++ ))
+          [[ $s[j] == - ]] && (( j++ ))
+          [[ $s[j] == '\' && $s[j+1] == [CM] ]] || break
+          (( j++ ))
+        done ;;
+      (*)
+        # echo/printf preserve unknown escapes; print strips the backslash. In either case, a literal escaped
+        # character never receives the escape colour. Consume both characters even when only colouring the slash.
+        [[ $char == '\' || $mode == (print|bindkey) ]] && _zsh_highlight_output_add $k $k output-escape
+        continue ;;
+    esac
+    (( j > $#s )) && j=$#s
+    _zsh_highlight_output_add $k $j output-escape
+  done
+}
+
+# Record each conversion's data slot so %b can colour the correct argument. Width/precision stars consume slots too.
+_zsh_highlight_output_format() {
+  local -i k j start next=1 number target phase
+  local char
+  format_slots=() consumed=0
+  for (( k = 1; k <= $#s; k = j + 1 )); do
+    j=k
+    [[ $s[k] == % ]] || continue
+    if [[ $s[k+1] == % ]]; then
+      _zsh_highlight_output_add $k $k output-escape
+      (( j++ )); continue
+    fi
+    j=k+1 start=j
+    while [[ $s[j] == [0-9] ]]; do (( j++ )); done
+    target=0
+    if [[ $s[j] == '$' && j -gt start ]]; then
+      target=$(( 10#${s[start,j-1]} )); (( j++ ))
+    else
+      j=start
+    fi
+    while [[ $s[j] == [-+\ \#0\'] ]]; do (( j++ )); done
+    for phase in 1 2; do
+      if (( phase == 2 )); then
+        [[ $s[j] == . ]] || break
+        (( j++ ))
+      fi
+      if [[ $s[j] == '*' ]]; then
+        (( j++ )); start=j
+        while [[ $s[j] == [0-9] ]]; do (( j++ )); done
+        if [[ $s[j] == '$' && j -gt start ]]; then
+          number=$(( 10#${s[start,j-1]} )); (( j++ ))
+        else
+          number=next; (( next++ )); j=start
+        fi
+        (( number > consumed )) && consumed=number
+      else
+        while [[ $s[j] == [0-9] ]]; do (( j++ )); done
+      fi
+    done
+    while [[ $s[j] == [hlLjzt] ]]; do (( j++ )); done
+    char=$s[j]
+    if [[ $char == [csdiouxXeEfgGbqn] ]]; then
+      (( target )) || { target=next; (( next++ )); }
+      if (( target > 0 && target <= $#values )) && [[ $format_slots[target] != b ]]; then
+        format_slots[target]=$char
+      fi
+      (( target > consumed )) && consumed=target
+      _zsh_highlight_output_add $k $j output-format
+    else
+      (( j > $#s )) && j=$#s
+      _zsh_highlight_output_add $k $j syntax-error
+    fi
+  done
+}
+
+# Common prompt sequences, including colour/date arguments. Leave the surrounding literal text in its shell colour.
+_zsh_highlight_output_prompt() {
+  [[ $zsyh_user_options[promptpercent] == off ]] && return
+  local codes='lMmny#?_^d/~ehiIjLNxc.CDTt@*wWBEUuSsFfKkG{}()<>[]!'
+  local -i k j
+  for (( k = 1; k <= $#s; k = j + 1 )); do
+    j=k
+    [[ $s[k] == % ]] || continue
+    (( j++ ))
+    [[ $s[j] == % ]] && { _zsh_highlight_output_add $k $k output-escape; continue }
+    while [[ $s[j] == [-0-9] ]]; do (( j++ )); done
+    [[ -n $s[j] && $codes == *"$s[j]"* ]] || continue
+    if [[ $s[j] == [FKD] && $s[j+1] == '{' ]]; then
+      (( j += 2 ))
+      while (( j < $#s )) && [[ $s[j] != '}' ]]; do (( j++ )); done
+    fi
+    (( j <= $#s )) && _zsh_highlight_output_add $k $j output-format
+  done
+}
+
 # Give the selection a background, keeping the syntax colours of the text in it, as VS Code and Vim do. Zsh's own
 # selection highlighting (zle_highlight's region) can't do this: zle draws each character in the style of the last
 # highlight covering it, rather than combining them, so a background-only highlight would also turn the selected text
@@ -1899,5 +2179,5 @@ _zsh_highlight_highlighter_selection_paint() {
 # Run these after main, so they can override main's colours (and regex after rainbow, as it needs rainbow's brackets,
 # and selection last, as it needs everything else's colours).
 ZSH_HIGHLIGHT_HIGHLIGHTERS=(
-  main continuation pathunderline arithmetic parameter keywords separators rainbow regex selection
+  main continuation pathunderline arithmetic parameter keywords separators rainbow regex output selection
 )

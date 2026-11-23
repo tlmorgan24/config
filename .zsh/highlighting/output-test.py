@@ -1,0 +1,140 @@
+"""Run with python3 .zsh/highlighting/output-test.py (requires zsh and zsh-syntax-highlighting)."""
+
+from pathlib import Path
+import shlex
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+PINK = "fg=#f5c2e7"
+GREEN = "fg=#a6e3a1"
+FORMAT = "fg=#f5e0dc"
+ERROR = "fg=#f38ba8"
+
+
+class OutputHighlighting(unittest.TestCase):
+    def test_runtime_escape_rules(self):
+        # Check the semantic differences that the colouring relies on, against the actual builtin implementations.
+        cases = [
+            (r"print '\h'", b"h\n"),
+            (r"echo '\h'", b"\\h\n"),
+            (r"printf '\h'", b"\\h"),
+            (r"print -r '\n'", b"\\n\n"),
+            (r"echo -E '\n'", b"\\n\n"),
+            (r"echo -e '\n'", b"\n\n"),
+            (r"print -rf '%b' '\n'", b"\n"),
+            (r"printf '%s' '\n'", b"\\n"),
+            (r"printf '%b' '\n'", b"\n"),
+            (r"print -b '^G'", b"\x07\n"),
+        ]
+        for command, expected in cases:
+            with self.subTest(command=command):
+                result = subprocess.run(["zsh", "-f", "-c", command], capture_output=True, check=True)
+                self.assertEqual(result.stdout, expected)
+                self.assertEqual(result.stderr, b"")
+
+    def check_cases(self, cases, context=""):
+        with tempfile.TemporaryDirectory() as directory:
+            context_file = Path(directory) / "context.zsh"
+            context_file.write_text(context)
+            result = subprocess.run(
+                ["zsh", "-f", str(ROOT / ".zsh/highlighting/highlight-commands.zsh"),
+                 "--ranges", str(context_file)],
+                input="".join("1\n" + command + "\n" for command, _, _ in cases),
+                text=True, capture_output=True, check=True, cwd=ROOT,
+            )
+        self.assertEqual(result.stderr, "")
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), len(cases), result.stdout)
+        for line, (command, token, expected) in zip(lines, cases):
+            with self.subTest(command=command, token=token):
+                start = command.index(token)
+                ranges = [entry.split(":", 3) for entry in line.split()[1:]]
+                actual = [next(style for _, lo, hi, style in ranges
+                               if int(lo) <= position < int(hi))
+                          for position in range(start, start + len(expected))]
+                self.assertEqual(actual, expected)
+
+    def test_escape_semantics(self):
+        cases = []
+        for command in ("print", "echo", "printf"):
+            for token in (r"\n", r"\t", r"\x41", r"\u0041"):
+                cases.append((command + " " + shlex.quote(token), token, [PINK] * len(token)))
+            cases.append((command + " " + shlex.quote(r"\\hello"), r"\\", [PINK, GREEN]))
+        cases += [
+            (r"print '\hello'", r"\h", [PINK, GREEN]),
+            (r"echo '\hello'", r"\h", [GREEN, GREEN]),
+            (r"printf '\hello'", r"\h", [GREEN, GREEN]),
+            (r"print '\C-x'", r"\C-x", [PINK] * 4),
+            (r"print '\M-\C-x'", r"\M-\C-x", [PINK] * 7),
+            (r"print -b '^G'", "^G", [PINK, PINK]),
+            (r"print -b '\cX'", r"\c", [PINK, GREEN]),
+            (r"echo '\123'", r"\123", [GREEN] * 4),
+            (r"echo '\0123'", r"\0123", [PINK] * 5),
+            (r"printf '\123'", r"\123", [PINK] * 4),
+            (r"print -r '\n'", r"\n", [GREEN, GREEN]),
+            (r"print -r -b '^G'", "^G", [GREEN, GREEN]),
+            (r"echo -E '\n'", r"\n", [GREEN, GREEN]),
+            (r"echo -Ee '\n'", r"\n", [PINK, PINK]),
+            (r"echo -eE '\n'", r"\n", [GREEN, GREEN]),
+            (r"print -R '\n'", r"\n", [GREEN, GREEN]),
+            (r"print -R -e '\n'", r"\n", [PINK, PINK]),
+            (r"print -R -e '\E'", r"\E", [GREEN, GREEN]),
+            (r"print -u2 '\n'", r"\n", [PINK, PINK]),
+            (r"print -v result '\n'", r"\n", [PINK, PINK]),
+            (r'''echo "hello $USER\n"''', r"\n", [PINK, PINK]),
+            (r'''print "hello $USER\n"''', "$USER", [FORMAT] * 5),
+            (r'''print -r "hello $USER\n"''', r"\n", [GREEN, GREEN]),
+        ]
+        self.check_cases(cases)
+
+    def test_formats_and_argument_selection(self):
+        cases = [
+            (r"printf '%-10.3s\n' text", "%-10.3s", [FORMAT] * 7),
+            (r"printf '%% %s' text", "%%", [PINK, GREEN]),
+            (r"printf '%s' '\n'", r"\n", [GREEN, GREEN]),
+            (r"printf '%b' '\n'", r"\n", [PINK, PINK]),
+            (r"printf '%b' '\\hello'", r"\\", [PINK, GREEN]),
+            (r"printf '%*.*b' 5 2 '\n'", r"\n", [PINK, PINK]),
+            (r"printf '%2$b %1$s' text '\n'", r"\n", [PINK, PINK]),
+            (r"printf '%2$*1$b' 5 '\n'", r"\n", [PINK, PINK]),
+            (r"printf '%1$b %1$s' '\n'", r"\n", [PINK, PINK]),
+            (r"printf '%s %b' a b c '\n'", r"\n", [PINK, PINK]),
+            (r"printf -v result '%b' '\n'", r"\n", [PINK, PINK]),
+            (r"print -f '%b' '\n'", r"\n", [PINK, PINK]),
+            (r"print -rf '%b' '\n'", r"\n", [PINK, PINK]),
+            (r"print -rf '%s' '\n'", r"\n", [GREEN, GREEN]),
+            (r"print -rf '\n'", r"\n", [PINK, PINK]),
+            (r"print -f'%s\n' text", "%s", [FORMAT, FORMAT]),
+            (r"print -f '%s %b' a b c '\n'", r"\n", [PINK, PINK]),
+            (r"print -rf '%s %b' a b c '\n'", r"\n", [GREEN, GREEN]),
+            (r"printf '%Y' text", "%Y", [ERROR, ERROR]),
+            (r"printf '%' text", "%", [ERROR]),
+            (r'''printf '%b' "$USER\n"''', r"\n", [PINK, PINK]),
+            (r'''printf '%s' "$USER\n"''', r"\n", [GREEN, GREEN]),
+            (r"print -P '%F{red}hello%f'", "%F{red}", [FORMAT] * 7),
+            (r"print -Pf '%s' '%F{red}hello%f'", "%F{red}", [FORMAT] * 7),
+            (r"print -P '%z'", "%z", [GREEN, GREEN]),
+        ]
+        self.check_cases(cases)
+
+    def test_context_and_boundaries(self):
+        self.check_cases([
+            (r"e '\n'", r"\n", [PINK, PINK]),
+            (r"raw '\n'", r"\n", [GREEN, GREEN]),
+            (r"fmt '\n'", r"\n", [PINK, PINK]),
+            (r"builtin print '\n'", r"\n", [PINK, PINK]),
+            (r"true | echo '\n'", r"\n", [PINK, PINK]),
+            (r'''echo "$(printf '%s' text)"''', "%s", [FORMAT, FORMAT]),
+            (r"cat '\n'", r"\n", [GREEN, GREEN]),
+            (r"printf '%s' '%b\n'", r"\n", [GREEN, GREEN]),
+            (r"print -m '\n' text", r"\n", [GREEN, GREEN]),
+        ], "alias e='echo -e'\nalias raw='print -r'\nalias fmt=\"printf '%b'\"\n")
+        self.check_cases([(r"echo '\n'", r"\n", [GREEN, GREEN])],
+                         "typeset -A zsyh_user_options=(\"${(kv)options[@]}\")\nzsyh_user_options[bsdecho]=on\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
