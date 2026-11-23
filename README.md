@@ -154,19 +154,6 @@ Note the `cp`/`mv`/`rm` protections only apply to commands the shell itself runs
 
 ### Record processing
 
-* `perlify [-f] [destination]` - read a command from stdin and turn it into an executable Perl script, saved as `destination` path. Omit destination (or use `-`) to print the script as stdout. `-f` allows overwriting an existing file. File operands in the original command are dropped; pass input files when running the generated script. A quoted heredoc lets you paste the original command without escaping anything:
-
-  ```zsh
-  perlify <<'EOF'
-  p -i 's/>\s{2,}/> - / if 554 < $. && $. < 562' README.md
-  EOF
-  ```
-
-  * Supports pipelines of any length using the following supported commands: `p`, `perl -e`, `cat`, `rg`, `grep`, `sed`, `awk`, `head`, `tail`. Aliases are expanded before checking the command.
-  * `p` only supports literal `-R` separators.
-  * `head` and `tail` support finite line counts (`-n N`, including `head -n -N` and `tail -n +N`).
-  * `rg` and GNU `grep` both require `-P` (supplied automatically by my .zshrc alias) or `-F`. They support `-v`, `-i`, `-w`, `-x`, and `-e` (and corresponding long options), plus `--no-filename` (`-I` in `rg`, `-h` in `grep`) and `--color=never`. `rg` additionally accepts `-N`/`--no-line-number`, and `--no-heading`. Multiple `-e`/`--regexp` patterns use OR semantics in one fusible stage for `rg` and `grep -F`; GNU `grep -P` requires a single pattern.
-  * `sed` requires `-E` (supplied automatically by my .zshrc alias). It supports `s`, `p`, and `d`, single numeric or `/regex/` addresses with optional `!`, `-n`, and multiple `-e` scripts. Substitutions support `g`, `p`, `i`/`I`, occurrence numbers, custom punctuation delimiters, `&`, `\1`–`\9`, and common character escapes.
 * `p` - alias for `perl -ane`, while still allowing extra flags to be passed without `-e` swallowing them. Also supports extra options/syntax:
   * `-R<sep>` option, where `<sep>` is a custom record separator, acting like the record counterpart of `-F` (separator is a regex pattern, just like `-F`). Empty `-R ` slurps each file as one record (like `perl -0777`).
   * `once(<range>)` latches a flip-flop operator after its first range, instead of allowing it to flip back on. E.g. `once(/START/ ... /END/)` is truthy from first record containing START to next record containing END (inclusive), and stays falsy thereafter even if START is seen again. Do not use two `once()`s in the same line of perl, as they would share state.
@@ -180,15 +167,31 @@ Note the `cp`/`mv`/`rm` protections only apply to commands the shell itself runs
 * `fw <code> [files]` - "for each word": `fr` with whitespace separator, but with the word in `$w`. Ignores leading whitespace, so there are no empty words.
 * `bf [fd args] <code>` / `br <sep> <code> [files]` / `bl <code> [files]` / `bw <code> [files]` - "batch files/records/lines/words": like `ff`/`fr`/`fl`/`fw`, but run the code once, with all the paths/records/lines/words in the array `$f`/`$r`/`$l`/`$w` (and no `$s`). Can then make use of the fact that providing an array (without extra quotes) in Zsh passes each element as its own argument. E.g., while `ff -e md 'wc -l $f'` runs `wc` once per file (`wc -l file1`, `wc -l file2`, ...), `bf -e md 'wc -l $f'` runs it once on all of them (`wc -l file1 file2 ...`). This is like `fd -x` vs `fd -X`.
 
-Limitations of `ff`/`fr`/`fl`/`bf`/`br`/`bl`:
+Limitations of `ff`/`fr`/`fl`/`fw`/`bf`/`br`/`bl`/`bw`:
 * Single-quote the code, otherwise the shell expands `$f` etc. before the function sees it.
-* When `fr`/`fl`/`br`/`bl` get their input from stdin (e.g. `cat list | fl ...`, rather than `fl ... list`), commands in the code would share that stdin by default (only overridden by pipe/redirect *inside* the code). This would be dangerous, as the parts read by the commands in the code would be stolen away from `fr`/`fl`/`br`/`bl` and wouldn't be part of the record parsing. So:
-  * When `fr`/`fl`/`br`/`bl` get their input from stdin, commands in the code have their stdin redirected to read from terminal's keyboard input by default (so no clash). If there is no terminal, commands get empty input by default.
-  * When `fr`/`fl`/`br`/`bl` get their input from a file argument, commands in the code can read stdin as normal.
+* When getting their input from stdin (e.g. `cat list | fl ...`, rather than `fl ... list`), commands in the code would share that stdin by default (only overridden by pipe/redirect *inside* the code). This would be dangerous, as the parts read by the commands in the code would be stolen away from `fr`/`fl`/`fw`/`br`/`bl`/`bw` and wouldn't be part of the record parsing. So:
+  * When they get their input from stdin, commands in the code have their stdin redirected to read from terminal's keyboard input by default (so no clash). If there is no terminal, commands get empty input by default.
+  * When `fr`/`fl`/`fw`/`br`/`bl`/`bw` get their input from a file argument, commands in the code can read stdin as normal.
 * Zsh's behaviour is for an empty value to disappear when unquoted. E.g. for an empty line, `cat $l` becomes `cat`, meaning `cat` will wait for stdin to come from elsewhere (e.g. terminal input, as per above). To instead keep an empty argument, use e.g. `"$l"` in `fl` or `"$l[@]"` in `bl`.
 * The code runs in the current shell, so a `cd` or variable assignment carries over to the next file/record and stays afterwards, and `exit` closes the terminal. Wrap the code in `( )` to prevent this.
 * Records containing NUL bytes are split at them.
 * Unlike `fd -X` and `xargs` (which split a long list of arguments across several runs), `bf`/`br`/`bl` pass all arguments at once. If it's a huge list (tens of thousands), the command taking the arguments can fail with "argument list too long".
+
+#### Perlify
+
+`perlify [-f] [destination]` - read a command from stdin and turn it into an executable Perl script, saved as `destination` path. Omit destination (or use `-`) to print the script as stdout. `-f` allows overwriting an existing file. File operands in the original command are dropped; pass input files when running the generated script. A quoted heredoc lets you paste the original command without escaping anything:
+
+```zsh
+perlify <<'EOF'
+p -i 's/>\s{2,}/> - / if 554 < $. && $. < 562' README.md
+EOF
+```
+
+* Supports pipelines of any length using the following supported commands: `p`, `perl -e`, `cat`, `rg`, `grep`, `sed`, `awk`, `head`, `tail`, `shuffle`. Aliases are expanded before checking the command.
+* `p` and `shuffle` only support literal `-R` separators (including escaped punctuation and character escapes, or an empty separator to slurp). Other options are fully supported.
+* `head` and `tail` support finite line counts (`-n N`, including `head -n -N` and `tail -n +N`).
+* `rg` and GNU `grep` both require `-P` (supplied automatically by my .zshrc alias) or `-F`. They support `-v`, `-i`, `-w`, `-x`, and `-e` (and corresponding long options), plus `--no-filename` (`-I` in `rg`, `-h` in `grep`) and `--color=never`. `rg` additionally accepts `-N`/`--no-line-number`, and `--no-heading`. Multiple `-e`/`--regexp` patterns use OR semantics in one fusible stage for `rg` and `grep -F`; GNU `grep -P` requires a single pattern.
+* `sed` requires `-E` (supplied automatically by my .zshrc alias). It supports `s`, `p`, and `d`, single numeric or `/regex/` addresses with optional `!`, `-n`, and multiple `-e` scripts. Substitutions support `g`, `p`, `i`/`I`, occurrence numbers, custom punctuation delimiters, `&`, `\1`–`\9`, and common character escapes.
 
 ## Git
 

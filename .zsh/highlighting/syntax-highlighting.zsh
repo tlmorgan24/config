@@ -1679,7 +1679,7 @@ _zsh_highlight_regex_sed_part() {
 
 # Usage: `_zsh_highlight_regex_order <order> <position>...`
 #
-# Colour the <new-order> given to my shuffle function (in .zshrc), whose characters are at the given positions on the
+# Colour the <new-order> given to my shuffle function (in .zsh/shuffle.zsh), whose characters are at the given positions on the
 # command line, as shuffle reads it: comma-separated items, each a field number `2` or a range `1-3` (numbers, with the
 # `-` an operator), an ignored field `-0`, `...`, or a "string" (with its `\` escapes). The commas are punctuation, and
 # what shuffle rejects (an unknown item, two items with no comma between them, a lone `-`, a leading, doubled or

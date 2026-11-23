@@ -5,9 +5,10 @@
 #   perlify-test            run the built-in cases
 #   perlify-test 'CMD' ...  run just these commands (file operand is appended; each also run reading stdin)
 #
-# Needs p's definition (with _p_parse) in P_FILE, default p.zsh next to this file.
+# Needs p's definition (with _p_parse) in P_FILE, default ../p.zsh.
 here=${${(%):-%x}:A:h}
-source ${P_FILE:-$here/p.zsh} || exit
+source ${P_FILE:-$here/../p.zsh} || exit
+source $here/../shuffle.zsh || exit
 (( $+functions[_p_parse] )) || { print -u2 "perlify-test: p definition must provide _p_parse"; exit 1 }
 source $here/perlify.zsh
 
@@ -26,6 +27,31 @@ command head --version >/dev/null 2>&1 || test_head=ghead
 command grep --version 2>/dev/null | command grep -q "GNU grep" || test_grep=ggrep
 command sed --version 2>/dev/null | command grep -q "GNU sed" || test_sed=gsed
 typeset -a pipeline_cases=(
+  'shuffle 1,0'
+  'shuffle ...'
+  'shuffle '\''2-0,"a\\\"b",-3,...'\'
+  'shuffle -p 0,5,...'
+  'shuffle -d 0,5,...'
+  'shuffle -x 0,5,...'
+  'shuffle -tF, -f: -b"[]" '\''1,0,"$\\",...'\'
+  'shuffle --field-sep=, --out-field-sep "" --trim --print --out-start "[" --out-end "]" 1,0'
+  'shuffle --bounds "[|]" --out-bounds "/" --print 1,0'
+  'shuffle -pS"a" -E"c" -s"<" -e">" ...'
+  'shuffle -dB"[|]" -S"a" -b"/" -e"!" ...'
+  'shuffle -R, -r: ...'
+  'shuffle -R"/<>/" -r"|" ...'
+  'shuffle -R"\\|" --out-record-sep="" ...'
+  'shuffle --record-sep "" ...'
+  'shuffle -- -0,...'
+  'shuffle "bad order"'
+  'shuffle "bad order" | p -l '\''print; END { print "end" }'\'
+  'shuffle 0,5 | p -l '\''print; END { print "end" }'\'
+  'shuffle -p 1,0 | shuffle -d 1,0'
+  'shuffle -R, -r: ... | shuffle -R: -r, ...'
+  'shuffle -p 1,0 | p -l '\''print "$.: $_"'\'
+  'p -l '\''print uc'\'' | shuffle -p 1,0'
+  'rg -Pv foo | shuffle -p 1,0'
+  'shuffle -d 0 | rg -P foo'
   'awk '\''{print $1, $NF}'\'
   'awk -F: '\''NF >= 2 {print $1 "/" $NF}'\'
   'awk '\''$1 == "b" || $1 ~ /^f/ {print NR, $0}'\'
@@ -350,6 +376,11 @@ check_record_separator_errors() {
       return 1
     fi
     [[ ! -s $tmp/rejected.out && $(<$tmp/rejected.err) == *'only literal separators'* ]] || return 1
+    if perlify - "shuffle -R${(q)separator} ..." > $tmp/rejected.out 2> $tmp/rejected.err; then
+      print -u2 -- "accepted shuffle regex separator: $separator"
+      return 1
+    fi
+    [[ ! -s $tmp/rejected.out && $(<$tmp/rejected.err) == *'only literal separators'* ]] || return 1
   done
   perlify - "p -R, -0 'print'" > $tmp/rejected.out 2> $tmp/rejected.err && return 1
   [[ $(<$tmp/rejected.err) == *"can't be combined with -0"* ]]
@@ -550,7 +581,40 @@ check_awk_support() {
   fi
 }
 
-for check in check_gnu_detection check_pipeline_restrictions check_pipeline_bytes check_pipeline_layout check_command_registry check_awk_support; do
+check_shuffle_support() (
+  local command input expected_status actual_status
+  local literal_bounds='$@\'
+  local -x SH_ORDER='bad environment' SH_F='[' SH_HAS_RO=1 SH_RO='wrong'
+  for command in 'shuffle ...' 'shuffle -R, -r: ...' 'shuffle -R"\\|" -r"" ...' \
+      'shuffle -R"" ...' "shuffle -pF, -f'' -b${(q)literal_bounds} 1,0" \
+      'shuffle -tpB"[|]" -F"[|]" 1,0' 'shuffle 1 | shuffle ...' \
+      'shuffle -p 1,0 | shuffle -d 1,0'; do
+    perlify - "$command" > $tmp/shuffle.pl || return 1
+    [[ $(<$tmp/shuffle.pl) != *'$ENV{SH_'* ]] || return 1
+    for input in '' $'a b\nc d\nlast' $'| a | b |\n|c|d|\n' $'a,b,,c,tail' $'a|b|tail' $'0\n'; do
+      print -rn -- "$input" > $tmp/shuffle.in
+      eval "$command" < $tmp/shuffle.in > $tmp/shuffle.expected 2> $tmp/shuffle.expected.err
+      expected_status=$?
+      perl $tmp/shuffle.pl < $tmp/shuffle.in > $tmp/shuffle.actual 2> $tmp/shuffle.actual.err
+      actual_status=$?
+      if [[ $actual_status != $expected_status ]] ||
+          ! cmp -s $tmp/shuffle.expected $tmp/shuffle.actual ||
+          ! cmp -s $tmp/shuffle.expected.err $tmp/shuffle.actual.err; then
+        print -u2 -- "shuffle byte/status/stderr mismatch: $command"
+        return 1
+      fi
+    done
+  done
+  # Extraction keeps the live function's regex reader, even though perlify only supports literal -R.
+  [[ $(print -rn -- 'a,b;c' | shuffle '-R[,;]' -r: ...) == 'a:b:c' ]] || return 1
+  for command in 'shuffle --unknown ...' 'shuffle --field-sep' 'shuffle -F ...' \
+      'shuffle --trim=yes ...' 'shuffle' 'cat | shuffle ... unwanted.txt'; do
+    perlify - "$command" > $tmp/rejected.out 2> $tmp/rejected.err && return 1
+    [[ ! -s $tmp/rejected.out && -s $tmp/rejected.err ]] || return 1
+  done
+)
+
+for check in check_gnu_detection check_pipeline_restrictions check_pipeline_bytes check_pipeline_layout check_command_registry check_awk_support check_shuffle_support; do
   if $check; then
     print "$check passed"
   else

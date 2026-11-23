@@ -51,7 +51,7 @@ sub literal_separator {
             $literal .= chr oct $1; next;
         }
         if ($source =~ s/^([^][\\^\$.|?*+(){}]+)//s) { $literal .= $1; next }
-        die "perlify: p -R supports only literal separators; regex features or unsupported escapes in separator\n";
+        die "perlify: -R supports only literal separators; regex features or unsupported escapes in separator\n";
     }
     return $literal;
 }

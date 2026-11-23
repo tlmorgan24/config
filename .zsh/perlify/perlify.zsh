@@ -11,11 +11,11 @@
 # Other shell expansions are never performed: `$.`, substitutions and globs stay literal. File operands are dropped, since
 # the script reads its input (files or stdin) at runtime. DEST `-` prints the script instead of writing a file.
 #
-# p -R supports fixed separators (including escaped punctuation and character escapes); regex operations are rejected.
+# p/shuffle -R supports fixed separators (including escaped punctuation and character escapes); regex operations are rejected.
 #
 # Pipelines: cat (no switches), restricted awk/gawk (see README), rg -P/-F (-v, -i, -w, -x, multiple -e), GNU grep -P/-F (multiple -e with -F),
 # GNU sed -E (see parse_sed_stage for its subset), GNU head and GNU/BSD tail (-n N,
-# including head -n -N and tail -n +N), and restricted p/perl stages. Aliases choose the executable before dispatch;
+# including head -n -N and tail -n +N), shuffle, and restricted p/perl stages. Aliases choose the executable before dispatch;
 # head/ghead, grep/ggrep and sed/gsed must identify themselves as GNU via --version. Generated scripts need only Perl.
 # Input is stdin or one runtime file. Only the first stage may have an original file operand (which is dropped).
 # Boundaries buffer bytes in memory, so input must be finite. Compatible rg filters followed by a Perl -n loop fuse.
@@ -29,7 +29,7 @@
 # Names beginning _perlify_ are reserved. Shell pipefail/SIGPIPE behavior and cross-process side effects are not modeled.
 # Single-stage p/perl retains its existing capabilities.
 #
-# Needs `_p_parse` and `_P_PRELUDE` from p's definition (source that first), and `perlify-gen` next to this file.
+# Needs p.zsh and shuffle.zsh sourced first, and `perlify-gen` next to this file.
 #
 # Adding a command: define `_perlify_<cmd>`, called with the stage's arguments, which sets the global array PL_GEN to the
 # arguments for perlify-gen (or prints an error and returns non-zero if it can't translate the stage exactly).
@@ -114,6 +114,19 @@ _perlify_head() { _pl_gnu_lines head "$@" }
 _perlify_ghead() { _pl_gnu_lines head "$@" }
 _perlify_tail() { PL_GEN=(--command tail -- "$@") }
 _perlify_gtail() { PL_GEN=(--command tail -- "$@") }
+
+# Share shuffle's option parser and Perl source; pass settings as data, never through the generator's environment.
+_perlify_shuffle() {
+  local -A o=() settings=()
+  local mode=error trim=0 code rs k
+  local -a files=()
+  _shuffle_prepare "$@" || return
+  PL_GEN=(--command shuffle -- "$rs" "$code" $#settings)
+  for k in ${(k)settings}; do
+    PL_GEN+=("$k" "$settings[$k]")
+  done
+  PL_GEN+=("${files[@]}")
+}
 
 # p [SWITCHES] CODE [FILES]: rebuild the argv using p's own parser.
 _perlify_p() {

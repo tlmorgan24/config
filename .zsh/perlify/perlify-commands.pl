@@ -42,6 +42,7 @@ my %STAGE_COMMANDS = (
     tail => { parse => \&parse_tail_stage, emit => \&emit_tail_stage, emit_filter => \&emit_tail_filter },
     grep => { parse => \&parse_grep_stage, emit => \&emit_rg_stage, emit_filter => \&emit_rg_filter },
     sed  => { parse => \&parse_sed_stage, emit => \&emit_sed_stage },
+    shuffle => { parse => \&parse_shuffle_stage, emit => \&emit_shuffle_stage },
     rg   => { parse => \&parse_rg_stage,   emit => \&emit_rg_stage, emit_filter => \&emit_rg_filter },
     perl => { parse => \&parse_perl_command, emit => \&emit_perl_stage,
               prepare => \&prepare_perl_stage, standalone => \&single_script },
@@ -200,6 +201,40 @@ sub parse_search_stage {
     return $s;
 }
 
+# The shell shares shuffle's parser/code builder with the live function. Its normalized settings become
+# lexical constants, so generated scripts neither depend on SH_* environment variables nor modify them.
+sub parse_shuffle_stage {
+    my ($rs, $code, $count, @args) = @_;
+    defined $count && $count =~ /^\d+$/ && @args >= 2 * $count
+        or stage_error('invalid normalized shuffle arguments');
+    my %settings = splice @args, 0, 2 * $count;
+    my @setup;
+    for my $name (sort keys %settings) {
+        $name =~ /^SH_[A-Z_]+$/ or stage_error('invalid shuffle setting');
+        push @setup, 'my $shuffle_' . lc(substr($name, 3)) . ' = ' . dq($settings{$name}) . ';';
+    }
+    $code =~ s/\$ENV\{(SH_[A-Z_]+)\}/'$shuffle_' . lc(substr($1, 3))/ge;
+    my $s = perl_stage('--p-record-sep', $rs, '--p-field-sep', '', '--p-chomp', '--', '-n', '-e', $code, @args);
+    $s->{kind} = 'shuffle';
+    extract_perl_lifecycle($s);
+    $s->{shuffle_setup} = \@setup;
+    return $s;
+}
+
+sub emit_shuffle_stage {
+    my ($s, $context) = @_;
+    my $plan = emit_perl_stage($s, $context);
+    unshift @{$plan->{setup}}, @{$s->{shuffle_setup}};
+    unless ($context->{last}) {
+        # An upstream shuffle failure still feeds its partial output to the next command, as a shell pipe does.
+        s/\bexit 1;/last;/g for @{$plan->{record}};
+        $plan->{begin} = ['my $shuffle_ready = eval {', @{$plan->{begin}}, '1; };',
+            'warn $@ unless $shuffle_ready;'];
+        $plan->{condition} = '$shuffle_ready && defined($_ = ' . $context->{read_record} . ')';
+    }
+    return $plan;
+}
+
 sub parse_perl_command {
     my $s = perl_stage(@_);
     $s->{capabilities} = {
@@ -248,6 +283,13 @@ sub prepare_perl_stage {
                 if $text =~ /(?:[\$\@%]\{["'\$]|[\$\@%](?:main::|ARGV\b|ENV\b|SIG\b)|\$(?:\{|\/|\\)\s*=)/;
         }
     }
+    extract_perl_lifecycle($s, $doc);
+}
+
+# Trusted command templates can reuse lifecycle extraction without the restrictions on user Perl stages.
+sub extract_perl_lifecycle {
+    my ($s, $doc) = @_;
+    $doc ||= PPI::Document->new(\$s->{body}) or stage_error('could not parse Perl stage');
     my (@begin, @end);
     my $scheduled = $doc->find('PPI::Statement::Scheduled') || [];
     for my $statement (@$scheduled) {
