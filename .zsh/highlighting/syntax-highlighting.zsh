@@ -1302,6 +1302,10 @@ _zsh_highlight_regex_pattern() {
               (*) while [[ $s[j+1] == [[:alnum:]_^\&+-] ]]; do (( j++ )); done; [[ $s[j+1] == : ]] && (( j++ )) ;;
             esac
             style=regex-group
+            # Keep lookaround prefixes the colour of their opening bracket: Ghostty shapes each colour separately,
+            # and the font needs the whole `(?<=` (including `(`) to suppress the `<=` ligature.
+            [[ $s[i+1,j] == ('?='|'?!'|'?<='|'?<!') ]] &&
+              style=bracket-depth-$(( (depth + $#groups - 1) % 6 + 1 ))
             # Rust only has these: `?:` `?<name>` `?P<name>` and flags (`R` being one, not a recursion).
             (( rust )) && [[ $s[i+1,j] != ('?:'|'?<'[^=!]*|'?P<'*|'?'[imsxRU-]##(|:)) ]] && style=syntax-error
             (( gnu )) && style=syntax-error  # GNU's have none.
