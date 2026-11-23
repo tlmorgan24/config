@@ -1,8 +1,9 @@
 # Usage: `zsh -f fzf-search-mode.zsh`
 #
-# Print the search for fzf to run for the query typed into any shared search tool, in the mode its prompt shows
-# (see _fzf_search_mode_opts in .zshrc). fzf runs this (via transform-search) each time the query or the mode changes,
-# and gives the query and prompt in $FZF_QUERY and $FZF_PROMPT. The query box keeps showing what was typed.
+# Print the search for fzf to run for the query typed into any shared search tool, in the mode its prompt shows (see
+# _fzf_search_mode_opts in .zsh/fzf/config.zsh). fzf runs this (via transform-search) each time the query or the
+# mode changes, and gives the query and prompt in $FZF_QUERY and $FZF_PROMPT. The query box keeps showing what was
+# typed.
 #
 # fuzzy: the query as typed, so e.g. `git push` finds lines containing both words fuzzily, in any order.
 #

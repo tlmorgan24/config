@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// Markers are escape sequences printed by zsh's preexec/precmd hooks (see .zshrc), telling the recorder where each
-// command's output starts and ends:
+// Markers are escape sequences printed by zsh's preexec/precmd hooks (see .zsh/cmdlog.zsh), telling the recorder
+// where each command's output starts and ends:
 //
 //	ESC ] 7777 ; <secret> ; start ; <dir> ; <command> BEL
 //	ESC ] 7777 ; <secret> ; end ; <exit status> BEL

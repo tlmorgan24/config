@@ -16,7 +16,7 @@ import (
 	"golang.org/x/term"
 )
 
-// Colours from FZF_DEFAULT_OPTS in .zshrc (Catppuccin Mocha), so this looks like my fzf-based `switch`.
+// Colours from FZF_DEFAULT_OPTS in .zsh/fzf/config.zsh (Catppuccin Mocha), so this looks like my fzf-based `switch`.
 var (
 	bg          = bgColour("#1e1e2e")
 	bgCursor    = bgColour("#313244")
@@ -249,7 +249,7 @@ func (u *ui) navigate(key string) bool {
 		u.moveCursor(-u.cursor)
 	case "end", "G":
 		u.moveCursor(len(u.rows))
-	case "alt-z": // As VS Code toggles wrapping, and my fzf tools do (see FZF_DEFAULT_OPTS in .zshrc)
+	case "alt-z": // As VS Code toggles wrapping, and my fzf tools do (see FZF_DEFAULT_OPTS in .zsh/fzf/config.zsh)
 		u.wrap = !u.wrap
 	case "shift-up":
 		u.scroll = max(u.scroll-1, 0)

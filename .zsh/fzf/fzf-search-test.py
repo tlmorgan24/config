@@ -81,7 +81,8 @@ _fzf_search "printf 'id\\tAlpha\\nid\\talpha\\n'" 2.. history "${opts[@]}" \
         self.tmp = tempfile.TemporaryDirectory(dir="/tmp")
         self.home = Path(self.tmp.name)
         (self.home / ".zsh").symlink_to(ROOT / ".zsh", target_is_directory=True)
-        rc = (ROOT / ".zshrc").read_text()
+        rc = "\n".join((ROOT / path).read_text() for path in (
+            ".zsh/fzf/config.zsh", ".zsh/fzf/commands.zsh", ".zsh/cmdlog.zsh"))
         functions = []
         for name in ["_fzf_help", "_fzf_search", "_fzf_search_mode_opts", *self.extra_functions]:
             definition = re.search(r"(?m)^([ \t]*)" + re.escape(name) + r"\(\) \{", rc)

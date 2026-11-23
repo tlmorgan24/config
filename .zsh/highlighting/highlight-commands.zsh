@@ -1,12 +1,12 @@
 # Usage: `zsh -f highlight-commands.zsh [--ranges] <context file>`
 #
 # Colour commands as zsh-syntax-highlighting colours them on the command line (using syntax-highlighting.zsh), for
-# cmdlog's ctrl+r (see cmdlog-history-widget in .zshrc) and for Vim when editing the command line with cmd+e (see
-# edit-command-line-highlighted in .zshrc, and ~/.vim/plugin/zsh-command-line.vim).
+# cmdlog's ctrl+r (see cmdlog-history-widget in .zsh/cmdlog.zsh) and for Vim when editing the command line with
+# cmd+e (see edit-command-line-highlighted in .zsh/line-editing.zsh, and ~/.vim/plugin/zsh-command-line.vim).
 #
 # The context file should hold the aliases, function names and options (as zsyh_user_options) of the interactive shell,
 # as they decide how commands are coloured (e.g. without an alias, it's an unknown command, so red). See
-# _save_highlight_context in .zshrc.
+# _save_highlight_context in .zsh/highlighting/context.zsh.
 #
 # Without --ranges, read `<directory>\0<command>\0` pairs on stdin, and for each print the coloured command (as text
 # with escape codes) followed by `\0`. Paths in the command are looked up relative to the directory (as when it ran).

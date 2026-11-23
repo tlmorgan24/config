@@ -1,9 +1,10 @@
 vim9script
-# Colour a zsh command line being edited in Vim (after cmd+e, see edit-command-line-highlighted in .zshrc) exactly as
-# zsh colours it on the command line. Zsh gives Vim its context file (its aliases, function names and options, which
-# decide the colours) in $ZSH_HIGHLIGHT_CONTEXT, and Vim keeps ~/.zsh/highlighting/highlight-commands.zsh running with it for the
-# whole edit, asking it for the colours after each change. These are laid over the text as text properties, replacing
-# Vim's own zsh syntax colours (which still show if the highlighter can't run).
+# Colour a zsh command line being edited in Vim (after cmd+e, see edit-command-line-highlighted in
+# .zsh/line-editing.zsh) exactly as zsh colours it on the command line. Zsh gives Vim its context file (its aliases,
+# function names and options, which decide the colours) in $ZSH_HIGHLIGHT_CONTEXT, and Vim keeps
+# ~/.zsh/highlighting/highlight-commands.zsh running with it for the whole edit, asking it for the colours after
+# each change. These are laid over the text as text properties, replacing Vim's own zsh syntax colours (which still
+# show if the highlighter can't run).
 #
 # As zsh does, Vim waits for the colours before redrawing (~8ms for a typical command line), so they're never a
 # keystroke behind. If they ever take longer than 50ms, it stops waiting so that typing doesn't stutter, and applies

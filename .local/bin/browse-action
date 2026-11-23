@@ -46,7 +46,7 @@
 #   - `header`: print the header, i.e. `dir` (its last two directories), as `dir/**` while searching, and how many
 #     entries are marked (shown as selected, as in the help).
 #   - `help`: print the help for the top of the border by running the command in $BROWSE_HELP (see _fzf_help in
-#     .zshrc).
+#     .zsh/fzf/config.zsh).
 #
 # $BROWSE_PROVIDE_OPTS holds the options for provide-contents (e.g. --group-directories-first), separated by spaces.
 

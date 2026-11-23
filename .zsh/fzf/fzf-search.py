@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared, cached search for the fzf tools. Run via _fzf_search in .zshrc.
+"""Shared, cached search for the fzf tools. Run via _fzf_search in .zsh/fzf/config.zsh.
 
 The collector owns the source process independently of fzf's reload processes, so
 typing never restarts fd (or interrupts a source that's still streaming). Normal

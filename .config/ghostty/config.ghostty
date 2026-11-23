@@ -27,7 +27,7 @@ keybind = cmd+shift+up=text:\x1b[1;10A
 keybind = cmd+shift+down=text:\x1b[1;10B
 # Override Ghostty default of cmd+enter meaning "toggle fullscreen" (cmd+ctrl+f still does that), for my zsh queue.
 keybind = cmd+enter=text:\x1b[13;9u
-# Open the prompt in $EDITOR, in Claude Code (see .claude/keybindings.json) and zsh (see .zshrc).
+# Open the prompt in $EDITOR, in Claude Code (see .claude/keybindings.json) and zsh (see .zsh/line-editing.zsh).
 keybind = cmd+e=text:\x1b[101;9u
 # Save and quit, in Vim (see .vimrc).
 keybind = cmd+s=text:\x1b[115;9u

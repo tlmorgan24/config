@@ -9,9 +9,10 @@ import (
 	"syscall"
 )
 
-// highlighter colours commands as zsh does on the command line, using the shell command in $CMDLOG_HIGHLIGHT (set by my
-// ctrl+r widget in .zshrc, to run .zsh/highlighting/highlight-commands.zsh). That's started once and kept running: it's sent
-// <directory>\0<command>\0 for each command, and replies with the coloured command followed by \0.
+// highlighter colours commands as zsh does on the command line, using the shell command in $CMDLOG_HIGHLIGHT (set
+// by my ctrl+r widget in .zsh/cmdlog.zsh, to run .zsh/highlighting/highlight-commands.zsh). That's started once and
+// kept running: it's sent <directory>\0<command>\0 for each command, and replies with the coloured command followed
+// by \0.
 type highlighter struct {
 	cmd *exec.Cmd
 	in  io.WriteCloser

@@ -236,15 +236,15 @@ _zsh_highlight_main_highlighter_highlight_backtick() {
   done
 }
 
-# Colour the shell code given to my ff, fr, fl, fw, bf, br, bl and bw functions (in .zshrc), which they run with eval, as the
-# shell's own code, as zsh-syntax-highlighting colours the code in a `$( )`. This wraps the plugin's internal
-# (undocumented) function that colours a list of commands, so a plugin upgrade could stop it working (see the
-# pathunderline highlighter below for what to do then). Once the plugin's function has coloured the whole command line,
-# it finds the code's words among the results (as the regex highlighter below finds regexes), and runs the plugin's
-# function again on the code in each, adding the results straight after the word's own. That's only for code that
-# reaches the function as typed (bar quotes and backslashes), so e.g. not in `"..."` with a `$f` in, which the shell
-# would expand first. The highlighters below then see the code as more commands, as in a `$( )`, and colour it as they
-# colour the rest, e.g. its regexes.
+# Colour the shell code given to my ff, fr, fl, fw, bf, br, bl and bw functions (in .zsh/loops.zsh), which they run
+# with eval, as the shell's own code, as zsh-syntax-highlighting colours the code in a `$( )`. This wraps the
+# plugin's internal (undocumented) function that colours a list of commands, so a plugin upgrade could stop it
+# working (see the pathunderline highlighter below for what to do then). Once the plugin's function has coloured the
+# whole command line, it finds the code's words among the results (as the regex highlighter below finds regexes),
+# and runs the plugin's function again on the code in each, adding the results straight after the word's own. That's
+# only for code that reaches the function as typed (bar quotes and backslashes), so e.g. not in `"..."` with a `$f`
+# in, which the shell would expand first. The highlighters below then see the code as more commands, as in a `$( )`,
+# and colour it as they colour the rest, e.g. its regexes.
 #
 # If the arguments of ff, fr, fl, fw, bf, br, bl or bw change, update _zsh_highlight_code_command to match.
 typeset -gA _zsh_highlight_code_words  # The code's words: start -> "end <how many of the results are the word's own>"
@@ -671,20 +671,20 @@ _zsh_highlight_highlighter_rainbow_paint() {
 }
 
 # Colour the regexes given to the commands that take Perl-style ones, or much the same (see
-# _zsh_highlight_regex_pattern): GNU grep with -P or -E, rg, fd, GNU sed with -E, and perl and my p, shuffle, fr,
-# br, ff and bf functions (in .zshrc). That's the pattern arguments of grep, rg and fd (and ff and bf, which pass them
-# to fd), the -F field separators of perl, p and shuffle, and the -R record separators of p, fr and br. Shuffle's -S,
-# -E and -B record-boundary regexes are also coloured. The code given to perl and p, and the scripts given to sed, are
-# coloured as a whole, with their regexes among them, and so is the <new-order> given to shuffle (see
-# _zsh_highlight_regex_order). What a command is, and so which regexes it takes, is
-# worked out as it would be run: aliases are expanded as zsh would (so my `grep` is `ggrep -P`, and `sed` is
-# `gsed -E`), and a grep or sed counts only if it's GNU's (as ggrep and gsed are on macOS, and grep and sed are on
-# Linux), by its --version. Then the options decide: e.g. -P or -E for grep (a mix, like `grep -E` with my alias, has
-# the ones typed coloured as errors, as grep rejects it), -P for rg (else its default, Rust's regexes, as fd's), and -F
-# or -g (for fd) for none. Only arguments that reach the command as typed (bar quotes and backslashes) are coloured, so
-# not ones with a `$var`, `$(command)`, glob etc in. Like the highlighters above, this relies on the main highlighter's
-# cache, which lists the words in order, including those of commands in `$( )` and `<( )` and in the shell code given to
-# ff, fr, fl, fw, bf, br, bl and bw (and the rainbow highlighter's, so a regex's brackets carry on the depth of the brackets
+# _zsh_highlight_regex_pattern): GNU grep with -P or -E, rg, fd, GNU sed with -E, perl, p and shuffle, plus fr,
+# br, ff and bf from .zsh/loops.zsh. That's the pattern arguments of grep, rg and fd (and ff and bf, which
+# pass them to fd), the -F field separators of perl, p and shuffle, and the -R record separators of p, fr and br.
+# Shuffle's -S, -E and -B record-boundary regexes are also coloured. The code given to perl and p, and the scripts
+# given to sed, are coloured as a whole, with their regexes among them, and so is the <new-order> given to shuffle
+# (see _zsh_highlight_regex_order). What a command is, and so which regexes it takes, is worked out as it would be
+# run: aliases are expanded as zsh would (so my `grep` is `ggrep -P`, and `sed` is `gsed -E`), and a grep or sed
+# counts only if it's GNU's (as ggrep and gsed are on macOS, and grep and sed are on Linux), by its --version. Then
+# the options decide: e.g. -P or -E for grep (a mix, like `grep -E` with my alias, has the ones typed coloured as
+# errors, as grep rejects it), -P for rg (else its default, Rust's regexes, as fd's), and -F or -g (for fd) for
+# none. Only arguments that reach the command as typed (bar quotes and backslashes) are coloured, so not ones with a
+# `$var`, `$(command)`, glob etc in. Like the highlighters above, this relies on the main highlighter's cache, which
+# lists the words in order, including those of commands in `$( )` and `<( )` and in the shell code given to ff, fr,
+# fl, fw, bf, br, bl and bw (and the rainbow highlighter's, so a regex's brackets carry on the depth of the brackets
 # around it).
 #
 # If the options of p, shuffle, fr, br, ff or bf change, update the parsing of them below to match, and if the grammar
@@ -1117,10 +1117,10 @@ _zsh_highlight_regex_skip_command() {
   (( i++ ))
 }
 
-# Succeed if the command $1 (a name, or a path) is GNU's $2 (e.g. GNU grep, as ggrep is on macOS and grep is on Linux),
-# going by its --version. That's run once per command (and the results passed to my ctrl+r's highlighting, see
-# .zshrc), and only for the one found in $PATH (so for a path, only if it's to that same file), so that typing the path
-# to some other program called e.g. grep never runs it.
+# Succeed if the command $1 (a name, or a path) is GNU's $2 (e.g. GNU grep, as ggrep is on macOS and grep is on
+# Linux), going by its --version. That's run once per command (and the results passed to my ctrl+r's highlighting,
+# see .zsh/highlighting/context.zsh), and only for the one found in $PATH (so for a path, only if it's to that same
+# file), so that typing the path to some other program called e.g. grep never runs it.
 typeset -gA _zsh_highlight_regex_gnu  # Command's file -> 0 if it's GNU's, else 1
 _zsh_highlight_regex_is_gnu() {
   emulate -L zsh
