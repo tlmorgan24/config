@@ -333,7 +333,7 @@ function colonSeparator(document, lineNumber, prefix, comment, textSeparator) {
     break;
   }
   const indentSize = vscode.workspace
-    .getConfiguration("lineCommentContinue", document.uri)
+    .getConfiguration("commentActions", document.uri)
     .get("indentSize", 2);
   return textSeparator + " ".repeat(indentSize);
 }
@@ -528,7 +528,7 @@ async function applyPlan(editor, plan) {
     }
   });
   if (!applied) {
-    throw new Error("Line Comment Continue could not apply the edit");
+    throw new Error("Comment Actions could not apply the edit");
   }
   if (plan.cursor) {
     editor.selection = new vscode.Selection(plan.cursor[0], plan.cursor[1], plan.cursor[0], plan.cursor[1]);
@@ -611,10 +611,10 @@ async function commentHome(deleteText = false) {
 }
 
 function activate(context) {
-  context.subscriptions.push(vscode.commands.registerCommand("lineCommentContinue.enter", continueComment));
-  context.subscriptions.push(vscode.commands.registerCommand("lineCommentContinue.backspace", removeBullet));
-  context.subscriptions.push(vscode.commands.registerCommand("lineCommentContinue.home", () => commentHome()));
-  context.subscriptions.push(vscode.commands.registerCommand("lineCommentContinue.deleteToHome", () => commentHome(true)));
+  context.subscriptions.push(vscode.commands.registerCommand("commentActions.enter", continueComment));
+  context.subscriptions.push(vscode.commands.registerCommand("commentActions.backspace", removeBullet));
+  context.subscriptions.push(vscode.commands.registerCommand("commentActions.home", () => commentHome()));
+  context.subscriptions.push(vscode.commands.registerCommand("commentActions.deleteToHome", () => commentHome(true)));
 }
 
 function deactivate() {}

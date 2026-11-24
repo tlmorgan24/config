@@ -127,12 +127,12 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
           protectEnter: (document, change) => controller.protectEnter(document, change),
         } }) },
         commands: { registerCommand: (name, callback) => {
-          if (name === "lineCommentContinue.enter") command = callback;
+          if (name === "commentActions.enter") command = callback;
           return { dispose() {} };
         } },
       }),
     };
-    vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, "../line-comment-continue/extension.js"), "utf8"), continuationContext);
+    vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, "../comment-actions/extension.js"), "utf8"), continuationContext);
     continuationContext.module.exports.activate({ subscriptions: [] });
     await command();
     controller.selected({ textEditor: editor });

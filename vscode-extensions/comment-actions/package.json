@@ -1,7 +1,7 @@
 {
-  "name": "line-comment-continue",
-  "displayName": "Line Comment Continue",
-  "description": "Continue comments on Enter",
+  "name": "comment-actions",
+  "displayName": "Comment Actions",
+  "description": "Comment-aware Enter, Backspace, and navigation actions",
   "publisher": "tlmorgan24",
   "version": "0.0.1",
   "main": "./extension.js",
@@ -24,9 +24,9 @@
   },
   "contributes": {
     "configuration": {
-      "title": "Line Comment Continue",
+      "title": "Comment Actions",
       "properties": {
-        "lineCommentContinue.indentSize": {
+        "commentActions.indentSize": {
           "type": "integer",
           "default": 2,
           "minimum": 1,
@@ -37,110 +37,110 @@
     },
     "commands": [
       {
-        "command": "lineCommentContinue.enter",
+        "command": "commentActions.enter",
         "title": "Continue Line Comment"
       },
       {
-        "command": "lineCommentContinue.backspace",
+        "command": "commentActions.backspace",
         "title": "Remove Line Comment Bullet"
       },
       {
-        "command": "lineCommentContinue.home",
+        "command": "commentActions.home",
         "title": "Go to Comment Text or Line Start"
       },
       {
-        "command": "lineCommentContinue.deleteToHome",
+        "command": "commentActions.deleteToHome",
         "title": "Delete to Comment Text or Line Start"
       }
     ],
     "keybindings": [
       {
-        "command": "lineCommentContinue.enter",
+        "command": "commentActions.enter",
         "key": "enter",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == go"
       },
       {
-        "command": "lineCommentContinue.enter",
+        "command": "commentActions.enter",
         "key": "enter",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == shellscript"
       },
       {
-        "command": "lineCommentContinue.enter",
+        "command": "commentActions.enter",
         "key": "enter",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == python"
       },
       {
-        "command": "lineCommentContinue.enter",
+        "command": "commentActions.enter",
         "key": "enter",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == javascript"
       },
       {
-        "command": "lineCommentContinue.enter",
+        "command": "commentActions.enter",
         "key": "enter",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == javascriptreact"
       },
       {
-        "command": "lineCommentContinue.enter",
+        "command": "commentActions.enter",
         "key": "enter",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == typescript"
       },
       {
-        "command": "lineCommentContinue.enter",
+        "command": "commentActions.enter",
         "key": "enter",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == typescriptreact"
       },
       {
-        "command": "lineCommentContinue.enter",
+        "command": "commentActions.enter",
         "key": "enter",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == json"
       },
       {
-        "command": "lineCommentContinue.enter",
+        "command": "commentActions.enter",
         "key": "enter",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == jsonc"
       },
       {
-        "command": "lineCommentContinue.backspace",
+        "command": "commentActions.backspace",
         "key": "backspace",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == go"
       },
       {
-        "command": "lineCommentContinue.backspace",
+        "command": "commentActions.backspace",
         "key": "backspace",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == shellscript"
       },
       {
-        "command": "lineCommentContinue.backspace",
+        "command": "commentActions.backspace",
         "key": "backspace",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == python"
       },
       {
-        "command": "lineCommentContinue.backspace",
+        "command": "commentActions.backspace",
         "key": "backspace",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == javascript"
       },
       {
-        "command": "lineCommentContinue.backspace",
+        "command": "commentActions.backspace",
         "key": "backspace",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == javascriptreact"
       },
       {
-        "command": "lineCommentContinue.backspace",
+        "command": "commentActions.backspace",
         "key": "backspace",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == typescript"
       },
       {
-        "command": "lineCommentContinue.backspace",
+        "command": "commentActions.backspace",
         "key": "backspace",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == typescriptreact"
       },
       {
-        "command": "lineCommentContinue.backspace",
+        "command": "commentActions.backspace",
         "key": "backspace",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == json"
       },
       {
-        "command": "lineCommentContinue.backspace",
+        "command": "commentActions.backspace",
         "key": "backspace",
         "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && editorLangId == jsonc"
       }
