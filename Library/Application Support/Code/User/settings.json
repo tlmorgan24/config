@@ -54,7 +54,7 @@
         // Shell scripts: to match my Zsh command-line highlighting
         // (~/.zsh/highlighting/syntax-highlighting.zsh) and Vim
         {
-          "scope": [  // `&&` and `&` (`||` and `|` are keyword.operators already).
+          "scope": [  // `&&` and `&` (`||` and `|` are keyword.operators already)
             "punctuation.separator.statement.and.shell",
             "punctuation.separator.statement.background.shell"
           ],
@@ -115,7 +115,7 @@
         {
           "scope": "string.interpolated.process-substitution.shell",  // `<(command)`
           "settings": {
-            // Text (the commands inside get their own colours), instead of green (strings).
+            // Text (the commands inside get their own colours), instead of green (strings)
             "foreground": "#cdd6f4"
           }
         },
@@ -175,7 +175,7 @@
     "focusBorder": "#9399b2",  // Default: "#cba6f7"
 
     // Bracket pair colours, by depth, skipping over red (to match my zsh syntax highlighting, which
-    // skips red to avoid it clashing with the colour for syntax errors).
+    // skips red to avoid it clashing with the colour for syntax errors)
     "editorBracketHighlight.foreground1": "#fab387",  // Default: "#f38ba8"
     "editorBracketHighlight.foreground2": "#f9e2af",  // Default: "#fab387"
     "editorBracketHighlight.foreground3": "#a6e3a1",  // Default: "#f9e2af"
@@ -211,17 +211,17 @@
   "autopairs-code.spacing.enableForBrackets": true,
   "autopairs-code.spacing.enableForParentheses": true,
 
-  // By default, insert spaces when tab is pressed (language-specific overrides specified below)
+  // By default, insert spaces when tab is pressed (language-specific overrides specified below).
   "editor.insertSpaces": true,
   "editor.tabSize": 4,  // Default number of spaces (language-specific overrides specified below)
 
-  // Live formatting (only takes effect for languages supported by my comment-format tool).
+  // Live formatting (only takes effect for languages supported by my comment-format tool)
   "commentFormat.liveReflow": true,
   "commentFormat.actions": true,
 
   // Go Semantic highlighting from the language server, rather than simple regex-based textmate, so
   // that e.g. parameters stay maroon italic inside the function body, not just in the declaration
-  // (as Pylance does for Python).
+  // (as Pylance does for Python)
   "gopls": {
     "ui.semanticTokens": true,
     // Leave strings and numbers to textmate, which keeps escapes (`\n`) pink, and runes (`'x'`)
@@ -229,7 +229,7 @@
     "ui.semanticTokenTypes": { "string": false, "number": false }
   },
   "[go]": {
-    "editor.insertSpaces": false, // Go prefers tabs over spaces
+    "editor.insertSpaces": false, // Go prefers tabs over spaces.
     // Go extension sets the Go formatter to the extension's own default. Override to instead use my
     // custom extension which wraps comments, then runs golines with gofmt.
     "editor.defaultFormatter": "tlmorgan24.comment-format",
@@ -292,7 +292,7 @@
     "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
-  // JSON with comments (this settings.json file is actually JSONC, hence why I can comment!).
+  // JSON with comments (this settings.json file is actually JSONC, hence why I can comment!)
   "[jsonc]": {
     "editor.tabSize": 2,
     "editor.defaultFormatter": "tlmorgan24.comment-format",
@@ -351,11 +351,11 @@
 
   "terminal.integrated.cursorStyle": "line",  // Default: "block"
   "terminal.integrated.cursorBlinking": true,  // Default: false
-  // Default: false (when true, option+key sends alt+key).
+  // Default: false (when true, option+key sends alt+key)
   "terminal.integrated.macOptionIsMeta": true,
-  // Default: "${process}", which would always be "cmdlog" (my command recorder, see .zshrc). cmdlog
-  // instead sends the name of the process running inside it (zsh, python etc) as a title sequence.
-  // Falls back to the process if no title is set.
+  // Default: `"${process}"`, which would always be "cmdlog" (my command recorder, see .zshrc).
+  // cmdlog instead sends the name of the process running inside it (zsh, python etc) as a title
+  // sequence. Falls back to the process if no title is set.
   "terminal.integrated.tabs.title": "${sequence}",
 
   "workbench.editor.empty.hint": "hidden",

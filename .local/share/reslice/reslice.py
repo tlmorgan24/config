@@ -53,14 +53,14 @@ import sys
 
 try:
     try:
-        import pymupdf as fitz  # current PyMuPDF name
+        import pymupdf as fitz  # Current PyMuPDF name
     except ImportError:
-        import fitz  # older PyMuPDF versions
+        import fitz  # Older PyMuPDF versions
     import numpy as np
 except ImportError:
     sys.exit("Requires PyMuPDF and NumPy:  pip install pymupdf numpy")
 
-MM = 72 / 25.4  # points per millimetre
+MM = 72 / 25.4  # Points per millimetre
 PAGE_SIZES = {
     "a3": (297, 420),
     "a4": (210, 297),
@@ -84,7 +84,7 @@ def parse_page(spec):
 
 
 def build_profile(doc, offsets, dpi, tol):
-    """Return (blank, ypos): for every low-res pixel row of the whole strip,
+    """Returns `(blank, ypos)`: for every low-res pixel row of the whole strip,
     whether the row is uniform (blank) and its y position in strip points."""
     blank, ypos = [], []
     for i, page in enumerate(doc):
@@ -174,9 +174,9 @@ def main():
     widths = [p.rect.width for p in src]
     offsets = [sum(heights[:i]) for i in range(len(src))]
     total = sum(heights)
-    W = max(widths)                      # narrower pages are centred
-    scale = (pw - 2 * m) / W             # strip points -> output points
-    H = (ph - 2 * m) / scale             # strip height covered by one output page
+    W = max(widths)                      # Narrower pages are centred.
+    scale = (pw - 2 * m) / W             # Strip points -> output points
+    H = (ph - 2 * m) / scale             # Strip height covered by one output page
 
     # Choose cut points.
     cuts = [0.0]
@@ -184,7 +184,7 @@ def main():
     if smart and total > H:
         blank, ypos = build_profile(src, offsets, a.dpi, a.tol)
     while total - cuts[-1] > H * (1 + after) + 1e-3:
-        target = cuts[-1] + H                   # nominal cut point
+        target = cuts[-1] + H                   # Nominal cut point
         cut = None
         if smart:
             cut = find_gap(blank, ypos, target - H * before,

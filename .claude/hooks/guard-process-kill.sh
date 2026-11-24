@@ -6,7 +6,7 @@
 # from base64).
 #
 # Added after a `pkill -f <pattern> -P <pid>` force-closed all my open terminals. macOS pkill
-# ignores -P when it comes after the pattern, so it killed every process matching the pattern.
+# ignores `-P` when it comes after the pattern, so it killed every process matching the pattern.
 
 input=$(cat)
 text=$(jq -r '[.tool_input | .. | strings] | join("\n")' <<<"$input") || exit 1

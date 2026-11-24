@@ -1,4 +1,4 @@
-// go-doc-comment reads {source, line} from stdin and returns the declaration name and documented
+// go-doc-comment reads `{source, line}` from stdin and returns the declaration name and documented
 // names for the declaration starting on that one-based line.
 package main
 

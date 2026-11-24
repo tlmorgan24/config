@@ -82,7 +82,7 @@
     "key": "cmd+shift+c",
     "command": "workbench.action.terminal.sendSequence",
     "args": {
-      // cmd+shift+c would technically be 10u (9u is for cmd+c), but I still expect programs to
+      // Cmd+shift+c would technically be 10u (9u is for cmd+c), but I still expect programs to
       // expect cmd+c, hence use of 9u here.
       "text": "\u001b[99;9u"
     },
@@ -235,7 +235,7 @@
     "command": "wrapSelect.shrink",
     "when": "editorTextFocus"
   },
-  // Smart Home, with an extra stop at the text after a leading // or # comment marker. Repeated
+  // Smart Home, with an extra stop at the text after a leading `//` or `#` comment marker. Repeated
   // presses reach the marker, then column 0. Delete uses the same stops.
   {
     "key": "cmd+left",
@@ -248,7 +248,7 @@
     "when": "editorTextFocus && !editorReadonly && !editorHasSelection"
   },
 
-  // Use cmd+0 to reset zoom, matching what macOS generally uses
+  // Use cmd+0 to reset zoom, matching what macOS generally uses.
   {
   "key": "cmd+0",
   "command": "workbench.action.zoomReset"
@@ -272,7 +272,7 @@
     "command": "workbench.action.navigateForward"
   },
 
-  // toggle normal/diff view of current file at current cursor location
+  // Toggle normal/diff view of current file at current cursor location
   {
     "key": "cmd+d",
     "command": "diffAtCursor.toggle",

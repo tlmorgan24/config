@@ -13,7 +13,7 @@ import (
 	"github.com/creack/pty"
 )
 
-// Run the real recorder in a subprocess because record restores the terminal and calls os.Exit.
+// Runs the real recorder in a subprocess because record restores the terminal and calls os.Exit.
 func TestRecordProcess(t *testing.T) {
 	if os.Getenv("CMDLOG_TEST_RECORD") != "1" {
 		return

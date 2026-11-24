@@ -32,14 +32,15 @@ const shown = new Map<string, number>()
 let reports = 0  // Count of on-screen reports, to tell whether any arrived since the last jump
 let lastJump: { id: string; reports: number } | undefined
 
-// Show a failure rather than throw it, so that it doesn't block the session's start or the prompt.
+// Shows a failure rather than throws it, so that it doesn't block the session's start or the
+// prompt.
 async function saveTranscriptPath($: EngineInterface, path: string): Promise<void> {
   await $.state
     .set(transcriptPath, path)
     .catch((error: unknown) => $.ui.toast(`Couldn't save transcript path: ${String(error)}`))
 }
 
-// Read the transcript file's prompts in order, and the line of the transcript holding each row id.
+// Reads the transcript file's prompts in order, and the line of the transcript holding each row id.
 async function readOrder($: EngineInterface): Promise<Order | undefined> {
   const { value: path } = await $.state.get(transcriptPath)
   if (path === undefined) {
@@ -78,7 +79,7 @@ async function readOrder($: EngineInterface): Promise<Order | undefined> {
   return { lineOf, prompts }
 }
 
-// Find the prompt to jump to: the one before/after the row at the top of the screen, or that row's
+// Finds the prompt to jump to: the one before/after the row at the top of the screen, or that row's
 // own prompt if it is partly scrolled off. A press before Claude Code has reported where the last
 // jump landed steps on from that jump.
 function findTarget(order: Order, isDown: boolean): Prompt | undefined {
@@ -107,7 +108,7 @@ function findTarget(order: Order, isDown: boolean): Prompt | undefined {
   return prompts.findLast(prompt => prompt.line < line || (prompt.line === line && scrolledOff > 0))
 }
 
-// Scroll the target prompt to the top of the screen. Claude Code doesn't always report rows that a
+// Scrolls the target prompt to the top of the screen. Claude Code doesn't always report rows that a
 // jump takes off the screen, so start the record of what is on screen afresh, from the prompt now
 // at the top. The first scroll can land a few rows short of a prompt whose surroundings weren't
 // laid out yet, so scroll again once they are.
@@ -124,7 +125,7 @@ async function jump($: EngineInterface, isDown: boolean) {
   }
 }
 
-// Note which of a transcript row's rows are on screen, when Claude Code reports it.
+// Notes which of a transcript row's rows are on screen, when Claude Code reports it.
 function track(e: RenderInput) {
   const onScreen = 'onScreen' in e.props ? e.props.onScreen : undefined
   if (e.surface !== 'terminal' || onScreen === undefined) {

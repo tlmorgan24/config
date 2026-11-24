@@ -726,7 +726,7 @@ for (const eol of ["\n", "\r\n"]) {
         h.type("", length);
         await h.drain();
       };
-      await backspace(1); // Remove #.
+      await backspace(1); // Remove `#`.
       await backspace(eol.length); // Join the lines.
       const joined = lines.slice(0, 3).join(eol) + "|" + lines[3].slice(2)
         + eol + lines.slice(4).join(eol);
@@ -771,7 +771,7 @@ test("deleting a trailing space after joining comments does not restore " +
     h.select(h.document.offsetAt(h.editor.selection.active) - 1);
     h.type("", 1); await h.drain();
   };
-  await backspace(); // Comment marker.
+  await backspace(); // Comment marker
   await backspace(); // Newline; two spaces now separate the words.
   assert.equal(h.output(), `${first} |${rest}`);
   await backspace(); // Extra space; the row becomes prose again.

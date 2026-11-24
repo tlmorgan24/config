@@ -1,8 +1,8 @@
 # Usage: `zsh -f fzf-help.zsh <key> <description> [<key> <description> ...]`
 #
 # Print the help for an fzf tool's keys, as a label for the top of its border (see _fzf_help in
-# .zsh/fzf/config.zsh), with as many of the items as fit in fzf's width ($FZF_COLUMNS), dropping the
-# rest from the end. fzf can't shorten a label itself: one too wide is drawn as just its last
+# .zsh/fzf/config.zsh), with as many of the items as fit in fzf's width (`$FZF_COLUMNS`), dropping
+# the rest from the end. fzf can't shorten a label itself: one too wide is drawn as just its last
 # character. Coloured like rebase's help (see git-tools/ui.go), with each key in the text colour,
 # then what it does in a dimmer one.
 

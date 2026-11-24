@@ -1,6 +1,6 @@
-# Save the context ~/.zsh/highlighting/highlight-commands.zsh needs to colour commands as they're
-# coloured on the command line (for my ctrl+r and cmd+e) to a new temp file, and put its path in
-# $REPLY. This is the shell's aliases, function names and options, as they decide how commands are
+# Saves the context ~/.zsh/highlighting/highlight-commands.zsh needs to colour commands as they're
+# coloured on the command line (for my ctrl+r and cmd+e) to a new temp file, and puts its path in
+# `$REPLY`. This is the shell's aliases, function names and options, as they decide how commands are
 # coloured (e.g. without an alias, it's an unknown command, so red). Functions starting with _ are
 # left out, as they're mostly completions. The caller deletes the file.
 _save_highlight_context() {

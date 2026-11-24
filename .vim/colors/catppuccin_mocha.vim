@@ -1,8 +1,7 @@
 " Name:         Catppuccin Mocha
 " Description:  Soothing pastel theme for the high-spirited!
 " Author:       The Catppuccin Community <catppuccin.com>
-" Maintainers:  M3nny <https://github.com/M3nny>
-"               Mao-Yining <mao.yining@outlook.com>
+" Maintainers:  M3nny <https://github.com/M3nny> Mao-Yining <mao.yining@outlook.com>
 " URL:          https://github.com/catppuccin/vim
 " Last Change:  2026-10-02
 

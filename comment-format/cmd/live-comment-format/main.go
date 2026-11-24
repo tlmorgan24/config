@@ -55,7 +55,7 @@ func regionsFor(r request) ([]commentformat.Region, error) {
 	return languages.Regions([]byte(r.Source), name)
 }
 
-// Keep one lexical snapshot, bounded to the latest source. Live reflow and actions at that version
+// Keeps one lexical snapshot, bounded to the latest source. Live reflow and actions at that version
 // share scanning work; repeated navigation also reuses structural analysis. No filesystem access
 // occurs for editor requests.
 type server struct {

@@ -10,11 +10,11 @@
 #
 # The diff is against a snapshot of the repo taken when the session started (by `review.sh
 # baseline`, a SessionStart hook), so changes I'd made before then are left out, but any I make by
-# hand during the session are included. Pass --base to diff against a commit instead (e.g. for a
+# hand during the session are included. Pass `--base` to diff against a commit instead (e.g. for a
 # session started before the hook was installed).
 #
-# The spec file can be a relative path, which is resolved against the current directory. --model is
-# passed straight to `claude -p --model`, so it takes an alias for the latest model of a family
+# The spec file can be a relative path, which is resolved against the current directory. `--model`
+# is passed straight to `claude -p --model`, so it takes an alias for the latest model of a family
 # (`sonnet`, the default, `opus`, `haiku` or `fable`), or a full model ID (e.g. `claude-opus-5-5`).
 #
 # `start` runs the first review and prints the findings. The writer then fixes or disputes each one,
@@ -22,10 +22,10 @@
 # disputed <reason>`). That's one fix round, and it's always followed by another review, which
 # checks the fixes and looks for new problems in them, so every fix is checked. The writer's
 # description of each fix only goes to my summary, never to the reviewer, so that the reviewer
-# checks whether the problem is gone rather than whether the described change was made. --rounds is
-# the most fix rounds the writer gets (default 1). With 0, the writer never sees the findings, and
-# they all go straight to my summary. Problems found by the last review go to my summary too, as do
-# disputed findings, which never go back to the reviewer (it would tend to be talked round by the
+# checks whether the problem is gone rather than whether the described change was made. `--rounds`
+# is the most fix rounds the writer gets (default 1). With 0, the writer never sees the findings,
+# and they all go straight to my summary. Problems found by the last review go to my summary too, as
+# do disputed findings, which never go back to the reviewer (it would tend to be talked round by the
 # writer's argument).
 #
 # At the end, the summary is printed for the writer to show me as it is. It's also saved, so that
@@ -81,7 +81,7 @@ schema='{
 # left.
 writer_turn='.reviews <= .rounds and any(.findings[]; .status == "open")'
 
-# Format a finding (in jq) for printing.
+# Formats a finding (in jq) for printing.
 show_finding='def show: "\(.id) [\(.severity)] \(.file):\(.line)\n- **Spec:** \(.spec)\n- **Problem:** \(.claim)";'
 
 die() {
@@ -89,7 +89,7 @@ die() {
   exit 1
 }
 
-# Print the hash of a git tree holding the working tree, including untracked files that aren't
+# Prints the hash of a git tree holding the working tree, including untracked files that aren't
 # ignored, without touching the real index. Run from the repo root.
 snapshot() {
   local tmp
@@ -102,7 +102,7 @@ snapshot() {
   rm -rf "$tmp"
 }
 
-# Snapshot the repo at the start of a session (the SessionStart hook). Reads the hook's input on
+# Snapshots the repo at the start of a session (the SessionStart hook). Reads the hook's input on
 # stdin.
 baseline() {
   [[ -z ${CLAUDE_REVIEWER:-} ]] || return 0  # The reviewer's own session
@@ -162,8 +162,8 @@ start() {
   run_review
 }
 
-# Run the next review, then print the findings for the writer to answer, or the summary if there are
-# none or the writer has had all its fix rounds.
+# Runs the next review, then prints the findings for the writer to answer, or the summary if there
+# are none or the writer has had all its fix rounds.
 run_review() {
   local review rounds model root base last now diff prompt spec to_check reported out result
   review=$(( $(jq .reviews "$state") + 1 ))
@@ -265,7 +265,7 @@ EOF
   fi
 }
 
-# Print the findings the writer has to answer, and how to answer them.
+# Prints the findings the writer has to answer, and how to answer them.
 print_open() {
   jq -r "$show_finding"'
     "Fix round \(.reviews) of \(.rounds). Fix or dispute each of these findings:\n",
@@ -277,7 +277,7 @@ Then pass one line per finding to `~/.claude/review/review.sh respond` on stdin:
 EOF
 }
 
-# Record the writer's answers (on stdin), then run the next review if there are fixes to check.
+# Records the writer's answers (on stdin), then runs the next review if there are fixes to check.
 respond() {
   [[ -f $state ]] || die "no review is in progress; run \`review.sh start <spec-file>\` first"
   jq -e "$writer_turn" "$state" >/dev/null ||
@@ -330,7 +330,7 @@ respond() {
   fi
 }
 
-# Save the summary for me (`review.sh summary` prints it), and print it for the writer to show me.
+# Saves the summary for me (`review.sh summary` prints it), and prints it for the writer to show me.
 finish() {
   jq -r "$show_finding"'
     # The fix by the writer, the check of it by the reviewer, and the dispute by the writer, in the
@@ -365,7 +365,7 @@ $(< "$dir/summary.md")
 EOF
 }
 
-# Print the summary of this session's last finished review, or of the newest one if not run from
+# Prints the summary of this session's last finished review, or of the newest one if not run from
 # inside a Claude Code session.
 summary() {
   local file

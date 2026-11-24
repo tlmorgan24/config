@@ -1,4 +1,4 @@
-# perlify: turn a perl/p one-liner into a standalone perl script.
+# perlify: turns a perl/p one-liner into a standalone perl script.
 #
 #   ```sh
 #   perlify [-f] [DEST] <<'EOF'
@@ -14,46 +14,47 @@
 # globs stay literal. File operands are dropped, since the script reads its input (files or stdin)
 # at runtime. DEST `-` prints the script instead of writing a file.
 #
-# p/shuffle -R supports fixed separators (including escaped punctuation and character escapes);
+# p/shuffle `-R` supports fixed separators (including escaped punctuation and character escapes);
 # regex operations are rejected.
 #
-# Pipelines: cat (no switches), restricted awk/gawk (see README), rg -P/-F (-v, -i, -w, -x, multiple
-# -e), GNU grep -P/-F (multiple -e with -F), GNU sed -E (see parse_sed_stage for its subset), GNU
-# head and GNU/BSD tail (-n N, including head -n -N and tail -n +N), shuffle, and restricted p/perl
-# stages. Aliases choose the executable before dispatch; head/ghead, grep/ggrep and sed/gsed must
-# identify themselves as GNU via --version. Generated scripts need only Perl. Input is stdin or one
-# runtime file. Only the first stage may have an original file operand (which is dropped).
-# Boundaries buffer bytes in memory, so input must be finite. Compatible rg filters followed by a
-# Perl -n loop fuse. rg/grep stages accept UTF-8 text without NULs or BOMs and regexes shared by
-# PCRE2 and Perl; recursive searching, binary handling, configuration files, color, filenames, line
-# numbers, multiline matching and replacement are not modeled. sed also expects UTF-8 and regexes
-# with shared POSIX/Perl match semantics; see README for supported syntax. These text/input
-# restrictions are preconditions, not validation code pasted into every generated script. Pipeline
-# p/perl code may read $. and use ordinary variables, fields, prints, next/last, and simple
-# top-level BEGIN/END initialization/printing. Each stage has its own variable namespace and
-# lifecycle. Do not modify $. or I/O globals, use explicit handles/input reads, process/file
-# operations, dynamic code/symbols, modules, compilation changes, or -i. Names beginning _perlify_
-# are reserved. Shell pipefail/SIGPIPE behavior and cross-process side effects are not modeled.
-# Single-stage p/perl retains its existing capabilities.
+# Pipelines: cat (no switches), restricted awk/gawk (see README), rg `-P`/`-F` (`-v`, `-i`, `-w`,
+# `-x`, multiple `-e`), GNU grep `-P`/`-F` (multiple `-e` with `-F`), GNU sed `-E` (see
+# parse_sed_stage for its subset), GNU head and GNU/BSD tail (`-n` N, including `head -n -N` and
+# `tail -n +N`), shuffle, and restricted p/perl stages. Aliases choose the executable before
+# dispatch; head/ghead, grep/ggrep and sed/gsed must identify themselves as GNU via `--version`.
+# Generated scripts need only Perl. Input is stdin or one runtime file. Only the first stage may
+# have an original file operand (which is dropped). Boundaries buffer bytes in memory, so input must
+# be finite. Compatible rg filters followed by a Perl `-n` loop fuse. rg/grep stages accept UTF-8
+# text without NULs or BOMs and regexes shared by PCRE2 and Perl; recursive searching, binary
+# handling, configuration files, color, filenames, line numbers, multiline matching and replacement
+# are not modeled. sed also expects UTF-8 and regexes with shared POSIX/Perl match semantics; see
+# README for supported syntax. These text/input restrictions are preconditions, not validation code
+# pasted into every generated script. Pipeline p/perl code may read `$.` and use ordinary variables,
+# fields, prints, next/last, and simple top-level BEGIN/END initialization/printing. Each stage has
+# its own variable namespace and lifecycle. Do not modify `$.` or I/O globals, use explicit
+# handles/input reads, process/file operations, dynamic code/symbols, modules, compilation changes,
+# or `-i`. Names beginning _perlify_ are reserved. Shell pipefail/SIGPIPE behavior and cross-process
+# side effects are not modeled. Single-stage p/perl retains its existing capabilities.
 #
 # Needs p.zsh and shuffle.zsh sourced first, and `perlify-gen` next to this file.
 #
 # Adding a command: define `_perlify_<cmd>`, called with the stage's arguments, which sets the
 # global array PL_GEN to the arguments for perlify-gen (or prints an error and returns non-zero if
-# it can't translate the stage exactly). For a new command kind, set PL_GEN=(--command KIND -- "$@")
-# and register its parser/emitter in perlify-commands.pl. That file documents the stage/fragment
-# contract. perlify-pipeline.pl owns composition and needs no new command cases. Function
-# translators can also normalize into existing command kinds or Perl argv, as _perlify_p does.
+# it can't translate the stage exactly). For a new command kind, set `PL_GEN=(--command KIND --
+# "$@")` and register its parser/emitter in perlify-commands.pl. That file documents the
+# stage/fragment contract. perlify-pipeline.pl owns composition and needs no new command cases.
+# Function translators can also normalize into existing command kinds or Perl argv, as _perlify_p
+# does.
 
 typeset -g _PERLIFY_DIR=${${(%):-%x}:A:h}
 
 _pl_err() { print -ru2 -- "perlify: $*" }
 
-# Expand aliases on quoted shell tokens, before looking for pipeline operators. Do not source .zshrc
-# here: it has interactive side effects, and the caller already holds its aliases. Functions
+# Expands aliases on quoted shell tokens, before looking for pipeline operators. Do not source
+# .zshrc here: it has interactive side effects, and the caller already holds its aliases. Functions
 # deliberately remain command names. The caller owns PL_WORDS, PL_ALIAS_ACTIVE, PL_COMMAND_POSITION
 # and PL_ALIAS_NEXT; recursion shares that state. An alias is disabled while expanding its
-# replacement, just as in zsh (notably rg='rg -P').
+# replacement, just as in zsh (notably `rg='rg -P'`).
 _pl_expand_aliases() {
   local word replacement eligible
   local -a replacement_words
@@ -83,7 +84,7 @@ _pl_expand_aliases() {
   return 0
 }
 
-# perl SWITCHES -e CODE [FILES]: the generator takes perl's own argv.
+# `perl SWITCHES -e CODE [FILES]`: the generator takes perl's own argv.
 _perlify_perl() { PL_GEN=(-- "$@") }
 
 _perlify_rg() { PL_GEN=(--command rg -- "$@") }
@@ -107,7 +108,7 @@ _pl_gnu_command() {
   PL_GEN=(--command "$kind" -- "$@")
 }
 
-# Resolve through PATH after alias expansion. The executable's identity, rather than its spelling,
+# Resolves through PATH after alias expansion. The executable's identity, rather than its spelling,
 # decides support.
 _pl_gnu_lines() {
   local kind=$1 version
@@ -125,7 +126,7 @@ _perlify_ghead() { _pl_gnu_lines head "$@" }
 _perlify_tail() { PL_GEN=(--command tail -- "$@") }
 _perlify_gtail() { PL_GEN=(--command tail -- "$@") }
 
-# Share shuffle's option parser and Perl source; pass settings as data, never through the
+# Shares shuffle's option parser and Perl source; passes settings as data, never through the
 # generator's environment.
 _perlify_shuffle() {
   local -A o=() settings=()
@@ -139,7 +140,7 @@ _perlify_shuffle() {
   PL_GEN+=("${files[@]}")
 }
 
-# p [SWITCHES] CODE [FILES]: rebuild the argv using p's own parser.
+# `p [SWITCHES] CODE [FILES]`: rebuilds the argv using p's own parser.
 _perlify_p() {
   local -a args=() flags=() files=()
   local rs= has_rs=0 has_0=0 regex=0 fs= nl=0 inplace= ip=0 code

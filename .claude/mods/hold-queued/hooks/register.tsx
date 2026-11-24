@@ -28,14 +28,14 @@ let original: Held = []
 // Count of submissions, to tell an empty submit (no submission follows its clear) from a real one
 let submits = 0
 let isTurnRunning = false
-// A turn ended while a message was being edited, so the next one is due once editing ends
+// A turn ended while a message was being edited, so the next one is due once editing ends.
 let isReleaseDue = false
 // A dropped message, and what replaces it in the box
 let pending: { text: string; replacement: string } | null = null
 
 const strip = (text: string) => text.replaceAll(ZWSP, '')
 
-// Put messages back in the prompt box (after anything already typed there), for when they can't be
+// Puts messages back in the prompt box (after anything already typed there), for when they can't be
 // submitted.
 async function putBack($: EngineInterface, texts: string[]) {
   const box = await $.prompt.read()
@@ -49,7 +49,7 @@ async function putBack($: EngineInterface, texts: string[]) {
   )
 }
 
-// Submit the oldest held message, putting it back in the prompt box if Claude Code refuses it.
+// Submits the oldest held message, putting it back in the prompt box if Claude Code refuses it.
 async function sendNext($: EngineInterface) {
   const [text] = await read($, held)
   if (text === undefined) {
@@ -66,7 +66,7 @@ async function sendNext($: EngineInterface) {
   }
 }
 
-// Submit the next held message if a turn ended while one was being edited (and no turn has started
+// Submits the next held message if a turn ended while one was being edited (and no turn has started
 // since).
 async function releaseIfDue($: EngineInterface) {
   if (isReleaseDue && !isTurnRunning) {
@@ -75,12 +75,12 @@ async function releaseIfDue($: EngineInterface) {
   }
 }
 
-// Show a held message in the prompt box for editing.
+// Shows a held message in the prompt box for editing.
 async function show($: EngineInterface, text: string) {
   await $.prompt.fill({ text: text === '' ? ZWSP : text })
 }
 
-// Keep the box's edits to the message being edited, unless the box has been emptied.
+// Keeps the box's edits to the message being edited, unless the box has been emptied.
 async function keepEdits($: EngineInterface, index: number) {
   const text = strip((await $.prompt.read()).text)
   if (text.trim() !== '') {
@@ -103,7 +103,7 @@ function replaceWhenPutBack($: EngineInterface, text: string, replacement: strin
   })
 }
 
-// End editing, putting the draft from before it back in the box (in place of `dropped`, the text a
+// Ends editing, putting the draft from before it back in the box (in place of `dropped`, the text a
 // submit dropped, once Claude Code has put that back).
 async function stopEditing($: EngineInterface, dropped?: string) {
   await update($, editing, () => null)
@@ -116,7 +116,8 @@ async function stopEditing($: EngineInterface, dropped?: string) {
   $.clock.after(0, () => releaseIfDue($))
 }
 
-// Option+Up: take back the newest held message, or step to the one before the message being edited.
+// Option+Up: takes back the newest held message, or steps to the one before the message being
+// edited.
 async function editOlder($: EngineInterface) {
   const list = await read($, held)
   const index = await read($, editing)
@@ -134,7 +135,7 @@ async function editOlder($: EngineInterface) {
   await show($, (await read($, held))[target] ?? '')
 }
 
-// Option+Down: step to the message after the one being edited, or past the newest back to the
+// Option+Down: steps to the message after the one being edited, or past the newest back to the
 // draft.
 async function editNewer($: EngineInterface) {
   const index = await read($, editing)
@@ -151,7 +152,7 @@ async function editNewer($: EngineInterface) {
   }
 }
 
-// Option+Esc: cancel the editing, undoing every edit since the first Option+Up and putting the
+// Option+Esc: cancels the editing, undoing every edit since the first Option+Up and putting the
 // draft back in the box.
 async function cancelEditing($: EngineInterface) {
   if ((await read($, editing)) === null) {

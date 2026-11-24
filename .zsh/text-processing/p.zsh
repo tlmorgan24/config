@@ -1,28 +1,29 @@
-# Alias for perl -ane, while still allowing extra flags to be passed without -e swallowing them.
-# Note, can still provide -p as a flag (effectively overwrites -n).
+# Alias for `perl -ane`, while still allowing extra flags to be passed without `-e` swallowing them.
+# Note, can still provide `-p` as a flag (effectively overwrites `-n`).
 #
-# Also accept `-R<sep>` for a custom record separator, acting as the record counterpart of -F and
-# better alternative to perl's native `-0` flag: <sep> is always a perl regex, optionally written
+# Also accept `-R<sep>` for a custom record separator, acting as the record counterpart of `-F` and
+# better alternative to perl's native `-0` flag: `<sep>` is always a perl regex, optionally written
 # `/like this/`, so e.g. a literal | is `-R'\|'`. If separator is empty (`-R `), slurps each file as
-# one record, like -0777. Other than this special case, <sep> must not be able to match an empty
+# one record, like `-0777`. Other than this special case, `<sep>` must not be able to match an empty
 # string.
 #
-# With -R, $_ keeps its separator unless -l is given. With -l, the separator is stripped from $_ and
-# put back by every print (including -p's). This is the exact matched separator the record had, or
-# nothing for a final unterminated record. In END blocks, -l prints end in "\n" instead.
+# With `-R`, `$_` keeps its separator unless `-l` is given. With `-l`, the separator is stripped
+# from `$_` and put back by every print (including `-p`'s). This is the exact matched separator the
+# record had, or nothing for a final unterminated record. In END blocks, `-l` prints end in `"\n"`
+# instead.
 #
-# The inputted perl code can wrap a flip-flop operator with once() to only activate the first range
-# rather than all ranges. E.g. once(/START/ ... /END/) is truthy from first record containing START
-# to next record containing END (inclusive), and stays falsy thereafter even if START is seen again.
-# Do not use two `once()`s in the same line of perl, as they would share state.
+# The inputted perl code can wrap a flip-flop operator with `once()` to only activate the first
+# range rather than all ranges. E.g. `once(/START/ ... /END/)` is truthy from first record
+# containing START to next record containing END (inclusive), and stays falsy thereafter even if
+# START is seen again. Do not use two `once()`s in the same line of perl, as they would share state.
 #
 # My regex highlighter (in syntax-highlighting.zsh) parses these options too, to colour the regexes
 # in them and the code, so update it to match if they change. The prototype forces scalar context;
 # E0 marks the final true value. Define before compiling the user's code. Shared with perlify, which
-# pastes it into generated scripts that use once().
+# pastes it into generated scripts that use `once()`.
 typeset -g _P_PRELUDE='sub once($){my $r=shift;my $k=join ":",(caller)[1,2];our %ONCE;return "" if $ONCE{$k};$ONCE{$k}=1 if $r=~/E0$/;$r}'
 
-# Parse p's leading switches and then the code. Used by p and by perlify's translator for p. zsh is
+# Parses p's leading switches and then the code. Used by p and by perlify's translator for p. zsh is
 # dynamically scoped, so this assigns the *caller's* locals: args flags rs has_rs has_0 fs nl
 # inplace ip code files.
 _p_parse() {
@@ -31,7 +32,7 @@ _p_parse() {
     [[ $1 == -- ]] && { shift; break; }
     args+=("$1")
     # Split a switch bundle the way perl does: argless switches combine, and a switch that takes a
-    # value (-i, -F, -e, -M, ...) uses up the rest of the bundle.
+    # value (`-i`, `-F`, `-e`, `-M`, ...) uses up the rest of the bundle.
     b=${1#-} plain=
     while [[ -n $b ]]; do
       c=${b:0:1}; b=${b:1}
@@ -57,7 +58,7 @@ p() {
   local prelude=$_P_PRELUDE
   local rs= has_rs=0 has_0=0 regex=0 fs= nl=0 inplace= ip=0 code
   _p_parse "$@"
-  # From here on, $1 is the code and the rest are the files, as before.
+  # From here on, `$1` is the code and the rest are the files, as before.
   set -- "$code" "${files[@]}"
   if (( !has_rs )); then
     perl -an "${args[@]}" -e "$prelude" -e "$1" "${@:2}"
@@ -67,7 +68,7 @@ p() {
   (( has_0 )) && { echo "p: -R can't be combined with -0" >&2; return 2; }
   [[ $rs == /*/ && ${#rs} -ge 2 ]] && rs=${rs:1:${#rs}-2}
   [[ $rs =~ '[][\\^$.|?*+(){}]' ]] && regex=1
-  (( ip && !regex )) && flags+=("-i$inplace")  # Perl's own -i works with its own $/.
+  (( ip && !regex )) && flags+=("-i$inplace")  # Perl's own `-i` works with its own `$/`.
   local split='our @F = length $PRS::FS ? split(/$PRS::FS/) : split(" ");'
   local endfix=';END { $\ = "\n" if $ENV{PRS_L}; select STDOUT }'  # Runs before user END blocks.
 

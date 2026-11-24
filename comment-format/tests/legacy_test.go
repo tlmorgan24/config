@@ -139,7 +139,7 @@ func legacyShellFormat(source []byte, options commentformat.Options) []byte {
 	)
 }
 
-// Feed scanner-confirmed line comments to the original line formatter for the legacy output
+// Feeds scanner-confirmed line comments to the original line formatter for the legacy output
 // comparison, independently of the region-formatting path.
 func lineComments(source []byte, name string) []commentformat.Comment {
 	regions, err := languages.Regions(source, name)

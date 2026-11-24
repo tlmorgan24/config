@@ -2,7 +2,7 @@
 # Usage: `browse-action <action> [<highlighted entry's full path>]`
 #
 # Private helper for `browse` in .zsh/browse.zsh, which adds this directory to PATH only while it
-# runs. fzf runs this for each of its keys. Each action updates the state in $BROWSE_STATE, then
+# runs. fzf runs this for each of its keys. Each action updates the state in `$BROWSE_STATE`, then
 # prints the fzf actions that show it. The actions it prints never contain a path (fzf runs
 # `browse-action` again to get the list, header and help from the state), so a path can't break
 # them, whatever characters it has. The state is:
@@ -54,10 +54,10 @@
 #     `load` and `search` start.
 #   - `header`: print the header, i.e. `dir` (its last two directories), as `dir/**` while
 #     searching, and how many entries are marked (shown as selected, as in the help).
-#   - `help`: print the help for the top of the border by running the command in $BROWSE_HELP (see
+#   - `help`: print the help for the top of the border by running the command in `$BROWSE_HELP` (see
 #     _fzf_help in .zsh/fzf/config.zsh).
 #
-# $BROWSE_PROVIDE_OPTS holds the options for provide-contents (e.g. --group-directories-first),
+# `$BROWSE_PROVIDE_OPTS` holds the options for provide-contents (e.g. `--group-directories-first`),
 # separated by spaces.
 
 state=$BROWSE_STATE
@@ -139,7 +139,7 @@ source_list='execute-silent(python3 "$FZF_SEARCH_HELPER" set-source "browse-acti
 source_relist='execute-silent(python3 "$FZF_SEARCH_HELPER" set-source "browse-action relist")'
 query='python3 "$FZF_SEARCH_HELPER" query'
 
-# Print the fzf actions to show the list for the new state. The query is cleared once fzf has the
+# Prints the fzf actions to show the list for the new state. The query is cleared once fzf has the
 # new list (see `load`), as clearing it any earlier would show the old list in full, with the cursor
 # on its first entry.
 show() {
@@ -152,9 +152,9 @@ show_cleared() {
   echo "reload-sync(browse-action clear)+$source_list+reload($query)$labels"
 }
 
-# Print the fzf actions to put the cursor where `focus` or `top` says, which needs the query to be
-# clear (so the position counts from the top of the whole list), then stop holding previews and
-# preview the entry it's on (see `placing`). fzf stops holding them, after moving the cursor, as
+# Prints the fzf actions to put the cursor where `focus` or `top` says, which needs the query to be
+# clear (so the position counts from the top of the whole list), then stops holding previews and
+# previews the entry it's on (see `placing`). fzf stops holding them, after moving the cursor, as
 # stopping here (before fzf moves it) could let the entry the cursor is still on be previewed.
 place() {
   local actions=

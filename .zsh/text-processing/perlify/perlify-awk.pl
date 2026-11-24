@@ -1,5 +1,5 @@
 # Restricted awk frontend. Expressions are parsed, never evaluated as Perl source. Generated
-# closures preserve awk scalar types and the relationship between $0/NF/fields.
+# closures preserve awk scalar types and the relationship between `$0`/NF/fields.
 use strict;
 use warnings;
 
@@ -135,7 +135,7 @@ sub awk_expr {
     }
     elsif ($text eq '$') {
         awk_next($p);
-        # Deliberately support fixed indices and $NF, rather than arbitrary computed indices.
+        # Deliberately support fixed indices and `$NF`, rather than arbitrary computed indices.
         my ($fk, $fv) = @{$p->{token}};
         ($fk eq 'number' && $fv =~ /^\d+$/) || ($fk eq 'name' && $fv eq 'NF')
             or awk_error('fields must be $0, $N or $NF');

@@ -418,7 +418,7 @@ func TestActionAnalysisTargetsWholeLexicalRegions(t *testing.T) {
 	}
 }
 
-// Exercise the production request handler for the existing live-reflow fixtures.
+// Exercises the production request handler for the existing live-reflow fixtures.
 func reflow(r request) *commentformat.LiveResult {
 	if r.TableGap == 0 {
 		r.TableGap = 2

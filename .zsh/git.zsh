@@ -1,6 +1,6 @@
 # Convenient git shortcuts
 alias ga='git add'
-alias gaa='ga -u'  # Add tracked files (like the -a in `git commit -a`).
+alias gaa='ga -u'  # Add tracked files (like the `-a` in `git commit -a`).
 # 'd' stands for 'dot' or 'directory', as stages entire current directory (except .gitignored)
 alias gad='ga .'
 alias gap='ga -p .'  # Stage changes interactively, patch by patch (instead of entire files).
@@ -32,11 +32,11 @@ alias gs='git status'
 
 # Usage: `push [<options>]`
 #
-# Push current branch to its upstream (if one is configured) or the same-name branch on origin
+# Pushes current branch to its upstream (if one is configured) or the same-name branch on origin
 # (setting this as the upstream). Options (e.g. `--tags`) are passed to `git push`, except
-# -f/--force becomes --force-with-lease --force-if-includes, so a force push can't overwrite commits
-# on the remote that haven't been integrated locally. Run `git push --force` directly to overwrite
-# them anyway.
+# `-f`/`--force` becomes `--force-with-lease` `--force-if-includes`, so a force push can't overwrite
+# commits on the remote that haven't been integrated locally. Run `git push --force` directly to
+# overwrite them anyway.
 push() {
   local -a args lease=(--force-with-lease --force-if-includes)
   local arg pre post i
@@ -48,13 +48,13 @@ push() {
     elif [[ "$arg" == --force ]]; then
       args+=("${lease[@]}")
     elif [[ "$arg" == -[^-]* ]]; then
-      # Short flags can be bundled (e.g. -uf), and -o takes the rest of the bundle (or the next
+      # Short flags can be bundled (e.g. `-uf`), and `-o` takes the rest of the bundle (or the next
       # argument) as its value.
       pre="${${arg#-}%%o*}"  # Flags before any o
       post="${arg:$(( ${#pre} + 1 ))}"  # o and its value, if present
       if [[ "$pre" == *f* ]]; then
         pre="${pre//f}"
-        # Before the rest of the bundle, which may end in an -o awaiting its value
+        # Before the rest of the bundle, which may end in an `-o` awaiting its value
         args+=("${lease[@]}")
         [[ -n "$pre$post" ]] && args+=("-$pre$post")
       else
@@ -75,7 +75,7 @@ push() {
 
 # Usage: `pull [<options>]`
 #
-# Merge current branch's remote into local (assuming remote source is called "origin"). Options
+# Merges current branch's remote into local (assuming remote source is called "origin"). Options
 # (e.g. `--rebase`) are passed to `git pull`.
 pull() {
   local branch="$(git branch --show-current)"
@@ -89,13 +89,13 @@ pull() {
 
 # Usage: `reset-origin <branch>`
 #
-# Reset chosen local branch to its corresponding remote branch (assumes remote source is called
+# Resets chosen local branch to its corresponding remote branch (assumes remote source is called
 # "origin"). The remote branch is automatically fetched. If specified branch is current branch, uses
 # `git reset --keep`. If specified branch is NOT current branch, uses `git branch -f`. Both ensure
-# uncommitted changes are preserved (but --keep does not preserve whether a change is staged vs
+# uncommitted changes are preserved (but `--keep` does not preserve whether a change is staged vs
 # unstaged; all become unstaged).
 #
-# Before resetting, ask for confirmation if the local branch has commits that the remote branch
+# Before resetting, asks for confirmation if the local branch has commits that the remote branch
 # doesn't, listing them, as the reset drops them (leaving them only in the reflog).
 reset-origin() {
   local target="$1"
@@ -142,7 +142,7 @@ reset-main() {
 
 # Usage: `rebase-origin <branch> [<options>]`
 #
-# Rebase current branch onto chosen remote branch (assumes remote source is called "origin"). The
+# Rebases current branch onto chosen remote branch (assumes remote source is called "origin"). The
 # remote branch is automatically fetched before the rebase. Options (e.g. `--autostash`) are passed
 # to `git rebase`.
 rebase-origin() {
@@ -169,7 +169,7 @@ rebase-main() {
 
 # Usage: `merge-origin <branch> [<options>]`
 #
-# Merge chosen remote branch into current branch (assumes remote source is called "origin"). The
+# Merges chosen remote branch into current branch (assumes remote source is called "origin"). The
 # remote branch is automatically fetched before the merge. Options (e.g. `--no-ff`) are passed to
 # `git merge`.
 merge-origin() {
@@ -194,10 +194,10 @@ merge-main() {
   merge-origin main "$@"
 }
 
-# restore: like `git restore`, but defaults to --staged --worktree.
-#   restore <paths>             index + worktree (--source defaults to HEAD)
-#   restore --staged <paths>    index only (--source defaults to HEAD)
-#   restore --worktree <paths>  worktree only (--source defaults to index)
+# restore: like `git restore`, but defaults to `--staged` `--worktree`.
+#   `restore <paths>`             index + worktree (`--source` defaults to HEAD)
+#   `restore --staged <paths>`    index only (`--source` defaults to HEAD)
+#   `restore --worktree <paths>`  worktree only (`--source` defaults to index)
 # Snapshots tracked changes to refs/restore-snapshot (separate from `git stash`) first, and asks for
 # confirmation if untracked files would be overwritten.
 #   List snapshots:  git reflog show refs/restore-snapshot
@@ -222,8 +222,8 @@ restore() {
         --source=*) src=${1#--source=} ;;
         --source|-s) src=$2; shift ;;
         -s?*)       src=${1#-s} ;;
-        --*)        ;;                       # other long flags: pass through
-        -?*)        [[ $1 == *S* ]] && s=1   # short clusters: -S, -W, -p, -SW, ...
+        --*)        ;;                       # Other long flags: pass through.
+        -?*)        [[ $1 == *S* ]] && s=1   # Short clusters: `-S`, `-W`, `-p`, `-SW`, ...
                     [[ $1 == *W* ]] && w=1
                     [[ $1 == *p* ]] && p=1 ;;
         *)          pathspec+=("$1") ;;
@@ -244,7 +244,7 @@ restore() {
   fi
 
   # Snapshot tracked changes (staged + unstaged) to a private ref's reflog, so `git stash list` /
-  # `git stash pop` are unaffected. Skipped for -p.
+  # `git stash pop` are unaffected. Skipped for `-p`.
   if [[ -z $p ]]; then
     local snap
     snap=$(git stash create 2>/dev/null)
@@ -284,14 +284,14 @@ export GH_EXPERIMENTAL_PROMPTER=1
 
 # Usage: `pr [options]`
 #
-# Push current branch and create PR for it, using the .md file passed with `--md <filepath>` (or
+# Pushes current branch and creates PR for it, using the .md file passed with `--md <filepath>` (or
 # `--md=<filepath>`) and taking its level-1 header as the PR title. Other options are passed to `gh
 # pr create`. If `--base` not specified, the branch to merge into will be the repository's default
 # branch (i.e. main).
 #
-# Before pushing, refuse if the current branch is the base branch, has no commits that aren't in the
-# base, or already has an open PR, and ask for confirmation if the branch already exists on origin
-# (e.g. it's someone else's branch you checked out).
+# Before pushing, refuses if the current branch is the base branch, has no commits that aren't in
+# the base, or already has an open PR, and asks for confirmation if the branch already exists on
+# origin (e.g. it's someone else's branch you checked out).
 pr() {
   local filepath=""
   local base=""  # Branch to merge into
@@ -430,14 +430,14 @@ pr() {
 
 # Usage: `repo [gh repo create options] <path>`
 #
-# Create a GitHub repo, set as the origin of the directory specified by `<path>` (and named as the
-# part of the absolute path after the final `/`). Private by default: pass --public or --internal to
-# override. Other options are passed to `gh repo create`. If the path is an existing directory (e.g.
-# `.`), it's git initialised (if not already), and any commits are pushed to the new GitHub repo. If
-# the path doesn't exist, the new GitHub repo is cloned to that location. gh doesn't allow
-# --license, --gitignore or --template in the former case. In either case, the CWD becomes the
-# directory specified by <path> (i.e., the repo clone). Refuse if the directory already has an
-# origin remote, before creating anything.
+# Creates a GitHub repo, set as the origin of the directory specified by `<path>` (and named as the
+# part of the absolute path after the final `/`). Private by default: pass `--public` or
+# `--internal` to override. Other options are passed to `gh repo create`. If the path is an existing
+# directory (e.g. `.`), it's git initialised (if not already), and any commits are pushed to the new
+# GitHub repo. If the path doesn't exist, the new GitHub repo is cloned to that location. gh doesn't
+# allow `--license`, `--gitignore` or `--template` in the former case. In either case, the CWD
+# becomes the directory specified by `<path>` (i.e., the repo clone). Refuses if the directory
+# already has an origin remote, before creating anything.
 repo() {
   local dir="$argv[-1]"
   if [[ $# -eq 0 || "$dir" == -* ]]; then
@@ -495,9 +495,9 @@ repo() {
   fi
 }
 
-# git clone with automatic cd into cloned repository. Takes the same args as git clone.
+# `git clone` with automatic cd into cloned repository. Takes the same args as `git clone`.
 clonecd() {
-  setopt local_options extended_glob  # For /## (one or more slashes) below.
+  setopt local_options extended_glob  # For `/##` (one or more slashes) below
   local -a valued=(--origin --branch --upload-pack --template --config --depth
     --shallow-since --shallow-exclude
     --reference --reference-if-able --separate-git-dir --jobs --filter
@@ -517,7 +517,7 @@ clonecd() {
     elif (( ${valued[(Ie)$arg]} )); then
       (( i++ ))
     elif [[ "$arg" =~ '^-[^obucj]*[obucj]$' ]]; then
-      # Short flags can be bundled, e.g. -qb main, and only the last one can take a value.
+      # Short flags can be bundled, e.g. `-qb` main, and only the last one can take a value.
       (( i++ ))
     fi
   done
@@ -535,15 +535,15 @@ clonecd() {
   git clone "$@" && cd -- "$dir"
 }
 
-# Like clonecd, but also open the cloned repository in VS Code.
+# Like clonecd, but also opens the cloned repository in VS Code.
 cloneco() {
   clonecd "$@" && code .
 }
 
 # Usage: `switch [<git switch args>]`
 #
-# Custom git branch switcher that previews the log of each branch. With any arguments, just run `git
-# switch` with them instead (like `cd` with `browse`).
+# Custom git branch switcher that previews the log of each branch. With any arguments, just runs
+# `git switch` with them instead (like `cd` with `browse`).
 switch() {
   if (( $# )); then
     git switch "$@"
@@ -554,8 +554,8 @@ switch() {
     echo 'switch: not in a git repository' >&2
     return 1
   fi
-  # List the branches in the order their tips appear in the preview's graph (--graph implies
-  # --topo-order), so down always moves down it. Date order would jump back up wherever a branch
+  # List the branches in the order their tips appear in the preview's graph (`--graph` implies
+  # `--topo-order`), so down always moves down it. Date order would jump back up wherever a branch
   # points into the middle of another's line (e.g. a stale or merged branch), as the graph shows
   # that line in one go. awk numbers each commit by its row in the graph, then tags each branch with
   # its tip's row, for sort to order them by (stably, so branches on the same commit stay in name
@@ -582,7 +582,7 @@ switch() {
     # in FZF_DEFAULT_OPTS), so it looks like a gap. noinfo hides the preview's scroll position, as
     # it's meant to be left at the top, with just up/down choosing the branch.
     #
-    # Make preview window take up as much space as possible
+    # Make preview window take up as much space as possible.
     --preview-window=down,99%,border-none,noinfo
     --no-separator
     --color='fg+:#1e1e2e,bg+:#1e1e2e,hl+:#1e1e2e,pointer:#1e1e2e,gutter:#1e1e2e,scrollbar:#1e1e2e'

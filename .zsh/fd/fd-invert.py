@@ -35,7 +35,7 @@ UNSUPPORTED = {"exec", "exec-batch", "list-details", "format", "prune", "batch-s
 
 
 def parse(args):
-    """Normalize options while respecting values, --, and fd's exec terminator."""
+    """Normalizes options while respecting values, --, and fd's exec terminator."""
     options, positional = [], []
     i = 0
     while i < len(args):

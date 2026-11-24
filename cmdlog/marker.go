@@ -17,12 +17,12 @@ import (
 // capture before zsh draws its missing-newline indicator and padding; the end marker still supplies
 // the command's exit status.
 //
-// <dir> and <command> are percent-encoded by zsh, so they can't contain ';', BEL or newlines.
-// <secret> is random per session and only known to the recorder and its own zsh, so program output
-// can't produce a valid marker by accident. Valid markers are removed from the stream, so they
-// never reach the terminal (or its scrollback), meaning no copy exists anywhere for a program to
-// replay. Anything that looks like a marker but has the wrong secret is passed through untouched as
-// ordinary output.
+// `<dir>` and `<command>` are percent-encoded by zsh, so they can't contain ';', BEL or newlines.
+// `<secret>` is random per session and only known to the recorder and its own zsh, so program
+// output can't produce a valid marker by accident. Valid markers are removed from the stream, so
+// they never reach the terminal (or its scrollback), meaning no copy exists anywhere for a program
+// to replay. Anything that looks like a marker but has the wrong secret is passed through untouched
+// as ordinary output.
 const markerPrefix = "\x1b]7777;"
 
 // A sequence longer than this without its closing BEL can't be one of ours, so stop holding it

@@ -42,7 +42,7 @@ rsync -av "${test_excludes[@]}" \
 ZPROFILE="$HOME/.zprofile"  # Best place to put PATH exports
 # Where custom commands are stored (already copied across as part of rsync)
 LOCAL_BIN="$HOME/.local/bin"
-# E.g. 'export PATH="/Users/thomas/.local/bin:$PATH"'
+# E.g. `'export PATH="/Users/thomas/.local/bin:$PATH"'`
 LOCAL_PATH_EXPORT="export PATH=\"$LOCAL_BIN:\$PATH\""
 if ! grep -Fqx "$LOCAL_PATH_EXPORT" "$ZPROFILE" 2>/dev/null; then
   echo "$LOCAL_PATH_EXPORT" >> "$ZPROFILE"
@@ -186,7 +186,7 @@ done
 
 # Usage: `trackpad_setting <trackpad name> <global name> <type flag> <value>`
 #
-# Set a trackpad setting the way System Settings does, i.e. for the built-in trackpad, for a
+# Sets a trackpad setting the way System Settings does, i.e. for the built-in trackpad, for a
 # Bluetooth (Magic) trackpad, and in this Mac's global settings (under a different name). Written
 # like this, it takes effect at the next login.
 trackpad_setting() {

@@ -36,7 +36,7 @@ let isTailed = false  // Whether the box ends with `TAIL`
 let lastCursor: number | null = null  // Where the cursor was when the mod last saw it
 let isPainted = false  // Whether `moveToEdge` painted a selection with `$.prompt.paint`
 
-// Clear what `moveToEdge` painted. Unlike the decorations an edit answers with, a paint stays
+// Clears what `moveToEdge` painted. Unlike the decorations an edit answers with, a paint stays
 // through later edits while any plugin hooks them, so it would otherwise keep showing a selection
 // that has since changed or gone.
 async function clearPaint($: EngineInterface) {
@@ -46,14 +46,14 @@ async function clearPaint($: EngineInterface) {
   }
 }
 
-// Note where the cursor ends up after an edit.
+// Notes where the cursor ends up after an edit.
 function seen<T extends { cursor: number }>(box: T): T {
   lastCursor = box.cursor
 
   return box
 }
 
-// Drop the tail from `box` if it still ends with it and `wasTailed`, keeping the cursor before it.
+// Drops the tail from `box` if it still ends with it and `wasTailed`, keeping the cursor before it.
 function untail<T extends { text: string; cursor: number }>(box: T, wasTailed: boolean): T {
   if (!wasTailed || !box.text.endsWith(TAIL)) {
     return box
@@ -63,19 +63,19 @@ function untail<T extends { text: string; cursor: number }>(box: T, wasTailed: b
   return { ...box, text, cursor: Math.min(box.cursor, text.length) }
 }
 
-// Whether the selection runs rightward to the end of `text`, needing the tail.
+// Whether the selection runs rightward to the end of `text`, needing the tail
 const needsTail = (text: string, cursor: number) =>
   anchor !== null && anchor < cursor && cursor === text.length
 
 const range = (cursor: number): [number, number] =>
   anchor === null ? [cursor, cursor] : [Math.min(anchor, cursor), Math.max(anchor, cursor)]
 
-// Find where removing the selection [start, end) should start from, the pad going with a selection
-// right after it.
+// Finds where removing the selection `[start, end)` should start from, the pad going with a
+// selection right after it.
 const removalStart = (text: string, start: number, isPadPresent: boolean) =>
   isPadPresent && start === 1 && text.startsWith(PAD) ? 0 : start
 
-// Count the characters `text` holds as the person sees them (e.g. an emoji is one).
+// Counts the characters `text` holds as the person sees them (e.g. an emoji is one).
 function countCharacters(text: string): number {
   try {
     return [...new Intl.Segmenter().segment(text)].length
@@ -102,7 +102,7 @@ function toLineEdge(text: string, from: number, to: number, key: string | undefi
   return end === -1 ? text.length : end
 }
 
-// Paint the selection. Claude Code never paints the character under the cursor, so a leftward
+// Paints the selection. Claude Code never paints the character under the cursor, so a leftward
 // selection's first character shows unpainted.
 function paint(cursor: number): PromptDecoration[] {
   const [start, end] = range(cursor)
@@ -110,7 +110,7 @@ function paint(cursor: number): PromptDecoration[] {
   return start === end ? [] : [{ start, end, backgroundColor: SELECTED_BACKGROUND }]
 }
 
-// Put `text` on the clipboard, saying so if that fails.
+// Puts `text` on the clipboard, saying so if that fails.
 async function copy($: EngineInterface, text: string, surface: Surface): Promise<boolean> {
   const copied = await $.ui.copy({ text, surface })
   if (!copied.isCopied) {
@@ -120,7 +120,7 @@ async function copy($: EngineInterface, text: string, surface: Surface): Promise
   return copied.isCopied
 }
 
-// Cmd+X: cut the selection to the clipboard.
+// Cmd+X: cuts the selection to the clipboard.
 async function cut($: EngineInterface, surface: Surface) {
   const box = await $.prompt.read()
   const [start, end] = range(box.cursor)
@@ -135,7 +135,7 @@ async function cut($: EngineInterface, surface: Surface) {
   }
 }
 
-// Cmd+Shift+C: copy the selection, or else what is selected with the mouse.
+// Cmd+Shift+C: copies the selection, or else what is selected with the mouse.
 async function copySelection($: EngineInterface, surface: Surface) {
   const box = await $.prompt.read()
   const [start, end] = range(box.cursor)
@@ -145,7 +145,7 @@ async function copySelection($: EngineInterface, surface: Surface) {
   }
 }
 
-// Cmd+Up/Down: move to the start/end of the whole prompt, or with Shift, select to there. A fill
+// Cmd+Up/Down: moves to the start/end of the whole prompt, or with Shift, selects to there. A fill
 // can't add the pad, so Cmd+Shift+Up instead selects from the start with the cursor left at the
 // selection's far end, where Backspace still raises an edit.
 async function moveToEdge($: EngineInterface, isEnd: boolean, isSelecting: boolean) {

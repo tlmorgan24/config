@@ -1,10 +1,10 @@
 // Make copy, cut, and paste in VS Code "indentation-aware" as follows:
 //
 // By default, copying and pasting in VS code preserves all that is copied. E.g. if you have
-// \txxx\n\tyyy, then selecting it all, copying, and pasting will literally paste a tab, then xxx,
+// `\txxx\n\tyyy`, then selecting it all, copying, and pasting will literally paste a tab, then xxx,
 // then a newline, then a tab, then yyy. However, this is often undesirable, because it fails to
 // appreciate the indentation context of where you are pasting. E.g. if you paste it when your
-// cursor is at indent level 3 (\t\t\t|), then you end up with \t\t\t\txxx\n\tyyy. I.e., the two
+// cursor is at indent level 3 (`\t\t\t|`), then you end up with `\t\t\t\txxx\n\tyyy`. I.e., the two
 // lines which were originally at the same indent level are now at totally different ones. This
 // extension solves the problem with the following approach:
 //
@@ -13,15 +13,15 @@
 //    first non-whitespace, do not intervene).
 // 2. Copy what you get from stripping common leading whitespace from every line of the normalised
 //    selection.
-// 3. On paste, if there is only whitespace before the cursor, get that whitespace (e.g. \t\t) and
+// 3. On paste, if there is only whitespace before the cursor, get that whitespace (e.g. `\t\t`) and
 //    apply it to every line of what is pasted EXCEPT entirely blank lines. Else (there is
 //    non-whitespace before the cursor), do not intervene.
 //
-// Full example: imagine \txxx\n\tyyy\n\t\tzzz. You select all three lines, copy (normalises to
-// \txxx\n\tyyy\n\t\tzzz regardless whether you selected it with the first line’s leading \t or not
-// -> common whitespace stripped to become xxx\nyyy\n\tzzz). Then, you move your cursor to a
-// 3x-indented part of the codebase (i.e. \t\t\t|). After pasting, the three lines look like
-// \t\t\txxx\n\t\t\tyyy\n\t\t\t\tzzz.
+// Full example: imagine `\txxx\n\tyyy\n\t\tzzz`. You select all three lines, copy (normalises to
+// `\txxx\n\tyyy\n\t\tzzz` regardless whether you selected it with the first line’s leading `\t` or
+// not -> common whitespace stripped to become `xxx\nyyy\n\tzzz`). Then, you move your cursor to a
+// 3x-indented part of the codebase (i.e. `\t\t\t|`). After pasting, the three lines look like
+// `\t\t\txxx\n\t\t\tyyy\n\t\t\t\tzzz`.
 //
 // Comment support: the same applies "through" line-comment marks.
 //

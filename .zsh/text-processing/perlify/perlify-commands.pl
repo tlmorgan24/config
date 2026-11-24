@@ -1,7 +1,7 @@
 # Command translators loaded by perlify-gen; generated scripts do not depend on this file.
 #
 # Adding a command:
-#   1. Add its _perlify_<name> shell helper, setting PL_GEN=(--command NAME -- "$@").
+#   1. Add its `_perlify_<name>` shell helper, setting `PL_GEN=(--command NAME -- "$@")`.
 #   2. Register a parser and emitter below. Keep executable checks in the shell helper.
 #   3. Add differential cases to perlify-test.
 #
@@ -15,22 +15,22 @@
 # separators, lifecycle ordering, and dependency deduplication. Emitter context: direct (no
 # boundary), filtered (upstream filters fused), suffix (unique within this group), last (the
 # pipeline's final stage), and read_record (the input expression for a custom loop condition).
-# Record hooks operate on $_. An optional exit_status expression preserves a command's
+# Record hooks operate on `$_`. An optional exit_status expression preserves a command's
 # success/no-match result. Default I/O state and the supported text-input preconditions need no
 # generated checks or declarations. Plans may opt out of namespace/local_topic/local_line_number
-# isolation (conservative defaults are true). explicit_output means prints use context->{print};
+# isolation (conservative defaults are true). explicit_output means prints use `context->{print}`;
 # changes_ors requests localized output separator state. reads_input may be false for a non-loop
 # stage that ignores its input entirely. preserves_io_defaults promises not to change I/O globals
-# beyond the stage's declared settings. context->{read_record} names the actual input;
-# context->{print} targets the actual output.
+# beyond the stage's declared settings. `context->{read_record}` names the actual input;
+# `context->{print}` targets the actual output.
 #
 # Fusion is opt-in: record_filter/output_records describe a zero-or-one-record step's output
 # contract; accepts_filters/input_records describe a consumer accepting that contract. A filter must
 # register emit_filter, must emit no lifecycle output, and must isolate matcher captures. Setup may
 # initialize counters or queues. Its record hook may skip via next LINE or stop via last, and must
-# leave exactly the bytes downstream would read in $_. Omitted capabilities always keep a byte
+# leave exactly the bytes downstream would read in `$_`. Omitted capabilities always keep a byte
 # boundary. A filter emitter supplies only setup, record, and dependencies. Consumers must tolerate
-# skipped records reaching the loop's continue block; Perl -p therefore does not advertise
+# skipped records reaching the loop's continue block; Perl `-p` therefore does not advertise
 # accepts_filters. byte_identity means exact byte passthrough with zero success status; such steps
 # need no generated code.
 use strict;
@@ -412,7 +412,7 @@ sub emit_tail_stage {
     );
 }
 
-# Retain the last N records, either printing records as they leave the queue or printing the queue
+# Retains the last N records, either printing records as they leave the queue or printing the queue
 # at EOF.
 sub emit_record_queue {
     my ($s, $keep_tail, $context) = @_;
@@ -424,7 +424,7 @@ sub emit_record_queue {
     );
 }
 
-# Prefer a literal regex. Use a quoted pattern for interpolation-sensitive source, Unicode,
+# Prefers a literal regex. Uses a quoted pattern for interpolation-sensitive source, Unicode,
 # extended-mode comments, or exhausted delimiters. Compilation in parse_rg_stage has already
 # rejected regex code assertions.
 sub rg_match {
@@ -457,7 +457,7 @@ sub emit_rg_filter {
     my ($setup, $match, $unicode) = rg_match($s, $context);
     my @record = ('chomp;');
     push @record, 'utf8::decode($_);' if $unicode;
-    # Only patterns that might capture need a scope to keep $1, etc. out of the downstream Perl
+    # Only patterns that might capture need a scope to keep `$1`, etc. out of the downstream Perl
     # body.
     my $test = index($s->{pattern}, '(') >= 0 ? "do { $match }" : $match;
     push @record, 'next ' . ($s->{invert} ? 'if' : 'unless') . " $test;";

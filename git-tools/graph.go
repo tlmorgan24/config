@@ -130,7 +130,7 @@ func (v *preview) rows(p *plan, limit int) ([]row, bool, error) {
 				lost[hash] = true
 			}
 		} else {
-			args = append(args, v.exclude...) // Only before --all, which they apply to
+			args = append(args, v.exclude...) // Only before `--all`, which they apply to
 		}
 		args = append(args, "--all", tip)
 	} else {
@@ -281,7 +281,7 @@ func firstParent(raw []byte) string {
 	return ""
 }
 
-// fetch reads the commit objects with the given hashes into v.raw.
+// fetch reads the commit objects with the given hashes into `v.raw`.
 func (v *preview) fetch(hashes []string) error {
 	if len(hashes) == 0 {
 		return nil
@@ -346,7 +346,7 @@ func rebased(raw []byte, parent string, committed int64) []byte {
 	return append([]byte(strings.Join(lines, "\n")+"\n\n"), message...)
 }
 
-// write stores a commit object in v.dir, and returns its hash.
+// write stores a commit object in `v.dir`, and returns its hash.
 func (v *preview) write(content []byte) (string, error) {
 	obj := append(fmt.Appendf(nil, "commit %d\x00", len(content)), content...)
 	var sum []byte

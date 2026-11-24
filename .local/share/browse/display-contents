@@ -2,13 +2,13 @@
 # Usage: `display-contents <path>` or `display-contents --scroll <up|down> <path>`
 #
 # Dependencies: eza, bat, kitten (from kitty) and pdftoppm/pdfinfo (from poppler). Show the contents
-# of <path>. If <path> is a directory, print one level of the directory's entries. If <path> is an
-# image or PDF (a page of it), draw it to fit fzf's preview window, with the Kitty graphics protocol
-# in Ghostty and kitty, else just describe it. Otherwise print the file contents. (VS Code draws
-# images too, but badly with both protocols it has, Sixel and iTerm2's, and a PDF's page with
+# of `<path>`. If `<path>` is a directory, print one level of the directory's entries. If `<path>`
+# is an image or PDF (a page of it), draw it to fit fzf's preview window, with the Kitty graphics
+# protocol in Ghostty and kitty, else just describe it. Otherwise print the file contents. (VS Code
+# draws images too, but badly with both protocols it has, Sixel and iTerm2's, and a PDF's page with
 # iTerm2's breaks the whole window.)
 #
-# With --scroll, print the fzf action to scroll the preview of <path> up or down: an ordinary
+# With `--scroll`, print the fzf action to scroll the preview of `<path>` up or down: an ordinary
 # scroll, except that for a drawn PDF it turns the page (when run by `browse`, which keeps the page
 # in its state directory), and for any other drawn image it does nothing. Scrolling a drawn image
 # would only blank it, as fzf draws it again without its data.
@@ -34,7 +34,7 @@ if [[ -z "$scroll" && -n "$BROWSE_STATE" && \
   exit
 fi
 
-# Print the page of the PDF at $path to show (1 unless `browse` has turned it).
+# Prints the page of the PDF at `$path` to show (1 unless `browse` has turned it).
 current_page() {
   local page page_path
   if [[ -n "$BROWSE_STATE" \
@@ -46,9 +46,9 @@ current_page() {
   fi
 }
 
-# Print the path of a version of the image (or page $page of the PDF) at $path that kitten can draw:
-# the image itself if it's in a common format and small enough to draw quickly, else a PNG of it at
-# most 1600 pixels across.
+# Prints the path of a version of the image (or page `$page` of the PDF) at `$path` that kitten can
+# draw: the image itself if it's in a common format and small enough to draw quickly, else a PNG of
+# it at most 1600 pixels across.
 viewable() {
   case "$mime" in
     image/png | image/jpeg | image/gif | image/webp)

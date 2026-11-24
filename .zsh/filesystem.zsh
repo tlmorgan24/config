@@ -3,16 +3,16 @@ mkcd() {
   mkdir -p "$1" && cd "$1"
 }
 
-# Print the directory that mkcp/mkmv must create, given the command (cp or mv) and its args, using
-# the same rule as cp/mv themselves: with GNU's -t DIR it's DIR, otherwise the destination (last
+# Prints the directory that mkcp/mkmv must create, given the command (cp or mv) and its args, using
+# the same rule as cp/mv themselves: with GNU's `-t DIR` it's DIR, otherwise the destination (last
 # operand) is a directory if it ends in / or there are multiple sources, else it's a file path, so
 # take its parent. Flags are passed through to cp/mv, so aren't counted as operands, and nor are
-# flag values. GNU's -t/--target-directory and -S/--suffix take a value, but no BSD flag does (BSD
-# cp has an unrelated -S that takes none), hence checking which we have.
+# flag values. GNU's `-t`/`--target-directory` and `-S`/`--suffix` take a value, but no BSD flag
+# does (BSD cp has an unrelated `-S` that takes none), hence checking which we have.
 _mkdestdir() {
   local cmd=$1; shift
   local gnu=0
-  command $cmd --version &>/dev/null && gnu=1  # BSD rejects --version.
+  command $cmd --version &>/dev/null && gnu=1  # BSD rejects `--version`.
   local -a operands
   local arg name val target i
   for (( i = 1; i <= $#; i++ )); do
@@ -25,7 +25,8 @@ _mkdestdir() {
     elif (( ! gnu )); then
       continue
     elif [[ "$arg" == --* ]]; then
-      # GNU accepts any unambiguous prefix of a long option, e.g. --target for --target-directory.
+      # GNU accepts any unambiguous prefix of a long option, e.g. `--target` for
+      # `--target-directory`.
       name="${arg%%=*}"
       if (( ${#name} >= 3 )) && [[ --target-directory == "$name"* ]]; then
         if [[ "$arg" == *=* ]]; then target="${arg#*=}"; else target="${@[++i]}"; fi
@@ -33,7 +34,7 @@ _mkdestdir() {
         (( i++ ))
       fi
     elif [[ "$arg" =~ '^-[^tS]*([tS])(.*)$' ]]; then
-      # Short flags can be bundled, and the value attached, e.g. -vt DIR or -vtDIR.
+      # Short flags can be bundled, and the value attached, e.g. `-vt DIR` or `-vtDIR`.
       val="${match[2]}"
       [[ -z "$val" ]] && val="${@[++i]}"
       [[ "${match[1]}" == t ]] && target="$val"
@@ -48,7 +49,7 @@ _mkdestdir() {
   fi
 }
 
-# Run cp or mv ($1) on the remaining args, first creating the directory they need. If the command
+# Runs cp or mv (`$1`) on the remaining args, first creating the directory they need. If the command
 # fails, the directories this created are removed again, but only while empty (rmdir), so anything
 # it did manage to copy/move stays.
 _mkrun() {
@@ -79,17 +80,17 @@ mkmv() {
   _mkrun mv "$@"
 }
 
-# Create the parent directory of file path $1, then print the path. Useful for redirecting to with
-# automatic mkdir, e.g. `cmd > "$(mkp out/sub/file)"`.
+# Creates the parent directory of file path `$1`, then prints the path. Useful for redirecting to
+# with automatic mkdir, e.g. `cmd > "$(mkp out/sub/file)"`.
 mkp() {
   (( $# == 1 )) || { echo 'usage: mkp path' >&2; return 1 }
   mkdir -p -- "${1:h}" && print -r -- "$1"
 }
 
-# Run cp or mv ($1) with -i on the remaining args, so it asks before overwriting an existing file
-# (declining is the default). Read the answer from the terminal rather than stdin, so a prompt in
-# e.g. `fd | while read f; do cp $f dest/; done` doesn't use up the list being read, but keep stdin
-# if there's no terminal or a source is /dev/stdin (e.g. `pbpaste | cp /dev/stdin file`).
+# Runs cp or mv (`$1`) with `-i` on the remaining args, so it asks before overwriting an existing
+# file (declining is the default). Reads the answer from the terminal rather than stdin, so a prompt
+# in e.g. `fd | while read f; do cp $f dest/; done` doesn't use up the list being read, but keeps
+# stdin if there's no terminal or a source is /dev/stdin (e.g. `pbpaste | cp /dev/stdin file`).
 _ask_run() {
   local cmd=$1; shift
   if (( ${@[(Ie)/dev/stdin]} || ${@[(Ie)/dev/fd/0]} )) || ! { : </dev/tty } 2>/dev/null; then
@@ -99,10 +100,10 @@ _ask_run() {
   fi
 }
 
-# Make cp and mv ask before overwriting (as do mkcp and mkmv). Aliases to functions rather than
+# Makes cp and mv ask before overwriting (as do mkcp and mkmv). Aliases to functions rather than
 # functions named cp and mv, so `\cp`/`\mv` (or `command cp`/`command mv`) still give the real
-# commands, to overwrite without asking. On macOS, mv -f also skips the prompt but cp -f doesn't.
-# Declined cp returns 1, but declined mv returns 0. Scripts don't use these aliases.
+# commands, to overwrite without asking. On macOS, `mv -f` also skips the prompt but `cp -f`
+# doesn't. Declined cp returns 1, but declined mv returns 0. Scripts don't use these aliases.
 _cp_ask() { _ask_run cp "$@"; }
 _mv_ask() { _ask_run mv "$@"; }
 compdef _cp _cp_ask  # zsh completes an alias as the command it expands to.
@@ -115,19 +116,19 @@ alias mv=_mv_ask
 # Like rm, but move things to the Bin rather than deleting them, so they can be restored with
 # Finder's Put Back (the Bin deletes items after 30 days, see copy.sh). Also ask for confirmation
 # before removing my home directory, a directory directly in it (e.g. ~/Downloads) or a directory
-# above it, cancelling the whole rm if declined. Otherwise, behave like rm: a directory needs -r (or
-# -d if empty), -f ignores missing files, and a problem with one file doesn't stop the others. Use
-# `\rm` or `command rm` to delete permanently (e.g. to free up space straight away, or for secrets),
-# or for other flags. An alias to a function, like cp and mv, so `\rm` still gives the real rm. Only
-# defined where macOS has /usr/bin/trash (macOS 15 onwards). My functions use `command rm` for their
-# own temporary files.
+# above it, cancelling the whole rm if declined. Otherwise, behave like rm: a directory needs `-r`
+# (or `-d` if empty), `-f` ignores missing files, and a problem with one file doesn't stop the
+# others. Use `\rm` or `command rm` to delete permanently (e.g. to free up space straight away, or
+# for secrets), or for other flags. An alias to a function, like cp and mv, so `\rm` still gives the
+# real rm. Only defined where macOS has /usr/bin/trash (macOS 15 onwards). My functions use `command
+# rm` for their own temporary files.
 #
-# With no files, choose them with my file browser instead (like `cd`), implying -r, as choosing a
+# With no files, choose them with my file browser instead (like `cd`), implying `-r`, as choosing a
 # directory is asking to remove it. `rm -f` with no files still does nothing, as with rm, so e.g.
 # `rm -f $maybe_empty` doesn't open the browser.
 if [[ -x /usr/bin/trash ]]; then
   _rm_bin() {
-    setopt local_options extended_glob  # For /## (one or more slashes) below
+    setopt local_options extended_glob  # For `/##` (one or more slashes) below
     local recursive=0 force=0 dirs=0 verbose=0 ret=0 arg name real c
     while [[ "$1" == -?* ]]; do
       [[ "$1" == -- ]] && { shift; break }

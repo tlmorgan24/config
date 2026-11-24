@@ -48,7 +48,7 @@ var (
 )
 
 const (
-	tabWidth = 2 // As --tabstop in FZF_DEFAULT_OPTS
+	tabWidth = 2 // As `--tabstop` in FZF_DEFAULT_OPTS
 	// Fewest rows the preview has by default, as it's hidden if its share of the space would be
 	// fewer
 	minPreview = 10
@@ -177,7 +177,7 @@ func choose(p *plan, h *history, checkout bool) (result, error) {
 		return result{}, err
 	}
 	defer term.Restore(in, state)
-	// Use the alternate screen (like fzf with --height=100%), and hide the cursor, as the cursor
+	// Use the alternate screen (like fzf with `--height=100%`), and hide the cursor, as the cursor
 	// row shows where it is.
 	os.Stdout.WriteString("\x1b[?1049h\x1b[?25l")
 	defer os.Stdout.WriteString("\x1b[0m\x1b[?25h\x1b[?1049l")
@@ -479,7 +479,7 @@ func (u *ui) load(hash string, kind int) error {
 	return nil
 }
 
-// commitRow returns the nearest row to i that has a commit, looking downwards first if dir >= 0,
+// commitRow returns the nearest row to i that has a commit, looking downwards first if `dir >= 0`,
 // else upwards.
 func (u *ui) commitRow(i, dir int) int {
 	step := 1
@@ -769,8 +769,8 @@ func (u *ui) labels(size int) labels {
 	return l
 }
 
-// commitMarks replaces the graph's * for the actions whose commits don't stay commits of their own
-// once rebased.
+// commitMarks replaces the graph's `*` for the actions whose commits don't stay commits of their
+// own once rebased.
 var commitMarks = map[string]string{"drop": "×", "squash": "○", "fixup": "○"}
 
 // row draws row i of the list: the cursor's pointer, the arrow, the action or label, the graph, the
@@ -1017,8 +1017,8 @@ func resets(params string) bool {
 		case "", "0", "39", "49":
 			return true
 		case "38", "48", "58":
-			// Skip the colour's own parameters (5;N or 2;R;G;B), which could otherwise look like a
-			// reset.
+			// Skip the colour's own parameters (`5;N` or `2;R;G;B`), which could otherwise look
+			// like a reset.
 			if i+1 < len(fields) && fields[i+1] == "5" {
 				i += 2
 			} else if i+1 < len(fields) && fields[i+1] == "2" {

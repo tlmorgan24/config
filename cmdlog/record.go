@@ -18,7 +18,7 @@ import (
 	"golang.org/x/term"
 )
 
-// The most output kept per command (the end is kept, as that's usually where errors are).
+// The most output kept per command (the end is kept, as that's usually where errors are)
 const maxCapture = 4 << 20
 
 // Total bytes typed into the terminal, to tell whether keys were pressed while a command ran
@@ -122,7 +122,7 @@ func record(args []string) error {
 			if n > 0 {
 				chunks <- append([]byte(nil), buf[:n]...)
 			}
-			if err != nil { // EIO once the shell (and anything else using its pty) has gone.
+			if err != nil { // EIO once the shell (and anything else using its pty) has gone
 				return
 			}
 		}
@@ -154,7 +154,7 @@ func record(args []string) error {
 	// VS Code names a terminal after the process in the foreground of its pty, which is always this
 	// one (cmdlog). So tell it the name of the process in the foreground of the shell's pty
 	// instead, as a title sequence, which VS Code shows when its terminal.integrated.tabs.title
-	// setting is "${sequence}".
+	// setting is `"${sequence}"`.
 	var titleTicker <-chan time.Time
 	if os.Getenv("TERM_PROGRAM") == "vscode" {
 		titleTicker = time.Tick(titleInterval)

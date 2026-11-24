@@ -69,7 +69,7 @@ func (c *Scanner) protected(start, end int) bool {
 	return false
 }
 
-// Scan stops after a matching } when expression is true. Language literals can recursively call
+// Scan stops after a matching `}` when expression is true. Language literals can recursively call
 // Scan for interpolation without exposing literal text to edits.
 func (c *Scanner) Scan(i int, expression bool) int {
 	text := c.Text

@@ -9,7 +9,7 @@
 //	cmdlog show <id>        print a command's details and output (for fzf's preview)
 //	cmdlog get <id>         print a command exactly as it was typed
 //
-// search and show colour commands as zsh does if $CMDLOG_HIGHLIGHT is set (see highlight.go).
+// search and show colour commands as zsh does if `$CMDLOG_HIGHLIGHT` is set (see highlight.go).
 //
 // Each is a separate, independent process: the only thing they share is the database.
 package main
@@ -72,7 +72,7 @@ func usage() {
 	os.Exit(2)
 }
 
-// dataDir holds the database and the error log: $CMDLOG_DIR, or ~/.local/share/cmdlog.
+// dataDir holds the database and the error log: `$CMDLOG_DIR`, or ~/.local/share/cmdlog.
 func dataDir() (string, error) {
 	if dir := os.Getenv("CMDLOG_DIR"); dir != "" {
 		return dir, nil

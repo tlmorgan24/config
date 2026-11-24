@@ -1,6 +1,6 @@
 # Usage: `claude-search`
 #
-# Search every Claude Code session I've had, message by message (each of my prompts and each of
+# Searches every Claude Code session I've had, message by message (each of my prompts and each of
 # Claude's replies, as ~/.local/share/claude-transcripts/_claude-transcript prints them, cached by
 # `claude-transcripts`), with each message on one line, labelled by its session's date and directory
 # and who sent it. Newer sessions are ranked first among equally good matches. The preview shows the
@@ -18,11 +18,11 @@ claude-search() {
     return 1
   fi
 
-  # Ctrl+r reloads between the list of every session's messages (`all.tsv` in $CLAUDE_SEARCH_STATE)
-  # and the list of those in sessions started in this directory (`here.tsv`), with the header
-  # showing which directory is shown. `here` exists while it's this one. (fzf runs this in a new
-  # shell, in this directory. The header is set with the `:` form, as the last action, so a
-  # directory name containing brackets can't break it.)
+  # Ctrl+r reloads between the list of every session's messages (`all.tsv` in
+  # `$CLAUDE_SEARCH_STATE`) and the list of those in sessions started in this directory
+  # (`here.tsv`), with the header showing which directory is shown. `here` exists while it's this
+  # one. (fzf runs this in a new shell, in this directory. The header is set with the `:` form, as
+  # the last action, so a directory name containing brackets can't break it.)
   local -x CLAUDE_SEARCH_STATE
   CLAUDE_SEARCH_STATE=$(mktemp -d) || return
   local toggle=(
@@ -36,7 +36,7 @@ claude-search() {
     --with-nth=3..  # Only use the label and message for display/search.
     --accept-nth=1  # Only output the transcript.
     --scheme=history  # Rank equally good matches by their order, i.e. newest session first.
-    --ansi  # Preserve the label's colour
+    --ansi  # Preserve the label's colour.
     --preview='bat --color=always --style=plain --language=markdown --highlight-line={2} {1}'
     # Stack the preview below the list, as both have long lines. Scroll it to put the message's
     # heading at the top.

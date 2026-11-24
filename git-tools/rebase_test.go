@@ -86,7 +86,7 @@ func TestSizeIncludesFoldTarget(t *testing.T) {
 		t.Fatalf("todo\n%s", todo)
 	}
 
-	// The same through a dropped commit, which can't be folded into.
+	// The same through a dropped commit, which can't be folded into
 	p = newPlan(false, "c", "b", "a")
 	p.entries[0].action = "squash"
 	p.entries[1].action = "drop"
@@ -404,11 +404,11 @@ func TestPreset(t *testing.T) {
 	}{
 		{"", "", "", "", 0, ""},
 		{"", "main", "bump deps", "", 4, ""},
-		{"", "HEAD~2", "add tests", "", 2, ""}, // Stops the rebase there, as it's on the branch
+		{"", "HEAD~2", "add tests", "", 2, ""}, // Stops the rebase there, as it's on the branch.
 		{"main", "feature", "bump deps", "add tests", 2, ""},
 		{"main", "topic~2", "bump deps", "add tests", 2, ""},
-		{"HEAD~3", "HEAD~1", "add parser", "add cli flag", 1, ""}, // Drops "add tests"
-		{"HEAD~2", "feature", "add tests", "", 2, ""},             // The same as no --onto
+		{"HEAD~3", "HEAD~1", "add parser", "add cli flag", 1, ""}, // Drops "add tests".
+		{"HEAD~2", "feature", "add tests", "", 2, ""},             // The same as no `--onto`
 		{"HEAD~1", "HEAD~3", "", "", 0, "can't rebase onto HEAD~1, as it's one of the commits after HEAD~3"},
 		{"", "nope", "", "", 0, "nope isn't a commit"},
 		{"nope", "main", "", "", 0, "nope isn't a commit"},
@@ -471,7 +471,7 @@ func TestPreview(t *testing.T) {
 	defer v.close()
 	objects, _ := git("count-objects")
 
-	// git rebase --onto main feature topic
+	// `git rebase --onto main feature topic`
 	main, _ := git("rev-parse", "main")
 	p.base = commit{hash: strings.TrimSpace(main)}
 	p.cutoff = p.entries[2].hash

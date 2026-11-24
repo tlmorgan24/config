@@ -25,7 +25,8 @@ async function copy($: EngineInterface): Promise<string> {
     : `Couldn't copy transcript: ${result.stderr.trim()}`
 }
 
-// Show a failure rather than throw it, so that it doesn't block the session's start or the prompt.
+// Shows a failure rather than throws it, so that it doesn't block the session's start or the
+// prompt.
 async function saveTranscriptPath($: EngineInterface, path: string): Promise<void> {
   await $.state
     .set(transcriptPath, path)

@@ -28,7 +28,7 @@ type commit struct {
 
 type entry struct {
 	commit
-	// Empty if not marked, in which case the commit is picked if it falls within the rebase.
+	// Empty if not marked, in which case the commit is picked if it falls within the rebase
 	action string
 	orig   int // Position in the history (0 for HEAD), to tell whether the entry has been moved
 }

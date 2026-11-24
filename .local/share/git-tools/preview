@@ -27,7 +27,7 @@ fi
 END_HIGHLIGHT="${ESC}[m"
 
 # Delete all lines prior to the selected branch, then substitute the branch name with its special
-# highlight. --decorate explicitly displays '(branch)', which is otherwise hidden when piping. The
+# highlight. `--decorate` explicitly displays '(branch)', which is otherwise hidden when piping. The
 # sed address must use 0 instead of 1, as otherwise there are issues if the match is on the 1st
 # line. This consequently requires GNU sed rather than BSD sed.
 git -c color.ui=always log --graph --all --oneline --decorate |

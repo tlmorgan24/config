@@ -2,20 +2,20 @@
   // Shared defaults; each language can override these settings.
   "defaults": {
     "width": 100, // Width (in characters) at which wrapping occurs
-    // Distance between tab stops in columns; VS Code's editor tab size takes priority
+    // Distance between tab stops in columns; VS Code's editor tab size takes priority.
     "tabWidth": 4,
     // Formatter will never wrap a table column to a width shorter than this (preferring to go
-    // beyond "width")
+    // beyond "width").
     "minColWidth": 30,
-    "blockComments": true, // Format and edit block comments where supported; languages can opt out
+    "blockComments": true, // Format and edit block comments where supported; languages can opt out.
     // Number of spaces to render between a table column's widest item and the next column (must be
-    // >=2)
+    // `>=2`)
     "tableGap": 2
   },
   // The language registry (same for whole-document formatting, live reflow, and actions). Select a
   // scanner family and documentCommand executable for each VS Code language ID. If another
-  // extension sets the default formatter, override with "editor.defaultFormatter":
-  // "tlmorgan24.comment-format" in that language's VS Code settings.json block (e.g. "[go]").
+  // extension sets the default formatter, override with `"editor.defaultFormatter":
+  // "tlmorgan24.comment-format"` in that language's VS Code settings.json block (e.g. `"[go]"`).
   "languages": {
     "sql": {
       // "sql" scanner uses standard-style syntax. Select postgres, mysql, or tsql as the scanner

@@ -129,7 +129,7 @@ ZSH_HIGHLIGHT_STYLES[regex-operator]='fg=#89dceb'
 # Mauve: the `?:` `?=` `?<name>` `?i` etc in `(?:...)`, and `*SKIP` etc
 ZSH_HIGHLIGHT_STYLES[regex-group]='fg=#cba6f7'
 # Red: what a regex or Perl string can't have, e.g. `(?=` and `\1` in fd, `\d` in sed, `\q`
-# anywhere, and what shuffle's <new-order> can't have
+# anywhere, and what shuffle's `<new-order>` can't have
 ZSH_HIGHLIGHT_STYLES[syntax-error]='fg=#f38ba8'
 
 # sed scripts, in the arguments of sed (also see my regex highlighter below). Their text (e.g. a
@@ -150,7 +150,7 @@ ZSH_HIGHLIGHT_STYLES[sed-label]='fg=#89b4fa'  # Blue (functions): the `loop` of 
 
 # Perl code, in the arguments of perl and my p function (also see my regex highlighter below),
 # coloured as the shell's own code is above. Its brackets are coloured by depth (as above). The
-# <new-order> of my shuffle function is coloured with these styles too (its numbers, `-`s, `...`,
+# `<new-order>` of my shuffle function is coloured with these styles too (its numbers, `-`s, `...`,
 # strings, escapes and commas).
 #
 # Text: the rest, rather than the green of the shell string it's in
@@ -169,19 +169,19 @@ ZSH_HIGHLIGHT_STYLES[perl-escape]='fg=#f5c2e7'  # Pink: `\n` `\t` `\"` etc in st
 ZSH_HIGHLIGHT_STYLES[perl-comment]='fg=#9399b2,italic'  # Overlay 2, italic
 # Pink: escapes interpreted by print, echo and printf
 ZSH_HIGHLIGHT_STYLES[output-escape]='fg=#f5c2e7'
-# Rosewater (placeholders): printf conversions and print -P sequences
+# Rosewater (placeholders): printf conversions and print `-P` sequences
 ZSH_HIGHLIGHT_STYLES[output-format]='fg=#f5e0dc'
 # Mauve: `m` `s` `qr` `q` `tr` etc and their flags (`g` `i` etc)
 ZSH_HIGHLIGHT_STYLES[perl-quote-operator]='fg=#cba6f7'
 ZSH_HIGHLIGHT_STYLES[perl-delimiter]='fg=#9399b2'  # Overlay 2: the `/`s of `/.../` `s/.../.../` etc
-# Yellow: an included field number in shuffle's <new-order>
+# Yellow: an included field number in shuffle's `<new-order>`
 ZSH_HIGHLIGHT_STYLES[shuffle-number]='fg=#f9e2af'
-# Overlay 2: an excluded field number in shuffle's <new-order>
+# Overlay 2: an excluded field number in shuffle's `<new-order>`
 ZSH_HIGHLIGHT_STYLES[shuffle-excluded-number]='fg=#9399b2'
 
 # Other
 #
-# `var=value`: "none" shows as text, like "fg=#cdd6f4" would, but lets my separators highlighter
+# `var=value`: "none" shows as text, like `"fg=#cdd6f4"` would, but lets my separators highlighter
 # below tell an assignment apart from an argument that just contains an `=` (`echo a=b`).
 ZSH_HIGHLIGHT_STYLES[assign]='none'
 ZSH_HIGHLIGHT_STYLES[history-expansion]='fg=#cba6f7'  # Mauve: `!!` `!$` etc
@@ -198,7 +198,7 @@ ZSH_HIGHLIGHT_STYLES[double-quoted-argument-unclosed]='fg=#f38ba8'
 ZSH_HIGHLIGHT_STYLES[dollar-quoted-argument-unclosed]='fg=#f38ba8'
 ZSH_HIGHLIGHT_STYLES[back-quoted-argument-unclosed]='fg=#f38ba8'
 
-# Colour the `\` of backslash escapes outside quotes (`\*` `\ ` `\$` etc, and a `\` at the end of a
+# Colours the `\` of backslash escapes outside quotes (`\*` `\ ` `\$` etc, and a `\` at the end of a
 # line, which escapes the newline) with back-unquoted-argument, rather than leaving it uncoloured.
 # The escaped character keeps the colour of the text around it, as it is just a literal character
 # (e.g. the `*` of `\*` is not a glob, and the `n` of `\n` is just an n). This edits the plugin's
@@ -224,7 +224,7 @@ functions[_zsh_highlight_double_quote_plain]=$functions[_zsh_highlight_main_high
 _zsh_highlight_main_highlighter_highlight_double_quote() {
   _zsh_highlight_double_quote_plain "$@"
   local -i n
-  for (( n = 3; n <= $#reply; n += 3 )); do  # $reply is "start end style" triples.
+  for (( n = 3; n <= $#reply; n += 3 )); do  # `$reply` is "start end style" triples.
     if [[ $reply[n] == back-double-quoted-argument ]] && (( reply[n-1] - reply[n-2] == 2 )); then
       (( reply[n-1]-- ))
     fi
@@ -241,7 +241,7 @@ _zsh_highlight_main_highlighter_highlight_dollar_quote() {
   local -i n i j
   for (( n = 3; n <= $#reply; n += 3 )); do
     [[ $reply[n] == back-dollar-quoted-argument ]] || continue
-    (( i = reply[n-2] - start_pos + 2 ))  # The character after the backslash, in $arg
+    (( i = reply[n-2] - start_pos + 2 ))  # The character after the backslash, in `$arg`
     if [[ $arg[i] != [abefnrtvExuUCM0-7] ]]; then
       reply[n-1]=$(( reply[n-2] + 1 ))
     elif [[ $arg[i] == [CM] ]]; then
@@ -315,10 +315,10 @@ _zsh_highlight_main_highlighter_highlight_list() {
   return ret
 }
 
-# Add the results for the shell code in the arguments of ff, fr, fl, fw, bf, br, bl and bw to
-# $reply, the results of the plugin's function (as "start end style" triples, the style being a name
-# in ZSH_HIGHLIGHT_STYLES), each straight after those of the code's word, and note the words in
-# _zsh_highlight_code_words. This runs in the main highlighter's paint function (with its options
+# Adds the results for the shell code in the arguments of ff, fr, fl, fw, bf, br, bl and bw to
+# `$reply`, the results of the plugin's function (as "start end style" triples, the style being a
+# name in ZSH_HIGHLIGHT_STYLES), each straight after those of the code's word, and notes the words
+# in _zsh_highlight_code_words. This runs in the main highlighter's paint function (with its options
 # and variables, which the plugin's function needs).
 _zsh_highlight_code_expand() {
   local start end_ style word code
@@ -367,9 +367,9 @@ _zsh_highlight_code_expand() {
 
 # Usage: `_zsh_highlight_code_list <has end> <code>`
 #
-# Run the plugin's function on the code, as on a command line of its own (as the plugin reads some
-# things from $BUFFER itself), and put its results in $reply. Has end is 1 if the code runs to the
-# end of the command line (so e.g. a path in it can be still being typed).
+# Runs the plugin's function on the code, as on a command line of its own (as the plugin reads some
+# things from `$BUFFER` itself), and puts its results in `$reply`. Has end is 1 if the code runs to
+# the end of the command line (so e.g. a path in it can be still being typed).
 _zsh_highlight_code_list() {
   local -h BUFFER=$2
   _zsh_highlight_code_list_plain 0 '' $1 "$2"
@@ -377,8 +377,8 @@ _zsh_highlight_code_list() {
 
 # Usage: `_zsh_highlight_code_command <start> <end> <after precommand> <start:end>...`
 #
-# If the command at `$BUFFER[start+1,end]` is ff, fr, fl, fw, bf, br, bl or bw, add the word of its
-# arguments (the `start:end` words) that's the code to $found (the caller's), as "start end".
+# If the command at `$BUFFER[start+1,end]` is ff, fr, fl, fw, bf, br, bl or bw, adds the word of its
+# arguments (the `start:end` words) that's the code to `$found` (the caller's), as "start end".
 _zsh_highlight_code_command() {
   emulate -L zsh
   local name
@@ -394,14 +394,15 @@ _zsh_highlight_code_command() {
   (( i >= 1 && i <= $#values && starts[i] >= 0 )) && found+=("$starts[i] $ends[i]")
 }
 
-# Underline quoted paths too. zsh-syntax-highlighting recognises "/etc/hosts" as a path, but colours
-# it as a string afterwards, which replaces the path's underline rather than adding to it. This
-# highlighter runs straight after the main one and redraws any part of a path that was recoloured
-# (e.g. a quoted string) in that colour plus underline. It reads the main highlighter's results from
-# the plugin's internal (undocumented) cache variable, so a plugin upgrade could stop it working, in
-# which case quoted paths just aren't underlined (a zsh upgrade could too, as zsh controls the
-# "start end style" format of the cached entries). If an upgrade breaks it, go back to the
-# zsh-syntax-highlighting and zsh versions in VERSIONS.md, and `brew pin zsh-syntax-highlighting`.
+# Underlines quoted paths too. zsh-syntax-highlighting recognises "/etc/hosts" as a path, but
+# colours it as a string afterwards, which replaces the path's underline rather than adding to it.
+# This highlighter runs straight after the main one and redraws any part of a path that was
+# recoloured (e.g. a quoted string) in that colour plus underline. It reads the main highlighter's
+# results from the plugin's internal (undocumented) cache variable, so a plugin upgrade could stop
+# it working, in which case quoted paths just aren't underlined (a zsh upgrade could too, as zsh
+# controls the "start end style" format of the cached entries). If an upgrade breaks it, go back to
+# the zsh-syntax-highlighting and zsh versions in VERSIONS.md, and `brew pin
+# zsh-syntax-highlighting`.
 _zsh_highlight_highlighter_pathunderline_predicate() { _zsh_highlight_highlighter_main_predicate }
 
 _zsh_highlight_highlighter_pathunderline_paint() {
@@ -435,7 +436,7 @@ _zsh_highlight_highlighter_pathunderline_paint() {
   region_highlight+=($separators)
 }
 
-# Colour a `\` at the end of a line that continues the command onto the next, in a command line of
+# Colours a `\` at the end of a line that continues the command onto the next, in a command line of
 # several lines (e.g. one from history). zsh-syntax-highlighting drops the `\` and the newline when
 # it splits the command line into words, so my edit above never sees it. Like the pathunderline
 # highlighter, this relies on the main highlighter's cache: a `\` before a newline that none of its
@@ -459,10 +460,10 @@ _zsh_highlight_highlighter_continuation_paint() {
   done
 }
 
-# Colour the insides of `(( ))` and `$(( ))` (numbers, operators, etc), which
+# Colours the insides of `(( ))` and `$(( ))` (numbers, operators, etc), which
 # zsh-syntax-highlighting leaves uncoloured. Like the pathunderline highlighter, this runs after the
-# main one and relies on its cache: it finds (( )) commands by their (( and )) entries, and $(( ))
-# expansions by their arithmetic-expansion entries, then colours what's between.
+# main one and relies on its cache: it finds `(( ))` commands by their `((` and `))` entries, and
+# `$(( ))` expansions by their arithmetic-expansion entries, then colours what's between.
 _zsh_highlight_highlighter_arithmetic_predicate() { _zsh_highlight_highlighter_main_predicate }
 
 _zsh_highlight_highlighter_arithmetic_paint() {
@@ -508,7 +509,7 @@ _zsh_highlight_highlighter_arithmetic_paint() {
   done
 }
 
-# Colour the numbers, variables, operators and brackets in `$BUFFER[$1,$2]`. Anything else (like a
+# Colours the numbers, variables, operators and brackets in `$BUFFER[$1,$2]`. Anything else (like a
 # `$(command)` inside) is left as the main highlighter coloured it.
 _zsh_highlight_arithmetic_contents() {
   local -i i=$1 j depth
@@ -553,12 +554,12 @@ _zsh_highlight_arithmetic_contents() {
   done
 }
 
-# Colour $variables in arguments, which zsh-syntax-highlighting leaves the same as the rest of the
-# argument (it only colours them inside "...", and there only the simplest ones, like `$var` and
+# Colours `$variables` in arguments, which zsh-syntax-highlighting leaves the same as the rest of
+# the argument (it only colours them inside "...", and there only the simplest ones, like `$var` and
 # `${var}`, not `${arr[@]}` or `${var:-default}`). Like the highlighters above, this relies on the
 # main highlighter's cache: it looks in the entries for plain arguments and "..." strings, skipping
 # any part that has its own entry (a quoted string, a `$(command)`, etc), as those are coloured
-# already. A $variable used as a command isn't affected, as the main highlighter colours it as
+# already. A `$variable` used as a command isn't affected, as the main highlighter colours it as
 # whatever command it runs.
 _zsh_highlight_highlighter_parameter_predicate() { _zsh_highlight_highlighter_main_predicate }
 
@@ -570,8 +571,8 @@ _zsh_highlight_highlighter_parameter_paint() {
   local -i i j depth
   for entry in $_zsh_highlight__highlighter_main_cache; do  # Entries are "start end style ...".
     fields=(${(s: :)entry})
-    # The $variables the plugin colours inside "..." include positional parameters, which get their
-    # own style.
+    # The `$variables` the plugin colours inside "..." include positional parameters, which get
+    # their own style.
     if [[ ${fields[3]%,} == $ZSH_HIGHLIGHT_STYLES[dollar-double-quoted-argument] ]]; then
       _zsh_highlight_parameter_style $(( fields[1] + 1 )) $fields[2]
       [[ $REPLY == positional-parameter ]] \
@@ -618,15 +619,15 @@ _zsh_highlight_highlighter_parameter_paint() {
   done
 }
 
-# Put the style for the parameter `$BUFFER[$1,$2]` in $REPLY: positional-parameter for `$1`, `${1}`,
-# `${1:-default}`, `$@` etc (as VS Code does), and parameter for any other.
+# Puts the style for the parameter `$BUFFER[$1,$2]` in `$REPLY`: positional-parameter for `$1`,
+# `${1}`, `${1:-default}`, `$@` etc (as VS Code does), and parameter for any other.
 _zsh_highlight_parameter_style() {
   emulate -L zsh -o extended_glob
   [[ $BUFFER[$1,$2] == ('$'([0-9]##|@)|'${'[[:space:]]#[0-9]*) ]] \
     && REPLY=positional-parameter || REPLY=parameter
 }
 
-# Colour return, break and continue as keywords (as they are in other languages) rather than as
+# Colours return, break and continue as keywords (as they are in other languages) rather than as
 # builtins, and the in of for/select/foreach/case, which zsh-syntax-highlighting leaves uncoloured.
 # Like the highlighters above, this relies on the main highlighter's cache.
 _zsh_highlight_highlighter_keywords_predicate() { _zsh_highlight_highlighter_main_predicate }
@@ -652,7 +653,7 @@ _zsh_highlight_highlighter_keywords_paint() {
   done
 }
 
-# Colour `;` as punctuation, rather than as an operator like `&&` and `||` (zsh-syntax-highlighting
+# Colours `;` as punctuation, rather than as an operator like `&&` and `||` (zsh-syntax-highlighting
 # styles them all as commandseparators), and the `=` (or `+=`) of an assignment as an operator.
 # Assignments are found by their assign style (see above), or as the `name=value` arguments of
 # export, local etc, which the plugin colours as plain arguments. Like the highlighters above, this
@@ -684,7 +685,7 @@ _zsh_highlight_highlighter_separators_paint() {
   done
 }
 
-# Colour brackets by how deeply they're nested, as VS Code does (its bracket pair colouring). As in
+# Colours brackets by how deeply they're nested, as VS Code does (its bracket pair colouring). As in
 # VS Code, brackets in strings and comments don't count, nor do those in plain arguments (e.g. in
 # the glob `*.[ch]` or the brace expansion `{a,b}`), which VS Code's shell grammar treats as
 # strings, except those of a `${...}` in one, and the `]` of `[ ... ]`. Like the highlighters above,
@@ -745,27 +746,27 @@ _zsh_highlight_highlighter_rainbow_paint() {
   done
 }
 
-# Colour the regexes given to the commands that take Perl-style ones, or much the same (see
-# _zsh_highlight_regex_pattern): GNU grep with -P or -E, rg, fd, GNU sed with -E, perl, p and
+# Colours the regexes given to the commands that take Perl-style ones, or much the same (see
+# _zsh_highlight_regex_pattern): GNU grep with `-P` or `-E`, rg, fd, GNU sed with `-E`, perl, p and
 # shuffle, plus fr, br, ff and bf from .zsh/text-processing/loops.zsh. That's the pattern arguments
-# of grep, rg and fd (and ff and bf, which pass them to fd), the -F field separators of perl, p and
-# shuffle, and the -R record separators of p, fr and br. Shuffle's -S, -E and -B record-boundary
-# regexes are also coloured. The code given to perl and p, and the scripts given to sed, are
-# coloured as a whole, with their regexes among them, and so is the <new-order> given to shuffle
-# (see _zsh_highlight_regex_order). What a command is, and so which regexes it takes, is worked out
-# as it would be run: aliases are expanded as zsh would (so my `grep` is `ggrep -P`, and `sed` is
-# `gsed -E`), and a grep or sed counts only if it's GNU's (as ggrep and gsed are on macOS, and grep
-# and sed are on Linux), by its --version. Then the options decide: e.g. -P or -E for grep (a mix,
-# like `grep -E` with my alias, has the ones typed coloured as errors, as grep rejects it), -P for
-# rg (else its default, Rust's regexes, as fd's), and -F or -g (for fd) for none. Only arguments
-# that reach the command as typed (bar quotes and backslashes) are coloured, so not ones with a
-# `$var`, `$(command)`, glob etc in. Like the highlighters above, this relies on the main
-# highlighter's cache, which lists the words in order, including those of commands in `$( )` and `<(
-# )` and in the shell code given to ff, fr, fl, fw, bf, br, bl and bw (and the rainbow
+# of grep, rg and fd (and ff and bf, which pass them to fd), the `-F` field separators of perl, p
+# and shuffle, and the `-R` record separators of p, fr and br. Shuffle's `-S`, `-E` and `-B`
+# record-boundary regexes are also coloured. The code given to perl and p, and the scripts given to
+# sed, are coloured as a whole, with their regexes among them, and so is the `<new-order>` given to
+# shuffle (see _zsh_highlight_regex_order). What a command is, and so which regexes it takes, is
+# worked out as it would be run: aliases are expanded as zsh would (so my `grep` is `ggrep -P`, and
+# `sed` is `gsed -E`), and a grep or sed counts only if it's GNU's (as ggrep and gsed are on macOS,
+# and grep and sed are on Linux), by its `--version`. Then the options decide: e.g. `-P` or `-E` for
+# grep (a mix, like `grep -E` with my alias, has the ones typed coloured as errors, as grep rejects
+# it), `-P` for rg (else its default, Rust's regexes, as fd's), and `-F` or `-g` (for fd) for none.
+# Only arguments that reach the command as typed (bar quotes and backslashes) are coloured, so not
+# ones with a `$var`, `$(command)`, glob etc in. Like the highlighters above, this relies on the
+# main highlighter's cache, which lists the words in order, including those of commands in `$( )`
+# and `<( )` and in the shell code given to ff, fr, fl, fw, bf, br, bl and bw (and the rainbow
 # highlighter's, so a regex's brackets carry on the depth of the brackets around it).
 #
 # If the options of p, shuffle, fr, br, ff or bf change, update the parsing of them below to match,
-# and if the grammar of shuffle's <new-order> changes, update _zsh_highlight_regex_order.
+# and if the grammar of shuffle's `<new-order>` changes, update _zsh_highlight_regex_order.
 _zsh_highlight_highlighter_regex_predicate() { _zsh_highlight_highlighter_main_predicate }
 
 _zsh_highlight_highlighter_regex_paint() {
@@ -775,7 +776,7 @@ _zsh_highlight_highlighter_regex_paint() {
 
 # Usage: `_zsh_highlight_commands <function>`
 #
-# Run the function for each command in $entries (the caller's, entries in the format of the main
+# Runs the function for each command in `$entries` (the caller's, entries in the format of the main
 # highlighter's cache, "start end style ..."), as `<function> <start> <end> <after precommand>
 # <start:end>...`: the command's word is at `$BUFFER[start+1,end]`, it follows a precommand or not
 # (1 or 0, as aliases aren't expanded after one, e.g. `sudo grep`), and its arguments are the
@@ -850,8 +851,8 @@ _zsh_highlight_commands() {
   for (( ; level >= 1; level-- )); do _zsh_highlight_commands_end; done
 }
 
-# Run the function given to _zsh_highlight_commands for the command at the current level (in its
-# variables), if any, then clear the level for the next command.
+# Runs the function given to _zsh_highlight_commands for the command at the current level (in its
+# variables), if any, then clears the level for the next command.
 _zsh_highlight_commands_end() {
   [[ -n $command_words[level] ]] && $callback ${(s: :)command_words[level]} \
     $precommand[level] ${(s: :)arguments[level]}
@@ -860,11 +861,12 @@ _zsh_highlight_commands_end() {
 
 # Usage: `_zsh_highlight_command_args <pattern> <start> <end> <after precommand> <start:end>...`
 #
-# Put the name of the command at `$BUFFER[start+1,end]` in $name, and its arguments (the `start:end`
-# words) in $values, their text (unquoted), with their start and end on the command line in $starts
-# and $ends (-1 for those of an alias), all the caller's. Aliases are expanded as zsh would, again
-# and again (but not an alias inside its own expansion, as in `alias rg='rg -P'`), and not after a
-# precommand. Fail, before doing the arguments, if the name doesn't match the pattern.
+# Puts the name of the command at `$BUFFER[start+1,end]` in `$name`, and its arguments (the
+# `start:end` words) in `$values`, their text (unquoted), with their start and end on the command
+# line in `$starts` and `$ends` (-1 for those of an alias), all the caller's. Aliases are expanded
+# as zsh would, again and again (but not an alias inside its own expansion, as in `alias rg='rg
+# -P'`), and not after a precommand. Fails, before doing the arguments, if the name doesn't match
+# the pattern.
 _zsh_highlight_command_args() {
   emulate -L zsh
   local word REPLY
@@ -894,7 +896,7 @@ _zsh_highlight_command_args() {
 
 # Usage: `_zsh_highlight_regex_command <start> <end> <after precommand> <start:end>...`
 #
-# Colour the regexes in the arguments (the `start:end` words) of the command at
+# Colours the regexes in the arguments (the `start:end` words) of the command at
 # `$BUFFER[start+1,end]`, if it's one that takes Perl-style regexes.
 _zsh_highlight_regex_command() {
   emulate -L zsh -o extended_glob
@@ -916,15 +918,15 @@ _zsh_highlight_regex_command() {
   esac
   # Find the regexes, as "index offset kind": the regex is in the index'th argument, starting at its
   # offset'th character, and it's a pattern, Perl code (with regexes in), a pattern optionally
-  # written `/like this/`, or shuffle's <new-order>.
+  # written `/like this/`, or shuffle's `<new-order>`.
   case $tool in
     (gnu-grep|rg)
       local short
       local -a long
       # The options that take a value, and for rg, its regex engine (pcre for PCRE2, else rust, its
       # default) and whether the regexes are fixed strings (the last of the options that set these
-      # wins). For grep, the matchers given (-P -E -G -F), as "letter index", of which it rejects a
-      # mix, e.g. -E with my alias's -P.
+      # wins). For grep, the matchers given (`-P` `-E` `-G` `-F`), as "letter index", of which it
+      # rejects a mix, e.g. `-E` with my alias's `-P`.
       if [[ $tool == gnu-grep ]]; then
         short=efmdDABC
         long=(regexp file max-count directories devices before-context after-context
@@ -941,7 +943,7 @@ _zsh_highlight_regex_command() {
           hyperlink-format path-separator sort sortr generate)
       fi
       local engine=rust
-      # given: whether patterns were given by -e or -f, not positionally
+      # given: whether patterns were given by `-e` or `-f`, not positionally
       local -i fixed=0 given=0 ended=0
       local -a positional matchers
       for (( i = 1; i <= $#values; i++ )); do
@@ -1014,9 +1016,9 @@ _zsh_highlight_regex_command() {
         (( fixed )) && found=() || flavour=$engine
       fi ;;
     (perl)
-      # The code comes from -e (or -E) options, without which the first argument is a script's file.
-      # The switches that take a value use the rest of their bundle (or the next argument, for -e),
-      # as in p below.
+      # The code comes from `-e` (or `-E`) options, without which the first argument is a script's
+      # file. The switches that take a value use the rest of their bundle (or the next argument, for
+      # `-e`), as in p below.
       for (( i = 1; i <= $#values; i++ )); do
         value=$values[i]
         [[ $value == -?* ]] || break
@@ -1033,15 +1035,15 @@ _zsh_highlight_regex_command() {
                 else while [[ $value[k+1] == [0-7] ]]; do (( k++ )); done; fi ;;
             (l) while [[ $value[k+1] == [0-7] ]]; do (( k++ )); done ;;
             ([acnpsStTuUvwWX]) ;;
-            # Like -i, -M and -I, the rest of the switches take the rest of the bundle.
+            # Like `-i`, `-M` and `-I`, the rest of the switches take the rest of the bundle.
             (*) break ;;
           esac
         done
       done ;;
     (p)
       (( $+functions[$name] )) || return
-      # As p parses them: switches, then the code. A switch that takes a value (like -R, -F, -i or
-      # -M) uses the rest of its bundle.
+      # As p parses them: switches, then the code. A switch that takes a value (like `-R`, `-F`,
+      # `-i` or `-M`) uses the rest of its bundle.
       for (( i = 1; i <= $#values; i++ )); do
         value=$values[i]
         [[ $value == -* ]] || break
@@ -1063,7 +1065,7 @@ _zsh_highlight_regex_command() {
       (( $+functions[$name] )) || return
       # As shuffle parses them: options, then the order (which may start with a dash followed by a
       # digit, as no option does), then files. Short options take the rest of their bundle (possibly
-      # empty), while long options take either --name=value or the next argument.
+      # empty), while long options take either `--name=value` or the next argument.
       local -A long_regex=(
         record-sep R field-sep F start S end E bounds B
       )
@@ -1151,8 +1153,8 @@ _zsh_highlight_regex_command() {
       (( glob || fixed )) && found=()
       flavour=rust ;;
     (gnu-sed)
-      # The script comes from -e options, without which it's the first argument. Only extended
-      # regexes (-E or -r, which my alias for sed adds) are coloured, as the basic ones' differ
+      # The script comes from `-e` options, without which it's the first argument. Only extended
+      # regexes (`-E` or `-r`, which my alias for sed adds) are coloured, as the basic ones' differ
       # (e.g. `\(` is a group, `(` a bracket).
       local -i extended=0 given=0 ended=0
       local -a positional long=(expression file line-length)
@@ -1179,7 +1181,7 @@ _zsh_highlight_regex_command() {
           for (( k = 2; k <= $#value; k++ )); do
             case $value[k] in
               ([Er]) extended=1 ;;
-              (i) break ;;  # -i takes the rest of the bundle as its backup suffix.
+              (i) break ;;  # `-i` takes the rest of the bundle as its backup suffix.
               ([efl])
                 if (( k < $#value )); then item="$i $(( k + 1 ))"; else (( i++ )); item="$i 1"; fi
                 [[ $value[k] == e ]] && found+=("$item sed")
@@ -1216,18 +1218,18 @@ _zsh_highlight_regex_command() {
   done
 }
 
-# Skip the command that fd's -x or -X runs, up to the `;` that ends it (or the end), in the
+# Skips the command that fd's `-x` or `-X` runs, up to the `;` that ends it (or the end), in the
 # arguments of _zsh_highlight_regex_command (in its variables).
 _zsh_highlight_regex_skip_command() {
   while (( i < last )) && [[ $values[i+1] != ';' ]]; do (( i++ )); done
   (( i++ ))
 }
 
-# Succeed if the command $1 (a name, or a path) is GNU's $2 (e.g. GNU grep, as ggrep is on macOS and
-# grep is on Linux), going by its --version. That's run once per command (and the results passed to
-# my ctrl+r's highlighting, see .zsh/highlighting/context.zsh), and only for the one found in $PATH
-# (so for a path, only if it's to that same file), so that typing the path to some other program
-# called e.g. grep never runs it.
+# Succeeds if the command `$1` (a name, or a path) is GNU's `$2` (e.g. GNU grep, as ggrep is on
+# macOS and grep is on Linux), going by its `--version`. That's run once per command (and the
+# results passed to my ctrl+r's highlighting, see .zsh/highlighting/context.zsh), and only for the
+# one found in `$PATH` (so for a path, only if it's to that same file), so that typing the path to
+# some other program called e.g. grep never runs it.
 typeset -gA _zsh_highlight_regex_gnu  # Command's file -> 0 if it's GNU's, else 1
 _zsh_highlight_regex_is_gnu() {
   emulate -L zsh
@@ -1243,9 +1245,9 @@ _zsh_highlight_regex_is_gnu() {
   (( _zsh_highlight_regex_gnu[$file] == 0 ))
 }
 
-# Put the text that the word at `$BUFFER[$1+1,$2]` passes to its command (i.e. without its quotes
-# and backslashes) in $REPLY, and the position on the command line of each of its characters in
-# $reply. Fail if it's not passed as is (e.g. it has a `$var`, `$'...'` or glob), as then the
+# Puts the text that the word at `$BUFFER[$1+1,$2]` passes to its command (i.e. without its quotes
+# and backslashes) in `$REPLY`, and the position on the command line of each of its characters in
+# `$reply`. Fails if it's not passed as is (e.g. it has a `$var`, `$'...'` or glob), as then the
 # positions don't match up. An unclosed quote (e.g. while still typing) counts as closed at the end
 # of the word.
 _zsh_highlight_regex_unquote() {
@@ -1278,8 +1280,8 @@ _zsh_highlight_regex_unquote() {
   return 0
 }
 
-# Put in $REPLY how many of the brackets that the rainbow highlighter coloured are open at position
-# $1 of the command line.
+# Puts in `$REPLY` how many of the brackets that the rainbow highlighter coloured are open at
+# position `$1` of the command line.
 _zsh_highlight_regex_depth() {
   emulate -L zsh
   local entry
@@ -1298,16 +1300,16 @@ _zsh_highlight_regex_depth() {
 
 # Usage: `_zsh_highlight_regex_pattern <flavour> <depth> <regex> <position>...`
 #
-# Colour a Perl-style regex, whose characters are at the given positions on the command line. Its
+# Colours a Perl-style regex, whose characters are at the given positions on the command line. Its
 # brackets carry on from the depth given. The flavour is pcre (PCRE2's, as in grep and rg), perl
 # (the same, but in Perl code, so a `$` or `@` followed by a name is a variable), rust (Rust's regex
 # crate's, as in fd), which lacks lookarounds, backreferences and some escapes and groups (coloured
 # as errors), but has classes in classes, e.g. `[a-z&&[^aeiou]]`, ere (GNU's extended regexes, as in
-# grep -E), which only has the escapes `\w` `\W` `\s` `\S` `\b` `\B` `\<` `\>` and `\1` etc (others,
-# like `\d`, match the letter instead, with a warning), no `(?...)` groups or lazy quantifiers
-# (`a*?` is `(a*)?`), and in a `[...]`, a `\` is literal, or sed (the same, as in sed -E, but with
-# sed's own escapes too, e.g. `\n` `\t` `\x41`, which also work in a `[...]`, while other escapes
-# silently match the letter).
+# grep `-E`), which only has the escapes `\w` `\W` `\s` `\S` `\b` `\B` `\<` `\>` and `\1` etc
+# (others, like `\d`, match the letter instead, with a warning), no `(?...)` groups or lazy
+# quantifiers (`a*?` is `(a*)?`), and in a `[...]`, a `\` is literal, or sed (the same, as in sed
+# `-E`, but with sed's own escapes too, e.g. `\n` `\t` `\x41`, which also work in a `[...]`, while
+# other escapes silently match the letter).
 _zsh_highlight_regex_pattern() {
   emulate -L zsh -o extended_glob
   local s=$3 close style
@@ -1481,7 +1483,7 @@ _zsh_highlight_regex_pattern() {
   done
 }
 
-# Colour the `[` at `$s[i]` that starts a class, and its `^` if it has one, for
+# Colours the `[` at `$s[i]` that starts a class, and its `^` if it has one, for
 # _zsh_highlight_regex_pattern (in its variables).
 _zsh_highlight_regex_class() {
   (( class++ ))
@@ -1661,10 +1663,10 @@ typeset -ga _zsh_highlight_perl_before_value=(split grep map join print say push
 
 # Usage: `_zsh_highlight_regex_quoted <start> <operator> <parts>`
 #
-# Colour a quote-like operator (`m` `qr` `s` `q` `tr` and the like, or a `/.../`) in the code of
+# Colours a quote-like operator (`m` `qr` `s` `q` `tr` and the like, or a `/.../`) in the code of
 # _zsh_highlight_regex_code (in its variables): its delimiters (the first at start), its contents,
-# which are 1 or 2 parts (e.g. the pattern and the replacement of `s`), and its flags. Put the
-# position of its last character in $REPLY.
+# which are 1 or 2 parts (e.g. the pattern and the replacement of `s`), and its flags. Puts the
+# position of its last character in `$REPLY`.
 _zsh_highlight_regex_quoted() {
   emulate -L zsh -o extended_glob
   local open close kind flavour
@@ -1738,7 +1740,7 @@ _zsh_highlight_regex_quoted() {
 
 # Usage: `_zsh_highlight_regex_string <start> <end> <interpolate> <delimiter>`
 #
-# Colour the escapes in `$s[start,end]`, a string in the code of _zsh_highlight_regex_code (in its
+# Colours the escapes in `$s[start,end]`, a string in the code of _zsh_highlight_regex_code (in its
 # variables) that ends with the delimiter given, and if interpolate is 1, the variables interpolated
 # into it. Without interpolation, the only escapes are `\\` and the delimiter's.
 _zsh_highlight_regex_string() {
@@ -1788,7 +1790,7 @@ _zsh_highlight_regex_string() {
 
 # Usage: `_zsh_highlight_regex_sed <depth> <script> <position>...`
 #
-# Colour a sed script (as GNU sed reads it), whose characters are at the given positions on the
+# Colours a sed script (as GNU sed reads it), whose characters are at the given positions on the
 # command line: its commands, addresses (line numbers and `/regex/`s), regexes, the `&` and `\1` etc
 # in its replacements, labels, comments and `{ }` (carrying on from the depth given). Its text (e.g.
 # the replacements, and what `a` `i` and `c` add) is left in the colour of the shell string it's in.
@@ -1861,9 +1863,9 @@ _zsh_highlight_regex_sed() {
   done
 }
 
-# Colour the part of an `s` or `y` command, or `/regex/` address, in the script of
-# _zsh_highlight_regex_sed (in its variables) whose delimiter is at $1: a regex, a replacement, or
-# text. Put the position of its closing delimiter in $REPLY (or of the script's end, if it's
+# Colours the part of an `s` or `y` command, or `/regex/` address, in the script of
+# _zsh_highlight_regex_sed (in its variables) whose delimiter is at `$1`: a regex, a replacement, or
+# text. Puts the position of its closing delimiter in `$REPLY` (or of the script's end, if it's
 # unclosed).
 _zsh_highlight_regex_sed_part() {
   local -i k=$1 j end escape_end
@@ -1910,14 +1912,14 @@ _zsh_highlight_regex_sed_part() {
 
 # Usage: `_zsh_highlight_regex_order <order> <position>...`
 #
-# Colour the <new-order> given to my shuffle function (in .zsh/text-processing/shuffle.zsh), whose
-# characters are at the given positions on the command line, as shuffle reads it: comma-separated
-# items, each a field number `2` or a range `1-3` (numbers, with the `-` an operator), an ignored
-# field `-0`, `...`, or a "string" (with its `\` escapes). The commas are punctuation, and what
-# shuffle rejects (an unknown item, two items with no comma between them, a lone `-`, a leading,
-# doubled or trailing comma) is coloured as an error, from where it starts to the end (except a
-# comma, which is just itself). An unclosed string is left as a string, as it may still be being
-# typed. If shuffle's grammar changes, update this.
+# Colours the `<new-order>` given to my shuffle function (in .zsh/text-processing/shuffle.zsh),
+# whose characters are at the given positions on the command line, as shuffle reads it:
+# comma-separated items, each a field number `2` or a range `1-3` (numbers, with the `-` an
+# operator), an ignored field `-0`, `...`, or a "string" (with its `\` escapes). The commas are
+# punctuation, and what shuffle rejects (an unknown item, two items with no comma between them, a
+# lone `-`, a leading, doubled or trailing comma) is coloured as an error, from where it starts to
+# the end (except a comma, which is just itself). An unclosed string is left as a string, as it may
+# still be being typed. If shuffle's grammar changes, update this.
 _zsh_highlight_regex_order() {
   emulate -L zsh
   local s=$1
@@ -1998,13 +2000,13 @@ _zsh_highlight_regex_order() {
   (( comma )) && _zsh_highlight_regex_add $comma $comma syntax-error  # A trailing comma
 }
 
-# Colour `$s[$1,$2]` in style $3, given the positions on the command line of s's characters in $pos
-# (both the caller's)
+# Colours `$s[$1,$2]` in style `$3`, given the positions on the command line of s's characters in
+# `$pos` (both the caller's).
 _zsh_highlight_regex_add() {
   _zsh_highlight_add_highlight $(( pos[$1] - 1 )) $pos[$2] $3
 }
 
-# Colour the literal arguments of zsh's output builtins, after shell quoting has been removed. The
+# Colours the literal arguments of zsh's output builtins, after shell quoting has been removed. The
 # command traversal also covers aliases, pipelines, command substitutions and the shell code passed
 # to ff etc. Dynamic arguments are left to the shell highlighters when they affect options or the
 # format. Known text around variables in double-quoted data arguments can still be coloured, with
@@ -2028,7 +2030,7 @@ _zsh_highlight_output_command() {
   [[ $name == echo && $zsyh_user_options[bsdecho] == on ]] && escapes=0
   while (( i <= $#values )); do
     value=$values[i]
-    # Options have to be known literally. A variable could supply -r, -f, --, etc.
+    # Options have to be known literally. A variable could supply `-r`, `-f`, --, etc.
     if (( starts[i] >= 0 )); then
       if ! _zsh_highlight_regex_unquote $starts[i] $ends[i]; then
         # A known non-option prefix in a quoted argument ends option parsing even if the rest
@@ -2062,7 +2064,7 @@ _zsh_highlight_output_command() {
           ([fuCvxX])
             # These options take the rest of the bundle, or the next argument.
             if (( k < $#value )); then
-              # The format may be attached to -f; keep its offset in the original word.
+              # The format may be attached to `-f`; keep its offset in the original word.
               [[ $option == f ]] && { format=i; format_offset=k+1; }
               break
             fi
@@ -2080,18 +2082,18 @@ _zsh_highlight_output_command() {
   if (( format )); then
     (( format <= $#values )) || return
     _zsh_highlight_output_word $format || return
-    # An attached print -f format starts after the option letter.
+    # An attached `print -f` format starts after the option letter.
     s=$s[format_offset,-1] pos=("${(@)pos[format_offset,-1]}")
     _zsh_highlight_output_format
-    _zsh_highlight_output_escapes printf  # print -r disables reuse of a format, not its escapes.
+    _zsh_highlight_output_escapes printf  # `print -r` disables reuse of a format, not its escapes.
     if (( want_prompt )); then
       for (( base = i; base <= $#values; base++ )); do
         _zsh_highlight_output_word $base 1 && _zsh_highlight_output_prompt
       done
     fi
-    # %b arguments are the only data arguments that printf interprets as backslash escapes. Account
-    # for widths, precision, positional conversions and reuse of the format when more arguments are
-    # supplied.
+    # `%b` arguments are the only data arguments that printf interprets as backslash escapes.
+    # Account for widths, precision, positional conversions and reuse of the format when more
+    # arguments are supplied.
     (( consumed && ! reordered )) || return
     for (( base = i; base >= i && base <= $#values; base += consumed )); do
       for (( slot = 1; slot <= $#format_slots; slot++ )); do
@@ -2104,7 +2106,7 @@ _zsh_highlight_output_command() {
     done
     return
   fi
-  (( pattern )) && (( i++ ))  # print -m's first argument is a matching pattern.
+  (( pattern )) && (( i++ ))  # `print -m`'s first argument is a matching pattern.
   for (( ; i <= $#values; i++ )); do
     _zsh_highlight_output_word $i 1 || continue
     if (( escapes )); then
@@ -2120,7 +2122,7 @@ _zsh_highlight_output_command() {
   done
 }
 
-# Get an argument's literal text and source positions. Alias-supplied arguments can affect parsing
+# Gets an argument's literal text and source positions. Alias-supplied arguments can affect parsing
 # but have no text to colour; zero positions let the same parsers handle them without adding
 # highlights.
 _zsh_highlight_output_word() {
@@ -2136,7 +2138,7 @@ _zsh_highlight_output_word() {
   fi
 }
 
-# Mask variables in double-quoted data without evaluating them. Their original shell colours remain
+# Masks variables in double-quoted data without evaluating them. Their original shell colours remain
 # untouched. The private-use character is only an internal barrier; it prevents an escape from being
 # inferred across a variable.
 _zsh_highlight_output_dynamic() {
@@ -2219,7 +2221,7 @@ _zsh_highlight_output_escapes() {
   done
 }
 
-# Record each conversion's data slot so %b can colour the correct argument. Width/precision stars
+# Records each conversion's data slot so `%b` can colour the correct argument. Width/precision stars
 # consume slots too.
 _zsh_highlight_output_format() {
   local -i k j start next=1 number target phase
@@ -2296,7 +2298,7 @@ _zsh_highlight_output_prompt() {
   done
 }
 
-# Give the selection a background, keeping the syntax colours of the text in it, as VS Code and Vim
+# Gives the selection a background, keeping the syntax colours of the text in it, as VS Code and Vim
 # do. Zsh's own selection highlighting (zle_highlight's region) can't do this: zle draws each
 # character in the style of the last highlight covering it, rather than combining them, so a
 # background-only highlight would also turn the selected text plain. Hence zsh's default for it is
@@ -2337,7 +2339,7 @@ _zsh_highlight_highlighter_selection_paint() {
     (( lo = min < lo ? min : lo, hi = max > hi ? max : hi ))
   fi
   # The style of each character, from the highlighters before this one (the last highlight covering
-  # a character wins).
+  # a character wins)
   local highlighter entry range style
   local -a fields styles
   for highlighter in $ZSH_HIGHLIGHT_HIGHLIGHTERS; do

@@ -150,7 +150,7 @@ func perlRegions(input []byte) []cf.Region {
 			if i < len(text) && text[i] == '#' {
 				i++
 			}
-			// Dereferences such as @$q and $$s still end in a variable name.
+			// Dereferences such as `@$q` and `$$s` still end in a variable name.
 			for i < len(text) && text[i] == '$' {
 				i++
 			}
@@ -221,7 +221,7 @@ func perlRegions(input []byte) []cf.Region {
 		}
 		if text[i] == '\\' {
 			// A reference operator leaves the following variable as one lexical token. Skipping its
-			// sigil would misread names such as $s as quote operators.
+			// sigil would misread names such as `$s` as quote operators.
 			if i+1 < len(text) && strings.ContainsRune("$@%", rune(text[i+1])) {
 				i++
 				expected = true

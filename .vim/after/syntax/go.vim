@@ -1,15 +1,14 @@
 " Additions to Vim's Go syntax highlighting (/usr/share/vim/vim91/syntax/go.vim, with the extra
-" highlighting turned on in .vimrc), which runs before this, so Go is coloured as VS Code colours
-" it (Catppuccin theme, with gopls' semantic tokens). Colours are from the Catppuccin Mocha
-" palette.
+" highlighting turned on in .vimrc), which runs before this, so Go is coloured as VS Code colours it
+" (Catppuccin theme, with gopls' semantic tokens). Colours are from the Catppuccin Mocha palette.
 
 " Function calls: blue, like function declarations, instead of yellow (types)
 hi! link goFunctionCall Function
 " Built-in functions (len, append etc): blue, like other functions, instead of flamingo
 hi! link goBuiltins Function
 
-" Built-in types (int, string, error etc), and true, false, nil and iota: mauve, as gopls marks
-" them all as built in, instead of yellow (types) and peach (constants).
+" Built-in types (int, string, error etc), and true, false, nil and iota: mauve, as gopls marks them
+" all as built in, instead of yellow (types) and peach (constants)
 hi! link goType Keyword
 hi! link goSignedInts Keyword
 hi! link goUnsignedInts Keyword

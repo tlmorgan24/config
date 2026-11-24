@@ -6,7 +6,7 @@ import (
 	"unicode/utf8"
 )
 
-// Private modes (as in ESC [ ? <mode> h/l) that only interactive programs turn on: the alternate
+// Private modes (as in `ESC [ ? <mode> h/l`) that only interactive programs turn on: the alternate
 // screen (vim, less, htop...), mouse tracking, and bracketed paste (anything reading keyboard input
 // itself, e.g. fzf even when not full-screen; zsh turns it on too, but only while editing the
 // command line, never during a command). What such a program draws is a sequence of screen updates
@@ -71,12 +71,12 @@ func cleanOutput(raw []byte, keysPressed bool) (colored, plain string, interacti
 						}
 					}
 				}
-			// Move to column 1, same as \r.
+			// Move to column 1, same as `\r`.
 			case seq == "\x1b[G" || seq == "\x1b[1G" || seq == "\x1b[0G":
 				line = line[:0]
 			}
 		case b == '\r':
-			// The terminal's normal line ending, handled by '\n'
+			// The terminal's normal line ending, handled by `'\n'`
 			if i+1 < len(raw) && raw[i+1] == '\n' {
 				i++
 				continue
@@ -115,7 +115,7 @@ func cleanOutput(raw []byte, keysPressed bool) (colored, plain string, interacti
 }
 
 // escapeSequence returns the length of the escape sequence at the start of b (which begins with
-// ESC), and the sequence itself if it is a CSI sequence (ESC [ ...), which is the only kind the
+// ESC), and the sequence itself if it is a CSI sequence (`ESC [ ...`), which is the only kind the
 // caller inspects.
 func escapeSequence(b []byte) (int, string) {
 	if len(b) < 2 {

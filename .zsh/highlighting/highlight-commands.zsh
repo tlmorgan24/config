@@ -9,21 +9,21 @@
 # interactive shell, as they decide how commands are coloured (e.g. without an alias, it's an
 # unknown command, so red). See _save_highlight_context in .zsh/highlighting/context.zsh.
 #
-# Without --ranges, read `<directory>\0<command>\0` pairs on stdin, and for each print the coloured
-# command (as text with escape codes) followed by `\0`. Paths in the command are looked up relative
-# to the directory (as when it ran). Each line of a coloured command ends with a reset (`\e[0m`), so
-# the lines can be shown separately.
+# Without `--ranges`, read `<directory>\0<command>\0` pairs on stdin, and for each print the
+# coloured command (as text with escape codes) followed by `\0`. Paths in the command are looked up
+# relative to the directory (as when it ran). Each line of a coloured command ends with a reset
+# (`\e[0m`), so the lines can be shown separately.
 #
-# With --ranges, read each command on stdin as a line holding its number of lines, then those lines.
-# Paths in it are looked up relative to the current directory. For each, print a line holding its
-# number of lines again, then the ranges of characters drawn in the same style, each as `
+# With `--ranges`, read each command on stdin as a line holding its number of lines, then those
+# lines. Paths in it are looked up relative to the current directory. For each, print a line holding
+# its number of lines again, then the ranges of characters drawn in the same style, each as `
 # <line>:<start>:<end>:<style>`. The line counts from 1, start and end count characters within the
 # line from 0 (end not included), and the style is a zle highlight spec (e.g. `fg=#cba6f7,italic`,
 # or `none`). Every character except the newlines is in a range.
 
 source ${0:A:h}/syntax-highlighting.zsh
 
-# Put the escape code for a zle highlight spec (e.g. "fg=#cba6f7,underline") in $REPLY.
+# Puts the escape code for a zle highlight spec (e.g. `"fg=#cba6f7,underline"`) in `$REPLY`.
 _spec_to_sgr() {
   emulate -L zsh -o extended_glob
   local part colour codes=
@@ -47,10 +47,10 @@ _spec_to_sgr() {
   REPLY=$'\e[0'$codes'm'
 }
 
-# Put the style of each character of $BUFFER in $styles (both the caller's), as zle would draw it.
-# Run the highlighters as zsh-syntax-highlighting does (each one's results go in a cache that later
-# ones can read), and give each character the style of the last highlight covering it (as zle does),
-# or zle_highlight's default if none does.
+# Puts the style of each character of `$BUFFER` in `$styles` (both the caller's), as zle would draw
+# it. Runs the highlighters as zsh-syntax-highlighting does (each one's results go in a cache that
+# later ones can read), and gives each character the style of the last highlight covering it (as zle
+# does), or zle_highlight's default if none does.
 _highlight_styles() {
   local highlighter entry
   local default=${${zle_highlight[(r)default:*]#default:}:-none}
@@ -73,7 +73,7 @@ _highlight_styles() {
   done
 }
 
-# Colour the commands read, as text with escape codes (see the usage above).
+# Colours the commands read, as text with escape codes (see the usage above).
 _highlight_commands() {
   emulate -L zsh
   # zle's own variables, which the highlighters read
@@ -104,7 +104,7 @@ _highlight_commands() {
   done
 }
 
-# Print the ranges of each command read that are drawn in the same style (see the usage above).
+# Prints the ranges of each command read that are drawn in the same style (see the usage above).
 _highlight_ranges() {
   emulate -L zsh
   # zle's own variables, which the highlighters read

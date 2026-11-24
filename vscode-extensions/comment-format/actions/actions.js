@@ -120,7 +120,7 @@ function separatorLevel(document, comment, separator = comment.separator) {
   return columnAfter(document, separator, start) - start;
 }
 
-// Capture the enclosing columns before edits remove the marker or its context. Keep source
+// Captures the enclosing columns before edits remove the marker or its context. Keeps source
 // whitespace (including tabs) while comparing visual columns.
 function indentationStops(document, comment, context, initial = []) {
   const candidates = [...initial];
@@ -163,7 +163,7 @@ function resizedSeparator(document, comment, targetLevel) {
 }
 
 // Whether the given line is a (non-bullet) continuation line of a bullet whose text starts at
-// textLevel.
+// textLevel
 function continuesBullet(document, lineNumber, prefix, indentation, textLevel) {
   if (lineNumber >= document.lineCount) {
     return false;
@@ -248,7 +248,7 @@ function renumberEdits(document, prefix, startLine, list, firstNumber) {
   return edits;
 }
 
-// Reuse the first following paragraph's indentation if it is deeper than the intro's text. Blank
+// Reuses the first following paragraph's indentation if it is deeper than the intro's text. Blank
 // comments separate paragraphs without ending an intro.
 function colonSeparator(document, lineNumber, prefix, comment, textSeparator) {
   for (let nextLine = lineNumber + 1; nextLine < document.lineCount; nextLine++) {
@@ -269,7 +269,7 @@ function colonSeparator(document, lineNumber, prefix, comment, textSeparator) {
   return textSeparator + " ".repeat(indentSize);
 }
 
-// Infer item spacing from the nearest preceding sibling, or the following sibling for the first
+// Infers item spacing from the nearest preceding sibling, or the following sibling for the first
 // item. A gap after the intro alone is not evidence of spacing between items; neither are blank
 // paragraphs inside an item's body.
 function ownLineSpacing(document, context) {
@@ -393,7 +393,7 @@ function continuationFor(document, position) {
   };
 }
 
-// Plans the edits for Enter. Positions are [line, character] pairs.
+// Plans the edits for Enter. Positions are `[line, character]` pairs.
 function planEnter(document, position, freshItem = false) {
   document = { ...document, region: parseCommentLine(document, position.line)?.region };
   const manual = freshItem && emptyManualItem(document, position);
@@ -683,10 +683,10 @@ async function indentBullet() {
   return plan ? applyActionPlan(editor, plan) : vscode.commands.executeCommand("tab");
 }
 
-// Make cmd+left/cmd+backspace move/delete to the start of the line's comment text if such text is
+// Makes cmd+left/cmd+backspace move/delete to the start of the line's comment text if such text is
 // present, else start of the line's entire text (VS Code's "Smart Home" position), and only
-// otherwise go to the start of line itself. Let VS Code choose its normal Home position first,
-// preserving wrapped-line navigation and the existing indentation/column-zero toggle. Add a stop
+// otherwise go to the start of line itself. Lets VS Code choose its normal Home position first,
+// preserving wrapped-line navigation and the existing indentation/column-zero toggle. Adds a stop
 // only when that movement would pass the start of a line comment's text.
 async function commentHome(deleteText = false) {
   clearEmptyItem();

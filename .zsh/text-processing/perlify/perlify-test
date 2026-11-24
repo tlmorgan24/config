@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 # Differential tests: run each command for real and via its generated script on the same input, then
-# compare stdout, exit status and every file left in the working directory (which covers -i).
+# compare stdout, exit status and every file left in the working directory (which covers `-i`).
 #
 #   perlify-test            run the built-in cases
 #   perlify-test 'CMD' ...  run just these commands (file operand is appended; each also run reading
@@ -16,11 +16,11 @@ source $here/perlify.zsh
 
 typeset -a inputs=(
   $'a b c 1\nb,x, y,3\n5 foo\n\ttab\there\nd e f 4\n\nsecond para\nline two\nb again\nx:y:z\n'
-  $'one two\nthree four'      # no trailing newline
+  $'one two\nthree four'      # No trailing newline
   $'a*b**c*tail\na|b||c|\nfirst<>second<>tail\nback\\slash\\\n'
-  ''                          # empty
-  $'foo\nkeep\nfoo\nlast'       # filtering and downstream record counters
-  $'café １２\nαβ\r\nplain\n'    # rg matches UTF-8; Perl stages still see their original bytes
+  ''                          # Empty
+  $'foo\nkeep\nfoo\nlast'       # Filtering and downstream record counters
+  $'café １２\nαβ\r\nplain\n'    # rg matches UTF-8; Perl stages still see their original bytes.
   $'aa\nbb\nab\nFOO\nfoo keep\na.b\na|b\na@b\n'
 )
 # Select the GNU spelling available on this device; perlify independently verifies the executable.
@@ -259,8 +259,8 @@ done
 pass=0 fail=0 skip=0
 tmp=$(mktemp -d); trap 'rm -rf $tmp' EXIT
 
-# Run a shell snippet in a fresh dir holding in.txt; print stdout, exit status, then every file.
-run() {  # run <snippet> <input> <stdin: 0|1>
+# Runs a shell snippet in a fresh dir holding in.txt; prints stdout, exit status, then every file.
+run() {  # `run <snippet> <input> <stdin: 0|1>`
   local d=$(mktemp -d -p $tmp) out st
   print -rn -- $2 > $d/in.txt
   if [[ $3 == 1 ]]; then out=$(cd $d && command cat in.txt | eval $1 2>/dev/null; print "st=$?")
@@ -299,7 +299,7 @@ for c in $cases; do
   done
 done
 
-# Exercise stdin separately from the generated script's runtime input. These commands must survive
+# Exercises stdin separately from the generated script's runtime input. These commands must survive
 # literally.
 check_stdin_interface() {
   local command expected actual dest=$tmp/from-stdin.pl
@@ -402,7 +402,7 @@ else
   (( fail++ ))
 fi
 
-# Use a subshell so these aliases and probe translators cannot affect the differential cases or the
+# Uses a subshell so these aliases and probe translators cannot affect the differential cases or the
 # caller.
 check_alias_expansion() (
   local -a observed
@@ -489,7 +489,7 @@ check_gnu_detection() (
   builtin alias 'sed=gsed -E'
   perlify - 'sed s/o/X/g' > $tmp/gnu.pl || return 1
   [[ $(print -l foo bar | perl $tmp/gnu.pl) == $'fXX\nbar' ]] || return 1
-  # Even a successful --version is insufficient unless it identifies the right GNU command.
+  # Even a successful `--version` is insufficient unless it identifies the right GNU command.
   for name in head ghead grep ggrep sed gsed; do
     print -rl -- '#!/bin/sh' 'echo "BSD implementation"' > $non_gnu/$name
     chmod +x $non_gnu/$name || return 1
@@ -621,7 +621,8 @@ check_shuffle_support() (
       fi
     done
   done
-  # Extraction keeps the live function's regex reader, even though perlify only supports literal -R.
+  # Extraction keeps the live function's regex reader, even though perlify only supports literal
+  # `-R`.
   [[ $(print -rn -- 'a,b;c' | shuffle '-R[,;]' -r: ...) == 'a:b:c' ]] || return 1
   for command in 'shuffle --unknown ...' 'shuffle --field-sep' 'shuffle -F ...' \
       'shuffle --trim=yes ...' 'shuffle' 'cat | shuffle ... unwanted.txt'; do

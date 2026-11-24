@@ -23,7 +23,7 @@ type Comment struct {
 	Content      string
 	Standalone   bool
 	LineContents string
-	Verbatim     bool // inside a fenced example, including its delimiter lines
+	Verbatim     bool // Inside a fenced example, including its delimiter lines
 }
 
 // Style defines how wrapped comments are written.
@@ -142,17 +142,16 @@ func wrapWithPrefix(content, prefix string, options Options) []string {
 	return lines
 }
 
-// --------------------------------------------------------------------------- Parsing a run of
-// comment lines ---------------------------------------------------------------------------
+// Parsing a run of comment lines
 
 type cline struct {
 	blank    bool
 	verbatim bool
-	lead     string // whitespace between the comment mark and the text
-	rest     string // everything after lead (only the line ending removed)
+	lead     string // Whitespace between the comment mark and the text
+	rest     string // Everything after lead (only the line ending removed)
 	text     string // rest without trailing whitespace
-	indent   int    // display width of lead
-	column   int    // absolute display column where text starts
+	indent   int    // Display width of lead
+	column   int    // Absolute display column where text starts
 	items    []string
 	seps     []string
 }
@@ -208,15 +207,15 @@ func splitItems(text string) (items, seps []string) {
 
 type markerInfo struct {
 	style     string
-	prefixLen int  // bytes of rest up to the first non-whitespace after the marker
-	bare      bool // the marker is the only non-whitespace on the line
+	prefixLen int  // Bytes of rest up to the first non-whitespace after the marker
+	bare      bool // The marker is the only non-whitespace on the line.
 }
 
 // stdBullet recognises `-`, `*`, `(1)`, `1)` and `1.`, followed either by whitespace and text, or
 // by nothing (a bare marker).
 func stdBullet(rest string) (markerInfo, bool) {
 	var style string
-	var end int // index just after the marker
+	var end int // Index just after the marker
 	switch {
 	case rest != "" && (rest[0] == '-' || rest[0] == '*'):
 		style, end = rest[:1], 1
@@ -334,8 +333,7 @@ func bannerTail(text string) int {
 	return end
 }
 
-// --------------------------------------------------------------------------- Grouping lines into
-// logical blocks ---------------------------------------------------------------------------
+// Grouping lines into logical blocks
 
 type blockKind int
 
@@ -349,16 +347,16 @@ const (
 )
 
 type tableRow struct {
-	cells []string // every item except the last
+	cells []string // Every item except the last
 	seps  []string
-	words []string // the last item plus any continuation lines
+	words []string // The last item plus any continuation lines
 }
 
 type block struct {
-	first, last int // source line indices within the comment run
+	first, last int // Source line indices within the comment run
 	kind        blockKind
-	lead        string // whitespace after the comment mark, first line
-	indent      int    // display width of lead
+	lead        string // Whitespace after the comment mark, first line
+	indent      int    // Display width of lead
 	words       []string
 
 	// Bullets. marker is what precedes the text on the first line (including the gap); contPad is
@@ -374,7 +372,7 @@ type block struct {
 	// altLevel is a second indent (-1 if none) at which lines continue the bullet: the original
 	// indent of a line pulled up into a bare marker.
 	altLevel int
-	// pullable: a bare standard marker that may still pull up the next line.
+	// pullable: a bare standard marker that may still pull up the next line
 	pullable bool
 	// ownLine: the marker stays on its own line and the content (starting at textLevel, with
 	// leading whitespace cLead) goes on the lines below it.
@@ -384,7 +382,7 @@ type block struct {
 	// nested inside it.
 	ws bool
 
-	// Tables.
+	// Tables
 	count int
 	rows  []*tableRow
 }
@@ -409,7 +407,7 @@ func (l *listCtx) matches(ln cline) bool {
 	}
 }
 
-// listStyleAt works out the style of a list whose first line is cl[k]. ok is false if the first
+// listStyleAt works out the style of a list whose first line is `cl[k]`. ok is false if the first
 // line is the start of a table, in which case no list context is needed.
 func listStyleAt(cl []cline, k int) (style string, ok bool) {
 	if sb, isStd := stdBullet(cl[k].rest); isStd {
@@ -424,8 +422,8 @@ func listStyleAt(cl []cline, k int) (style string, ok bool) {
 	return "ws", true
 }
 
-// bulletBelow reports whether the line after cl[i] is non-blank, more indented than it, and itself
-// a bullet (standard or word style).
+// bulletBelow reports whether the line after `cl[i]` is non-blank, more indented than it, and
+// itself a bullet (standard or word style).
 func bulletBelow(cl []cline, i int) bool {
 	if i+1 >= len(cl) || cl[i+1].blank || cl[i+1].indent <= cl[i].indent {
 		return false
@@ -530,9 +528,9 @@ func scan(cl []cline, options Options) []*block {
 		switch {
 		case wsCont:
 			cur.words = append(cur.words, strings.Fields(ln.text)...)
-		case isStd: // 1. standard bullets
+		case isStd: // 1. Standard bullets
 			newBlock(newBullet(ln, sb, options))
-		case wordInList: // 2. word bullets (only inside an intro list)
+		case wordInList: // 2. Word bullets (only inside an intro list)
 			b := newBullet(ln, wb, options)
 			if wb.bare && wb.style == "word:" && bulletBelow(cl, i) {
 				// `Args:` followed by a deeper bullet is a bullet of this list that introduces a
@@ -554,19 +552,19 @@ func scan(cl []cline, options Options) []*block {
 			cur.cLead = ln.lead
 			cur.words = append(cur.words, strings.Fields(ln.text)...)
 		case cur != nil && cur.kind == kBullet && cur.contLevel(I):
-			// Continuation of the nearest bullet above.
+			// Continuation of the nearest bullet above
 			cur.words = append(cur.words, strings.Fields(ln.text)...)
 		case cur != nil && cur.kind == kTable && I == cur.indent && len(ln.items) == cur.count:
 			cur.addRow(ln)
 		case cur != nil && cur.kind == kTable && I > cur.indent:
-			// Continuation of the last column of the row above.
+			// Continuation of the last column of the row above
 			last := cur.rows[len(cur.rows)-1]
 			last.words = append(last.words, strings.Fields(ln.text)...)
-		case len(ln.items) >= 2: // 3. tables
+		case len(ln.items) >= 2: // 3. Tables
 			t := &block{kind: kTable, lead: ln.lead, indent: I, count: len(ln.items)}
 			t.addRow(ln)
 			newBlock(t)
-		case top != nil && top.style == "ws" && I == top.listIndent: // 4. whitespace bullets
+		case top != nil && top.style == "ws" && I == top.listIndent: // 4. Whitespace bullets
 			if len(strings.Fields(ln.text)) == 1 && i+1 < len(cl) && !cl[i+1].blank &&
 				cl[i+1].indent > I {
 				// A single word with deeper content below is a marker on its own line.
@@ -589,7 +587,7 @@ func scan(cl []cline, options Options) []*block {
 			// not the first item of a colon-introduced list, as all of those are matched above. It
 			// is reflowed to the bullet's text alignment level.
 			cur.words = append(cur.words, strings.Fields(ln.text)...)
-		case cur != nil && cur.kind == kProse && cur.indent == I: // 5. prose
+		case cur != nil && cur.kind == kProse && cur.indent == I: // 5. Prose
 			cur.words = append(cur.words, strings.Fields(ln.text)...)
 		default:
 			newBlock(&block{kind: kProse, lead: ln.lead, indent: I, words: strings.Fields(ln.text)})
@@ -655,8 +653,7 @@ func (b *block) addRow(ln cline) {
 	})
 }
 
-// --------------------------------------------------------------------------- Rendering
-// ---------------------------------------------------------------------------
+// Rendering
 
 func formatRun(run []Comment, indentStr string, style Style, options Options) []string {
 	prefix := indentStr + style.Prefix
@@ -825,15 +822,14 @@ func wrapText(words []string, firstAvail, contAvail int, options Options) []stri
 	return lines
 }
 
-// looksLikeBullet reports whether a line starting with words[b] would be read as a standard bullet:
-// a marker, with or without text after it (a marker alone on a line is a bare bullet).
+// looksLikeBullet reports whether a line starting with `words[b]` would be read as a standard
+// bullet: a marker, with or without text after it (a marker alone on a line is a bare bullet).
 func looksLikeBullet(words []string, b int) bool {
 	_, ok := stdBullet(words[b])
 	return ok
 }
 
-// --------------------------------------------------------------------------- Helpers
-// ---------------------------------------------------------------------------
+// Helpers
 
 func spaces(n int) string {
 	if n < 0 {

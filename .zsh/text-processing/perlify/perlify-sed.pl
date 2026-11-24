@@ -2,8 +2,8 @@
 use strict;
 use warnings;
 
-# GNU sed subset: requires -E; accepts -n, -e; s, p, d; optional single numeric or /regex/ address
-# and !. Regexes use ERE spelling, with shared Perl/POSIX matching semantics as an input
+# GNU sed subset: requires `-E`; accepts `-n`, `-e`; s, p, d; optional single numeric or /regex/
+# address and !. Regexes use ERE spelling, with shared Perl/POSIX matching semantics as an input
 # precondition. Alternation, empty regex reuse, multiline/hold-space, branching, file I/O and
 # execution are rejected.
 sub sed_regex {
@@ -49,7 +49,7 @@ sub sed_delimited {
     my ($source, $delimiter, $is_regex) = @_;
     my $value = '';
     while (length $$source) {
-        # A delimiter inside a bracket expression belongs to that expression (e.g. s/[/]/X/).
+        # A delimiter inside a bracket expression belongs to that expression (e.g. `s/[/]/X/`).
         if ($is_regex && $delimiter ne '[' &&
             $$source =~ s/^(\[\^?\]?(?:(?:\[:[a-z]+:\])|[^\]\\])*\])//) {
             $value .= $1;

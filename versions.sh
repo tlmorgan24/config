@@ -7,7 +7,7 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 out="$script_dir/VERSIONS.md"
 
-# First line of a command's output, or "not found" if the command doesn't exist or fails.
+# First line of a command's output, or "not found" if the command doesn't exist or fails
 first_line() {
   local output
   output="$("$@" 2>/dev/null)" || output=""
@@ -16,7 +16,7 @@ first_line() {
 }
 
 # Homebrew version of each formula/cask that install.sh installs (read from install.sh itself, so
-# the list never drifts).
+# the list never drifts)
 brew_rows() {
   local kind name version
   grep -oE '^[[:space:]]*brew install( --cask)? [^ #]+' "$script_dir/install.sh" |

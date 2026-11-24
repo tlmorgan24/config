@@ -26,7 +26,7 @@ func javascriptScanRegions(source []byte, jsx bool) []commentformat.Region {
 
 type javascriptExpression struct {
 	braces               int
-	resume               byte // backtick, JSX tag ('t'), or JSX text ('x')
+	resume               byte // Backtick, JSX tag ('t'), or JSX text ('x')
 	closing, selfClosing bool
 }
 

@@ -67,5 +67,5 @@ func rustChar(text string, i int) int {
 	if j < len(text) && text[j] == '\'' {
 		return j + 1
 	}
-	return i // lifetime or label
+	return i // Lifetime or label
 }

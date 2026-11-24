@@ -60,7 +60,7 @@ class LiveFormatter {
       const [document, active] = this.pending.entries().next().value;
       this.pending.delete(document);
       this.active = active;
-      // A hung-helper deadline, unrelated to when typing triggers reflow.
+      // A hung-helper deadline, unrelated to when typing triggers reflow
       this.requestTimeout = setTimeout(() => this.fail(new Error("Live formatter timed out")),
         this.timeout);
       this.child.stdin.write(JSON.stringify(active.request) + "\n");

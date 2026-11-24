@@ -74,7 +74,7 @@ browse() {
     # E.g. turns a PDF's pages
     --bind="shift-up,preview-scroll-up:transform(display-contents --scroll up {1})"
     --bind="shift-down,preview-scroll-down:transform(display-contents --scroll down {1})"
-    --ansi  # Preserve colours
+    --ansi  # Preserve colours.
   )
 
   local help=(←/→ out/in ⌃s 'search mode' ⌃i insensitive ⌃r recursive ⌃o 'sort order' ⌃t types \
@@ -106,7 +106,7 @@ browse() {
   return $exit_status
 }
 
-# Wrap cd so that, if no argument is provided, it uses my custom file browser.
+# Wraps cd so that, if no argument is provided, it uses my custom file browser.
 cd() {
   if (( $# == 0 )); then
     builtin cd "$(browse --no-multi --group-directories-first)"
@@ -115,7 +115,7 @@ cd() {
   fi
 }
 
-# Ctrl+f: choose file(s) with my file browser, and insert them into the command line at the cursor
+# Ctrl+f: chooses file(s) with my file browser, and inserts them into the command line at the cursor
 # (like fzf's ctrl+t).
 browse-widget() {
   local selected=( ${(f)"$(browse)"} )  # One entry per line (empty if cancelled)

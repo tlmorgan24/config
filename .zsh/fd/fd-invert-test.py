@@ -100,7 +100,7 @@ class InverseMatching(unittest.TestCase):
         self.assertEqual(self.paths("--", "-v"), {b"./-v"})
         self.assertEqual(self.paths("-F", "-v", "--", "-v"),
                          self.paths("") - self.paths("-F", "--", "-v"))
-        # The -v here is an exclude value, so the call must pass through unchanged.
+        # The `-v` here is an exclude value, so the call must pass through unchanged.
         self.assertEqual(self.paths("-E-v"), self.paths("") - {b"./-v"})
         result = self.shell('fd -tf keep -x printf "%s\\n" -v')
         self.assertEqual(result.returncode, 0, result.stderr)

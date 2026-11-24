@@ -194,7 +194,7 @@ type liveChar struct {
 	start, end int
 }
 
-// Flatten only the comment content: prefixes are structural, never characters to count when
+// Flattens only the comment content: prefixes are structural, never characters to count when
 // following a cursor through inserted and removed line breaks.
 func liveText(lines []string, prefix string) (string, []liveChar) {
 	content := make([]string, len(lines))

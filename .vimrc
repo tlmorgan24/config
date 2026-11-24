@@ -17,7 +17,7 @@ augroup END
 " turned on: go_highlight_fields (VS Code doesn't colour fields), and the error highlighting of
 " whitespace.
 let g:go_highlight_functions = 1  " Names in func declarations, and receiver types
-" Parameter names, in the declaration only (VS Code also knows them in the body).
+" Parameter names, in the declaration only (VS Code also knows them in the body)
 let g:go_highlight_function_parameters = 1
 let g:go_highlight_function_calls = 1
 let g:go_highlight_types = 1  " Names in type declarations, and Foo{ composite literals
@@ -27,7 +27,7 @@ let g:go_highlight_operators = 1
 let g:go_highlight_format_strings = 0
 
 " Markdown: load syntax highlighting for these fenced code block labels (disabled by default in
-" Vim). label=syntax entries handle aliases; shell blocks use zsh, as standalone shell scripts do
+" Vim). `label=syntax` entries handle aliases; shell blocks use zsh, as standalone shell scripts do
 " above.
 let g:markdown_fenced_languages = ['go', 'python', 'sh=zsh', 'bash=zsh', 'zsh',
       \ 'javascript', 'js=javascript', 'typescript', 'ts=typescript', 'json',
@@ -45,12 +45,11 @@ set tabstop=4  " Width of an indent level (and of a tab character)
 " 0 means use tabstop, so indenting with `>`, `<`, Tab, Cmd+] etc. moves by one tabstop.
 set shiftwidth=0
 
-" Per-language indentation, mirroring the language-specific settings in VS Code's settings.json.
-" Vim detects each file's type from its name/extension (e.g. `*.ts` is typescript, .zshrc is zsh).
+" Per-language indentation, mirroring the language-specific settings in VS Code's settings.json. Vim
+" detects each file's type from its name/extension (e.g. `*.ts` is typescript, .zshrc is zsh).
 augroup indentation
   autocmd!
-  " The only file in VS Code's files.associations that vim doesn't already detect as a shell
-  " script.
+  " The only file in VS Code's files.associations that vim doesn't already detect as a shell script
   autocmd BufNewFile,BufRead .bash_login setfiletype sh
   " Tabs rather than spaces
   autocmd FileType go,make setlocal noexpandtab
@@ -89,8 +88,8 @@ augroup END
 " Enable use of mouse to move cursor and drag to select (automatically enters visual mode). Can
 " still select using terminal itself with shift + drag.
 set mouse=a
-" VS Code's terminal reports a drag as soon as the mouse moves with the button held, even within
-" the cell clicked (as happens in most clicks on a trackpad), where Ghostty and kitty wait until it
+" VS Code's terminal reports a drag as soon as the mouse moves with the button held, even within the
+" cell clicked (as happens in most clicks on a trackpad), where Ghostty and kitty wait until it
 " reaches another cell. So ignore drags until the mouse leaves the clicked cell, otherwise such a
 " click would leave insert mode (by the insert mode drag below), or select a character in normal
 " mode.
@@ -113,8 +112,8 @@ xnoremap <LeftRelease> <Cmd>call <SID>Release()<CR><LeftRelease>
 " the cursor there, and its shift + click, which extends, is taken by the terminal; Vim also
 " misreads it as shift + scroll down). Move the cursor to the clicked position without leaving
 " visual mode (going out and back in with gv made the highlight flicker). Vim then ignores the drag
-" that follows, as it never saw the click, so `s:Drag()` moves the cursor itself. A click in
-" another window, or on a status line, keeps Vim's default.
+" that follows, as it never saw the click, so `s:Drag()` moves the cursor itself. A click in another
+" window, or on a status line, keeps Vim's default.
 let g:visual_clicked = 0  " Whether the button went down in `s:VisualClick()`, and is still down
 function! s:VisualClick()
   call s:StopAutoScroll()
@@ -126,7 +125,7 @@ function! s:VisualClick()
   return s:MoveToMouse(g:click_pos)
 endfunction
 
-" Keys that move the cursor to the mouse at `pos`.
+" Keys that move the cursor to the mouse at `pos`
 function! s:MoveToMouse(pos)
   let end = s:MouseEnd(a:pos)
   let g:visual_end = empty(end) ? [0, a:pos.line, max([1, a:pos.column]), 0] : end
@@ -134,7 +133,7 @@ function! s:MoveToMouse(pos)
 endfunction
 
 " Where the mouse at `pos` should put the selection's end, if not where Vim's click puts the cursor
-" (returns [] then). Past the end of a line, Vim's click lands on the last character, where a drag
+" (returns `[]` then). Past the end of a line, Vim's click lands on the last character, where a drag
 " lands after it (selecting the line break, as `$` does), so do as the drag does. Below the last
 " line (on the `~` rows), Vim lands in the last line at the mouse's column, where the end of the
 " file is wanted.
@@ -183,8 +182,8 @@ endfunction
 
 " Drag to the top or bottom row of the window (or beyond it, e.g. onto the status line): keep
 " scrolling up or down, a line at a time, extending the selection, until the mouse moves off that
-" row or is released. Vim on its own only scrolls when the mouse is beyond the window and moves,
-" and a terminal sends nothing while the mouse is still.
+" row or is released. Vim on its own only scrolls when the mouse is beyond the window and moves, and
+" a terminal sends nothing while the mouse is still.
 let s:autoscroll_ms = 50
 let s:autoscroll_timer = -1
 let s:autoscroll_dir = 0
@@ -229,12 +228,12 @@ endfunction
 
 " Scroll in visual or insert mode: leave the cursor where it is. Vim keeps the cursor on screen, so
 " scrolling it off moves it, which in visual mode moves the selection's moving end, and in insert
-" mode where typing goes. So while the cursor's place is off screen, remember it and hide the
-" cursor (and in visual mode, show the remembered selection with a match in place of Vim's Visual
-" highlight). Put the cursor back when scrolling brings its place back on screen, or before the
-" next key acts on it (Vim then scrolls back to it). A mouse key leaves the cursor where it is, as
-" the mouse works on what is on screen. Not done in normal mode, where keys like H, zz and Ctrl-D
-" work on the screen or cursor as they are after the scroll.
+" mode where typing goes. So while the cursor's place is off screen, remember it and hide the cursor
+" (and in visual mode, show the remembered selection with a match in place of Vim's Visual
+" highlight). Put the cursor back when scrolling brings its place back on screen, or before the next
+" key acts on it (Vim then scrolls back to it). A mouse key leaves the cursor where it is, as the
+" mouse works on what is on screen. Not done in normal mode, where keys like H, zz and Ctrl-D work
+" on the screen or cursor as they are after the scroll.
 "
 " Every wheel key counts as scrolling, including horizontal ones, which trackpads send among
 " vertical ones even when scrolling straight up or down.
@@ -314,7 +313,7 @@ function! s:EndScrolled(restore_cursor)
     call setpos('.', s:scrolled_pos)
   endif
   if has_key(s:scrolled, 'match')
-    " Silent in case the window has since been closed.
+    " Silent in case the window has since been closed
     silent! call matchdelete(s:scrolled.match, s:scrolled.win)
     call hlset([{'name': 'Visual', 'cleared': v:true}] + s:scrolled.visual)
   endif
@@ -323,7 +322,7 @@ function! s:EndScrolled(restore_cursor)
   let s:scrolled = {}
 endfunction
 
-" A typed key (or the first key of the mapping it triggers), before it is acted on.
+" A typed key (or the first key of the mapping it triggers), before it is acted on
 function! s:KeyWhileScrolled()
   if empty(s:scrolled) || v:event.typedchar ==# ''
     return
@@ -377,9 +376,9 @@ xnoremap <Esc>[1;9B G$
 " not work.
 inoremap <M-BS> <C-w>
 
-" Cmd + Backspace: delete back to the first non-blank character of the line, keeping the
-" indentation. If the cursor is already in the indentation (e.g. on a second press), delete back to
-" the start of the line instead. Deletes with <BS> rather than <C-u>, to prevent a leftover
+" Cmd + Backspace: deletes back to the first non-blank character of the line, keeping the
+" indentation. If the cursor is already in the indentation (e.g. on a second press), deletes back to
+" the start of the line instead. Deletes with `<BS>` rather than `<C-u>`, to prevent a leftover
 " character, and starts a new undo step first.
 function! s:DeleteToIndent()
   let before = strpart(getline('.'), 0, col('.') - 1)
@@ -388,9 +387,9 @@ function! s:DeleteToIndent()
 endfunction
 inoremap <expr> <Char-0x15> <SID>DeleteToIndent()
 
-" Shift + Left/Right: extend selection by one character (entering visual mode if not already
-" there). Uses the arrow keys rather than h/l so that they wrap to the previous/next line (see
-" whichwrap above).
+" Shift + Left/Right: extend selection by one character (entering visual mode if not already there).
+" Uses the arrow keys rather than h/l so that they wrap to the previous/next line (see whichwrap
+" above).
 nnoremap <S-Left>  v<Left>
 nnoremap <S-Right> v<Right>
 inoremap <S-Left>  <C-o>v<Left>
@@ -486,10 +485,10 @@ xnoremap <S-Tab> <gv
 inoremap <S-Tab> <C-d>
 
 " Command line (`:`, and also `/` and `?` searches): the same text editing shortcuts as in insert
-" mode, where the command line has an equivalent. Cmd + Backspace (Ctrl-U) and Ctrl-E already do
-" the same there by default.
+" mode, where the command line has an equivalent. Cmd + Backspace (Ctrl-U) and Ctrl-E already do the
+" same there by default.
 "
-" Alt + Left/Right: move back/forward a word, stopping where `b` and `w` do (the command line's own
+" Alt + Left/Right: moves back/forward a word, stopping where `b` and `w` do (the command line's own
 " Shift + Left/Right only stop at spaces).
 function! s:CmdWordLeft()
   let before = strpart(getcmdline(), 0, getcmdpos() - 1)
@@ -517,7 +516,7 @@ cnoremap <Esc>[1;9B <End>
 cnoremap <M-BS> <C-w>
 
 " When a command starting with `:` is pasted onto an empty `:` command line (as when copying a
-" command from elsewhere), drop the pasted `:`, as the command line already has one. A change
+" command from elsewhere), drops the pasted `:`, as the command line already has one. A change
 " counts as a paste if it takes an empty command line to more than one character at once, which
 " typing can't.
 function! s:DropPastedColon()
@@ -534,8 +533,8 @@ augroup pastedcolon
   autocmd CmdlineChanged : call s:DropPastedColon()
 augroup END
 
-" Continue a comment's leader (e.g. `//`) on the next line when pressing Enter in insert mode (r)
-" or o/O in normal mode (o).
+" Continue a comment's leader (e.g. `//`) on the next line when pressing Enter in insert mode (`r`)
+" or `o`/`O` in normal mode (`o`).
 augroup commentcontinue
   autocmd!
   autocmd FileType * setlocal formatoptions+=ro

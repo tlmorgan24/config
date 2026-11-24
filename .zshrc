@@ -80,15 +80,15 @@ export EDITOR=vim
 export VISUAL=vim
 
 # Use emacs-style line editing (e.g. ctrl+_ to undo, sent by cmd+z). Zsh picks vi mode instead if
-# $EDITOR or $VISUAL contains "vi" when it starts, which happens in shells started by programs that
-# inherited them from this file (e.g. VS Code opened with `code .`).
+# `$EDITOR` or `$VISUAL` contains "vi" when it starts, which happens in shells started by programs
+# that inherited them from this file (e.g. VS Code opened with `code .`).
 bindkey -e
 
 eval "$(starship init zsh)"  # After `brew install starship`
 
-# Succeed if exit status $1 means the command was suspended (e.g. with ctrl+z) rather than finished.
-# Such a status is 128 + the number of the signal that stopped it (e.g. 146 for SIGTSTP, number 18
-# on macOS).
+# Succeeds if exit status `$1` means the command was suspended (e.g. with ctrl+z) rather than
+# finished. Such a status is 128 + the number of the signal that stopped it (e.g. 146 for SIGTSTP,
+# number 18 on macOS).
 _is_suspended_status() {
   (( $1 > 128 )) && [[ ${signals[$1 - 127]} == (TSTP|TTIN|TTOU|STOP) ]]
 }
@@ -101,7 +101,7 @@ _starship_suspended_precmd() {
   local cmd_status=$?
   _starship_profile=
   _is_suspended_status $cmd_status && _starship_profile=--profile=suspended
-  return $cmd_status  # Leave $? as it was for any later precmd hooks.
+  return $cmd_status  # Leave `$?` as it was for any later precmd hooks.
 }
 
 precmd_functions+=(_starship_suspended_precmd)
@@ -130,8 +130,8 @@ alias v='pbpaste'
 # zcalc is a REPL calculator which removes the need for `echo $((...))`, whilst still being able to
 # work with the shell's variables, command substitution etc.
 autoload -U zcalc
-# So, simply execute `calc` to enter the zcalc REPL calculator (Ctrl-D to exit). Use -f to make
-# everything a float (prevent 3/4 = 0 etc).
+# So, simply execute `calc` to enter the zcalc REPL calculator (Ctrl-D to exit). Use `-f` to make
+# everything a float (prevent `3/4 = 0` etc).
 alias calc='zcalc -f'
 
 source "${${(%):-%x}:A:h}/.zsh/filesystem.zsh"
@@ -139,10 +139,10 @@ source "${${(%):-%x}:A:h}/.zsh/filesystem.zsh"
 # Replace BSD with GNU, where I prefer the GNU features (must have done `brew install coreutils`
 # first).
 #
-# -E to always use extended regex, gsed to allow e.g. -i without providing a backup file
+# `-E` to always use extended regex, gsed to allow e.g. `-i` without providing a backup file
 alias sed='gsed -E'
-alias head='ghead'  # For e.g. head -n -N file to get all except the last N lines
-# -P to always use PCRE (maximal regex features), ggrep to allow GNU-specific features (but still
+alias head='ghead'  # For e.g. `head -n -N file` to get all except the last N lines
+# `-P` to always use PCRE (maximal regex features), ggrep to allow GNU-specific features (but still
 # prefer rg most of the time).
 alias grep='ggrep -P'
 alias find='gfind'  # But still prefer fd most of the time.
@@ -159,20 +159,20 @@ ls() {
       args+=("$arg")
     fi
   done
-  # if --plain passed, --icons=auto gets overwritten by --icons=never
+  # If `--plain` passed, `--icons=auto` gets overwritten by `--icons=never`.
   command eza -1 --no-quotes --icons=auto "${args[@]}"
 }
 
 alias lst='ls --tree'
 
-# -P to always use PCRE (maximal regex features). Note fd does not support this, but still has most
-# features except backreferences & lookarounds.
+# `-P` to always use PCRE (maximal regex features). Note fd does not support this, but still has
+# most features except backreferences & lookarounds.
 alias rg='rg -P'
 
-# Add -v/--invert-match to fd (including bundles like -Hvtf). The helper uses fd itself to match, so
-# case sensitivity, basename/full-path matching, globs and --and keep their native meaning. It
-# subtracts NUL-delimited paths, never lines. Inverse output is plain paths; use ff/bf for shell
-# code. See .zsh/fd/fd-invert.py for supported options and tradeoffs.
+# Adds `-v`/`--invert-match` to fd (including bundles like `-Hvtf`). The helper uses fd itself to
+# match, so case sensitivity, basename/full-path matching, globs and `--and` keep their native
+# meaning. It subtracts NUL-delimited paths, never lines. Inverse output is plain paths; use ff/bf
+# for shell code. See .zsh/fd/fd-invert.py for supported options and tradeoffs.
 fd() {
   local arg
   for arg in "$@"; do
@@ -196,7 +196,7 @@ alias pip='pip3'
 
 # Usage: `goinit [directory [module name]]`
 #
-# Quickly initialise a Go program: mkcd into the directory, init a module there, create boilerplate
+# Quickly initialises a Go program: mkcd into the directory, init a module there, create boilerplate
 # main.go, and open in VS Code for you to edit and run. Directory defaults to CWD (pass "" to give a
 # module name without changing directory) and the module name defaults to draft. Aborts if main.go
 # already exists in the directory (should use `code .` to open existing project).
@@ -222,13 +222,13 @@ func main() {
 }
 EOF
 
-  code . -g main.go:6:30 # opens at end of line 6 (the Println line)
+  code . -g main.go:6:30 # Open at end of line 6 (the Println line).
 }
 
 # Usage: `pyinit [directory]`
 #
-# Quickly initialise a Python program: mkcd into the directory, create a .venv there, activate it in
-# the current shell, create boilerplate main.py, and open in VS Code for you to edit and run.
+# Quickly initialises a Python program: mkcd into the directory, create a .venv there, activate it
+# in the current shell, create boilerplate main.py, and open in VS Code for you to edit and run.
 # Directory defaults to CWD. Aborts if main.py or .venv already exists in the directory (should use
 # `code .` to open existing project).
 pyinit() {
@@ -252,12 +252,12 @@ if __name__ == "__main__":
     main()
 EOF
 
-  code . -g main.py:2:27 # opens at end of line 2 (the print line)
+  code . -g main.py:2:27 # Open at end of line 2 (the print line).
 }
 
-alias code='code -g' # to allow file:number syntax to open at specified line
+alias code='code -g' # To allow `file:number` syntax to open at specified line
 
-# Allow `vim file:number` to also open at specified line (alternative to `vim file +number`).
+# Allows `vim file:number` to also open at specified line (alternative to `vim file +number`).
 vim() {
   local -a args=()
   local arg
@@ -287,13 +287,13 @@ source "${${(%):-%x}:A:h}/.zsh/highlighting/context.zsh"
 source "${${(%):-%x}:A:h}/.zsh/cmdlog.zsh"
 
 # Programs like vim can change the cursor shape and leave it changed when they exit. Ghostty's shell
-# integration resets it to a line at each prompt, but VS Code's doesn't, so do that here (\e[5 q =
+# integration resets it to a line at each prompt, but VS Code's doesn't, so do that here (`\e[5 q` =
 # blinking line, matching Ghostty).
 if [[ "$TERM_PROGRAM" == vscode ]]; then
   _vscode_reset_cursor_precmd() {
     local cmd_status=$?
     print -n '\e[5 q'
-    return $cmd_status  # Leave $? as it was for any later precmd hooks.
+    return $cmd_status  # Leave `$?` as it was for any later precmd hooks.
   }
 
   precmd_functions+=(_vscode_reset_cursor_precmd)

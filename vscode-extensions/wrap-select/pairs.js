@@ -36,8 +36,8 @@ function brackets(text, from, to, pairs) {
   for (let i = from; i < to; i++) bracket(text, i, stack, pairs);
 }
 
-// Return the end of a string, even when it is unfinished. Its brackets always have their own stack;
-// a stray delimiter cannot consume an enclosing code pair.
+// Returns the end of a string, even when it is unfinished. Its brackets always have their own
+// stack; a stray delimiter cannot consume an enclosing code pair.
 function quoted(text, from, to, language, multiline, pairs, prose = false) {
   const ch = text[from];
   const triple = language === 'python' && text.slice(from, from + 3) === ch.repeat(3);
@@ -82,7 +82,7 @@ function lineEnd(text, from, to) {
   return end < 0 || end > to ? to : end;
 }
 
-// Replace continuation markers with spaces in a local copy, preserving every document offset. An
+// Replaces continuation markers with spaces in a local copy, preserving every document offset. An
 // unmarked line (including an empty one) ends the region.
 function lineComment(text, from, to, marker) {
   let end = lineEnd(text, from, to);
@@ -98,7 +98,7 @@ function lineComment(text, from, to, marker) {
   return { start: from + marker.length, end, body };
 }
 
-// Tags are scanned rather than matched with a flat regex so nested JSX expressions and > inside
+// Tags are scanned rather than matched with a flat regex so nested JSX expressions and `>` inside
 // quoted attributes do not end the opening tag early.
 function tagAt(text, from, to) {
   const head = text.slice(from, to).match(/^<(\/?)([A-Za-z][\w:.-]*)(?=[\s/>])/);
@@ -227,8 +227,8 @@ function findPairs(text, language = 'plaintext', markup = false) {
           language, inComment, local, prose);
         continue;
       }
-      // Avoid interpreting //, /*, quotes or brackets inside a JS regex as code. This is a lexical
-      // heuristic, not a JavaScript grammar parser.
+      // Avoid interpreting `//`, `/*`, quotes or brackets inside a JS regex as code. This is a
+      // lexical heuristic, not a JavaScript grammar parser.
       if (!inComment && (JS.has(language) || rawTag === 'script') && ch === '/') {
         const before = source.slice(from, i).trimEnd();
         if (!before || /[=(:,!&|?;{\[\n]$/.test(before)

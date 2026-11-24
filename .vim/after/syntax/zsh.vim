@@ -6,9 +6,9 @@
 " Commands: blue (the guide's colour for functions)
 hi! link zshCommands Function
 hi! link zshFunction Function
-" Vim's zsh syntax only knows the builtins (zshCommands above), so any other command is found by
-" its position: a word at the start of a line (unless the line before ends in a `\`), after `;` `|`
-" `&` `(` `{` or a backquote, after a case pattern's `)`, or after a keyword or precommand that's
+" Vim's zsh syntax only knows the builtins (zshCommands above), so any other command is found by its
+" position: a word at the start of a line (unless the line before ends in a `\`), after `;` `|` `&`
+" `(` `{` or a backquote, after a case pattern's `)`, or after a keyword or precommand that's
 " followed by a command (if, then, sudo etc), skipping any `var=value` assignments before it (whose
 " values are taken to have no brackets or backquotes, so that `x=$(cmd arg)` isn't taken as an
 " assignment followed by a command). A word followed by `)` without a space (e.g. b in a case
@@ -29,7 +29,7 @@ hi! link zshPrecommand zshPrecommandStyle
 syn keyword zshKeywordCommand return break continue export
 hi! link zshKeywordCommand Keyword
 hi! link zshTypes Keyword  " local, typeset etc, instead of yellow (types)
-" The in of a for loop (case's in is already a keyword).
+" The in of a for loop (case's in is already a keyword)
 syn match zshForIn '\v%(<%(for|foreach|select)\s+%(\h\w*\s+)+)@<=in>'
 hi! link zshForIn Keyword
 
@@ -53,15 +53,15 @@ hi! link zshAssignOperator Operator
 hi zshParameter guifg=#f5e0dc
 hi! link zshDereferencing zshParameter  " `$var`, `$1`, `$?` etc
 " `${var}`: the same regions as Vim's zsh syntax, but with the `${ }` as zshParameterDelim instead
-" of zshSubstDelim, which is also the `$( )` around `$(command)`. zshSubst comes last as Vim's
-" does, so that's the one used outside strings.
+" of zshSubstDelim, which is also the `$( )` around `$(command)`. zshSubst comes last as Vim's does,
+" so that's the one used outside strings.
 syn region zshSubstQuoted matchgroup=zshParameterDelim start='\${' skip='\\}' end='}'
     \ contains=@zshSubst,zshBrackets,zshQuoted fold
 syn region zshSubst matchgroup=zshParameterDelim start='\${' skip='\\}' end='}'
     \ contains=@zshSubst,zshBrackets,zshQuoted,zshString fold
 hi! link zshParameterDelim zshParameter
 " The inside of `${ }` (`$( )` and `$(( ))` are transparent, so take the colours of what's inside
-" them).
+" them)
 hi! link zshSubst zshParameter
 " Positional parameters (`$1`, `${1}`, `${1:-default}`, `$@`): maroon, italic (the guide's colour
 " for parameters, styled as VS Code does them in all languages). Defined after Vim's $variables and
@@ -80,7 +80,7 @@ hi! link zshPositionalSubst zshPositionalStyle
 hi! link zshSubstDelim Delimiter
 hi! link zshOldSubst NONE  " The inside of backquotes: as any other code, instead of as zshSubst
 " `<(command)`, `>(command)` and `=(command)` (`=(` only at the start of a word, as `var=(` is an
-" array): with the same delimiters, instead of `<` and `>` being redirections.
+" array): with the same delimiters, instead of `<` and `>` being redirections
 syn region zshProcessSubst matchgroup=zshSubstDelim transparent start='[<>](\|\%(^\|\s\)\@1<==(' skip='\\)' end=')'
     \ contains=TOP
 

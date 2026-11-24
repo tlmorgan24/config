@@ -1,6 +1,6 @@
 # Configure fzf.
 #
-# Without a --height, fzf uses the whole window, on the terminal's alternate screen (like vim and
+# Without a `--height`, fzf uses the whole window, on the terminal's alternate screen (like vim and
 # less), so resizing it works in any terminal, and closing it leaves the screen as it was. With one,
 # it draws below the prompt instead, where a resize leaves the terminal to rewrap or crop its old
 # frame, which fzf can't then find to clean up.
@@ -33,16 +33,16 @@ export FZF_TMUX_HEIGHT=100%
 
 # Usage: `_fzf_help <key> <description> [<key> <description> ...]`
 #
-# Put in $reply the fzf options to show the help for an fzf tool's keys at the top of its border, so
-# each tool lists its keys in the same place. fzf runs ~/.zsh/fzf/fzf-help.zsh for the label when it
-# starts and whenever the window is resized, to fit it to the width. The binding is added to (`+`)
-# any other `start` actions the tool has (e.g. `zi`'s). The command to print the label is also put
-# in $REPLY, for a tool whose help changes (e.g. `browse`'s).
+# Puts in `$reply` the fzf options to show the help for an fzf tool's keys at the top of its border,
+# so each tool lists its keys in the same place. fzf runs ~/.zsh/fzf/fzf-help.zsh for the label when
+# it starts and whenever the window is resized, to fit it to the width. The binding is added to
+# (`+`) any other `start` actions the tool has (e.g. `zi`'s). The command to print the label is also
+# put in `$REPLY`, for a tool whose help changes (e.g. `browse`'s).
 #
 # A description that depends on the tool's state (e.g. a toggle's, saying what pressing it switches
-# to) can instead be a variable, written `$name`, which <code> sets from the state (e.g. from files
-# the tool keeps it in), as fzf runs the code in a new shell before printing each label. The tool
-# then also binds the toggle's key to print the label again, with
+# to) can instead be a variable, written `$name`, which `<code>` sets from the state (e.g. from
+# files the tool keeps it in), as fzf runs the code in a new shell before printing each label. The
+# tool then also binds the toggle's key to print the label again, with
 # `--bind=<key>:+transform-border-label:$REPLY`. Set FZF_HELP_ACTIVE_KEYS in the code passed with
 # `-c` to colour matching keys as active.
 _fzf_help() {
@@ -66,15 +66,15 @@ _fzf_help() {
   )
 }
 
-# Put in $reply the fzf options for ctrl+s to cycle the search mode between fuzzy, words (each word
-# exact, in any order), phrase (the whole query exact, spaces included), and regex. Ctrl+i toggles
-# case insensitivity (on by default). The shared collector keeps the source streaming independently
-# of query reloads; matching snapshots uses fzf's native matcher normally, its filter mode for
-# case-sensitive matches, and ripgrep for regex. Search fields are the original TSV fields. Passing
-# regexes to fd would mean another implementation and repeat traversals while typing; filtering
-# cached rows shares the syntax across tools, at the cost of keeping a second copy of the source in
-# memory. Ctrl+i and Tab are the same terminal key, so browse uses Ctrl+Space to mark entries
-# instead.
+# Puts in `$reply` the fzf options for ctrl+s to cycle the search mode between fuzzy, words (each
+# word exact, in any order), phrase (the whole query exact, spaces included), and regex. Ctrl+i
+# toggles case insensitivity (on by default). The shared collector keeps the source streaming
+# independently of query reloads; matching snapshots uses fzf's native matcher normally, its filter
+# mode for case-sensitive matches, and ripgrep for regex. Search fields are the original TSV fields.
+# Passing regexes to fd would mean another implementation and repeat traversals while typing;
+# filtering cached rows shares the syntax across tools, at the cost of keeping a second copy of the
+# source in memory. Ctrl+i and Tab are the same terminal key, so browse uses Ctrl+Space to mark
+# entries instead.
 _fzf_search() {
   python3 "$HOME/.zsh/fzf/fzf-search.py" run "$@"
 }
@@ -105,12 +105,12 @@ _fzf_search_mode_opts() {
 # field). `--bind=start:change-nth(1)` overrides zoxide's default fzf config to ensure fzf searches
 # the new 1st field.
 #
-# --no-sort prevents fzf from reordering the inputs based on fuzzy match score, because zoxide
+# `--no-sort` prevents fzf from reordering the inputs based on fuzzy match score, because zoxide
 # already passes the directories in its ranked order, and fzf's fuzzy score reordering would not
-# consider the original ranking. --exact prevents fuzzy search, i.e., must be a substring rather
-# than subsequence. This is needed because, with --no-sort, fzf will not change the ranking based on
-# search likelihood. E.g. if have folders called "Downloads" and "was", with "Downloads" ranking
-# higher, typing "was" (without --exact) would still match "Downloads" (because it still has the
+# consider the original ranking. `--exact` prevents fuzzy search, i.e., must be a substring rather
+# than subsequence. This is needed because, with `--no-sort`, fzf will not change the ranking based
+# on search likelihood. E.g. if have folders called "Downloads" and "was", with "Downloads" ranking
+# higher, typing "was" (without `--exact`) would still match "Downloads" (because it still has the
 # "was" subsequence), and "Downloads" would still take priority as a match, even though "was" is
 # unlikely to refer to "Downloads".
 #

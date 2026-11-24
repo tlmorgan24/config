@@ -184,7 +184,7 @@ func htmlInlineJavaScript(attrs map[string]string) bool {
 // escaped and double-escaped states affect which end tag counts. See
 // https://html.spec.whatwg.org/multipage/parsing.html#script-data-state.
 func htmlRawEnd(lower string, i int, name string) int {
-	state := 0 // script data, escaped, double escaped
+	state := 0 // Script data, escaped, double escaped
 	closing := "</" + name
 	boundary := func(end int) bool {
 		return end == len(lower) || scan.Space(lower[end]) || lower[end] == '>' || lower[end] == '/'
@@ -220,8 +220,8 @@ func htmlRawEnd(lower string, i int, name string) int {
 	return i
 }
 
-// Legacy HTML comment wrappers have different JS lexical rules. Preserve those script bodies, while
-// still locating their HTML end tags correctly.
+// Legacy HTML comment wrappers have different JS lexical rules. Preserves those script bodies,
+// while still locating their HTML end tags correctly.
 func htmlLegacyScript(body string) bool {
 	if strings.Contains(body, "<!--") {
 		return true

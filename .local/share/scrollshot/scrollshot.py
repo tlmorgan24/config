@@ -98,8 +98,8 @@ if a.out.lower().endswith(".pdf") and a.page.lower() != "max":
         sys.exit("--page must be one of a3, a4, a5, letter, legal, max, "
                  "or positive finite WxH in mm (e.g. 200x300)")
 
-# -A/-B/-C hand the finished capture to the separate `reslice` command. Check everything up front so
-# a problem doesn't cost you a capture.
+# `-A`/`-B`/`-C` hand the finished capture to the separate `reslice` command. Check everything up
+# front so a problem doesn't cost you a capture.
 reslice_cmd = None
 use_reslice = a.before is not None or a.after is not None or a.around is not None
 if use_reslice:
@@ -119,8 +119,8 @@ if use_reslice:
                  "(and: pip install pymupdf numpy)")
 
 # Shared JS helpers. `up(e)` returns the nearest scrollable ancestor of e (or e itself). html/body
-# are mapped to document.scrollingElement, because page scrolling normally has overflow:visible and
-# would otherwise never be detected.
+# are mapped to document.scrollingElement, because page scrolling normally has `overflow:visible`
+# and would otherwise never be detected.
 SCROLL_JS = """
 var DOC = document.scrollingElement || document.documentElement;
 function isS(e) {
@@ -136,7 +136,7 @@ function up(e) {
 """
 
 # Temporary style that hides every scrollbar (standard property + WebKit pseudo-element). Removed
-# again in cleanup().
+# again in `cleanup()`.
 HIDE_SB_JS = """
   if (!document.getElementById('__nosb')) {
     var s = document.createElement('style');
@@ -150,7 +150,7 @@ HIDE_SB_JS = """
 
 
 def run_js(src, fatal=True):
-    """Run JavaScript in Safari's front tab, return the result string."""
+    """Runs JavaScript in Safari's front tab, returns the result string."""
     r = subprocess.run(
         ["osascript", "-e", "on run argv",
          "-e", 'tell application "Safari" to do JavaScript (item 1 of argv) '
@@ -175,7 +175,7 @@ def run_js(src, fatal=True):
 
 
 def js(code, pre=False, _fatal=True, **vars):
-    """Run `code` (a function body using `return`) in the page; returns decoded JSON.
+    """Runs `code` (a function body using `return`) in the page; returns decoded JSON.
     Keyword args are injected as JS variables. pre=True adds SCROLL_JS helpers."""
     decl = "".join(f"var {k}={json.dumps(v)};" for k, v in vars.items())
     src = ("JSON.stringify((function(){" + decl + (SCROLL_JS if pre else "") +
@@ -187,7 +187,7 @@ def js(code, pre=False, _fatal=True, **vars):
 
 
 # Exact frame of Safari's web view via the Accessibility API (global screen points, top-left origin:
-# the same space screencapture -R uses).
+# the same space `screencapture -R` uses).
 JXA = """
 (function () {
   var se = Application('System Events');
@@ -226,7 +226,7 @@ def webview_frame():
 
 
 def cleanup():
-    """Restore everything we touched in the page (best effort, never fatal)."""
+    """Restores everything we touched in the page (best effort, never fatal)."""
     js("""
       var ns = document.getElementById('__nosb');
       if (ns) ns.remove();
@@ -252,7 +252,7 @@ def cleanup():
 subprocess.run(["osascript", "-e", 'tell application "Safari" to activate'])
 time.sleep(0.5)
 
-# ---- find the scrollable element and store it in window.__t ----
+# Find the scrollable element and store it in `window.__t`.
 if a.click:
     js("""
       window.__t = null; window.__done = false;
@@ -310,8 +310,8 @@ def alive():
 
 
 def settle(target):
-    """Scroll to target and wait until scrollTop/scrollHeight stop changing.
-    Returns (scrollTop, scrollHeight, clientHeight) as actually reached."""
+    """Scrolls to target and waits until scrollTop/scrollHeight stop changing.
+    Returns `(scrollTop, scrollHeight, clientHeight)` as actually reached."""
     js("window.__t.scrollTop = target; return 1;", target=target)
     prev = None
     for _ in range(10):
@@ -371,7 +371,7 @@ try:
                  f"in the viewport ({g['iw']}x{g['ih']} px). Enlarge the Safari window "
                  "or zoom out (Cmd -) and try again.")
 
-    # ---- map the area to screen points ----
+    # Map the area to screen points.
     fr = webview_frame()
     zoom = None
     if fr:
@@ -425,7 +425,7 @@ try:
                 sys.exit("The content kept moving while capturing; try again.")
 
             img = Image.open(path).convert("RGB")
-            scale = img.height / hc               # image px per CSS px
+            scale = img.height / hc               # Image px per CSS px
             at_end = st + ch >= sh - 0.5
             top_px = max(0, round((covered - st - d) * scale))
             bot_px = img.height if at_end else round((hc - m) * scale)
@@ -490,11 +490,11 @@ if a.out.lower().endswith(".pdf"):
     def png_bytes(im):
         b = io.BytesIO(); im.save(b, "PNG"); return b.getvalue()
 
-    # With -A/-B/-C the capture is first written as one tall page ("max"), then re-paginated to the
-    # requested page size by `reslice`.
+    # With `-A`/`-B`/`-C` the capture is first written as one tall page ("max"), then re-paginated
+    # to the requested page size by `reslice`.
     pg = "max" if use_reslice else a.page.lower()
     if pg == "max":
-        # one page sized like the capture (1 CSS px = 1 pt), split only when exceeding the ~14400 pt
+        # One page sized like the capture (1 CSS px = 1 pt), split only when exceeding the ~14400 pt
         # page limit of PDF viewers
         max_rows = int(14000 * scale)
         pages = [png_bytes(res.crop((0, t, res.width, min(t + max_rows, res.height))))
@@ -503,8 +503,8 @@ if a.out.lower().endswith(".pdf"):
         layout = img2pdf.get_fixed_dpi_layout_fun((dpi, dpi))
     else:
         pw, ph = img2pdf.mm_to_pt(pw_mm), img2pdf.mm_to_pt(ph_mm)
-        rows = int(res.width * ph / pw)              # image rows per page
-        bg = res.getpixel((0, res.height - 1))       # pad last page with edge colour
+        rows = int(res.width * ph / pw)              # Image rows per page
+        bg = res.getpixel((0, res.height - 1))       # Pad last page with edge colour.
         pages = []
         for t in range(0, res.height, rows):
             chunk = res.crop((0, t, res.width, min(t + rows, res.height)))

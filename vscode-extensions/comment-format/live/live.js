@@ -13,7 +13,7 @@ function moveOffset(offset, changes, right = true) {
   return offset + delta;
 }
 
-// Anchor edits to the actual comment characters, leaving words untouched. Changing only the gaps
+// Anchors edits to the actual comment characters, leaving words untouched. Changing only the gaps
 // lets VS Code track the caret atomically with the edit, even when typing reaches the UI before its
 // extension-host event.
 function spacingChanges(before, after, base, marker, beforeSpans, afterSpans) {
@@ -89,7 +89,7 @@ class LiveReflow {
       && vscode.workspace.getConfiguration("commentFormat", document).get("liveReflow", false);
   }
 
-  // Cancel queued work and invalidate in-flight results; no idle-time delay.
+  // Cancels queued work and invalidates in-flight results; no idle-time delay.
   cancel(state) {
     clearTimeout(state.scheduledReflow);
     state.scheduledReflow = null;

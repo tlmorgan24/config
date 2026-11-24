@@ -31,15 +31,15 @@ const (
 //	id<TAB>time<TAB>status<TAB>command
 //
 // Newlines in a command are shown as ↵ (and tabs as spaces) so each command stays on one line;
-// `cmdlog get <id>` then gives back the command exactly as typed. With --here, only commands run in
-// the current directory are included. Commands are coloured as zsh colours them if
-// $CMDLOG_HIGHLIGHT is set (see highlight.go).
+// `cmdlog get <id>` then gives back the command exactly as typed. With `--here`, only commands run
+// in the current directory are included. Commands are coloured as zsh colours them if
+// `$CMDLOG_HIGHLIGHT` is set (see highlight.go).
 func search(args []string) error {
 	dir := "" // Empty means any directory.
 	switch {
 	case len(args) == 1 && args[0] == "--here":
-		// Getwd gives $PWD when it's valid, so this matches the directory zsh recorded (e.g. /tmp,
-		// not /private/tmp).
+		// Getwd gives `$PWD` when it's valid, so this matches the directory zsh recorded (e.g.
+		// /tmp, not /private/tmp).
 		wd, err := os.Getwd()
 		if err != nil {
 			return err
@@ -95,7 +95,7 @@ func search(args []string) error {
 }
 
 // show prints a command's details, then its output (for fzf's preview). The command is coloured as
-// zsh colours it if $CMDLOG_HIGHLIGHT is set (see highlight.go).
+// zsh colours it if `$CMDLOG_HIGHLIGHT` is set (see highlight.go).
 func show(args []string) error {
 	db, id, err := openForID(args)
 	if err != nil {

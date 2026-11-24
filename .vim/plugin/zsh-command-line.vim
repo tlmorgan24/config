@@ -4,8 +4,8 @@ vim9script
 # file (its aliases, function names and options, which decide the colours) in
 # $ZSH_HIGHLIGHT_CONTEXT, and Vim keeps ~/.zsh/highlighting/highlight-commands.zsh running with it
 # for the whole edit, asking it for the colours after each change. These are laid over the text as
-# text properties, replacing Vim's own zsh syntax colours (which still show if the highlighter
-# can't run).
+# text properties, replacing Vim's own zsh syntax colours (which still show if the highlighter can't
+# run).
 #
 # As zsh does, Vim waits for the colours before redrawing (~8ms for a typical command line), so
 # they're never a keystroke behind. If they ever take longer than 50ms, it stops waiting so that
@@ -30,8 +30,8 @@ def Start()
   bufnr = bufnr()
   const job = job_start(
     ['zsh', '-f', expand('~/.zsh/highlighting/highlight-commands.zsh'), '--ranges', context],
-    # A reply that ch_read() in Request() gave up waiting for comes here instead (Vim drops it if
-    # there's no callback).
+    # A reply that `ch_read()` in `Request()` gave up waiting for comes here instead (Vim drops it
+    # if there's no callback).
     {mode: 'nl', err_io: 'null', out_cb: (_, reply) => Receive(reply)}
   )
   if job_status(job) != 'run'
@@ -52,7 +52,7 @@ def Changed()
   endif
 enddef
 
-# Send the buffer to the highlighter, and apply the colours in its reply if it arrives within
+# Sends the buffer to the highlighter, and applies the colours in its reply if it arrives within
 # `timeout` milliseconds (otherwise once it does).
 def Request(timeout: number)
   if ch_status(channel) != 'open'
@@ -64,13 +64,13 @@ def Request(timeout: number)
   ch_sendraw(channel, $"{len(lines)}\n" .. join(lines, "\n") .. "\n")
   pending = true
   const reply = ch_read(channel, {timeout: timeout})
-  # Otherwise it's late, and goes to Receive() via the channel's callback when it arrives.
+  # Otherwise it's late, and goes to `Receive()` via the channel's callback when it arrives.
   if reply != ''
     Receive(reply)
   endif
 enddef
 
-# Handle a reply from the highlighter.
+# Handles a reply from the highlighter.
 def Receive(reply: string)
   pending = false
   if getbufvar(bufnr, 'changedtick') == sent_tick
@@ -80,7 +80,7 @@ def Receive(reply: string)
   endif
 enddef
 
-# Colour the buffer as given by a reply from the highlighter (see highlight-commands.zsh for its
+# Colours the buffer as given by a reply from the highlighter (see highlight-commands.zsh for its
 # format).
 def Apply(reply: string)
   const ranges = split(reply)
@@ -99,8 +99,8 @@ def Apply(reply: string)
       lnum = row
       text = getbufline(bufnr, lnum)[0]
     endif
-    # The highlighter counts characters (code points, so composing characters separately), where
-    # Vim counts bytes.
+    # The highlighter counts characters (code points, so composing characters separately), where Vim
+    # counts bytes.
     const start = byteidxcomp(text, str2nr(fields[1]))
     const end = byteidxcomp(text, str2nr(fields[2]))
     if start < 0 || end < 0
@@ -117,7 +117,7 @@ def Apply(reply: string)
   endfor
 enddef
 
-# Return the text property type for a zle highlight spec (e.g. `fg=#cba6f7,italic`), creating it
+# Returns the text property type for a zle highlight spec (e.g. `fg=#cba6f7,italic`), creating it
 # the first time.
 def Type(spec: string): string
   if !has_key(types, spec)

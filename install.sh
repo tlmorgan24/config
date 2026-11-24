@@ -85,16 +85,16 @@ brew install python  # But executable is python3 (I alias it back to python in .
 
 # Go packages
 #
-# required for debugging Go programs in VS Code
+# Required for debugging Go programs in VS Code
 go install -v github.com/go-delve/delve/cmd/dlv@latest
-go install github.com/segmentio/golines@latest # for line wrapping
+go install github.com/segmentio/golines@latest # For line wrapping
 
 # Python packages used for the tools in this repo
 pip3 install pillow
 pip3 install img2pdf
 
 # Coding agents
-brew install --cask claude-code  # but command is just `claude`
+brew install --cask claude-code  # But command is just `claude`.
 #brew install --cask codex
 
 # My preferred font (alternative: `brew install --cask font-fira-code-nerd-font`)
@@ -108,7 +108,7 @@ brew install --cask kitty
 brew install starship
 
 # My preferred IDE
-brew install --cask visual-studio-code  # open with `code` command
+brew install --cask visual-studio-code  # Open with `code` command.
 # Install VS Code extensions (strip comments and blank lines, then install each ID). Must come after
 # installation of VS Code.
 sed -e 's/#.*//' -e 's/[[:space:]]//g' "$script_dir/vscode-extensions.txt" | grep . \

@@ -36,9 +36,9 @@ keybind = cmd+e=text:\x1b[101;9u
 keybind = cmd+s=text:\x1b[115;9u
 
 # Intention: copy command-line program's current selection to clipboard (would use cmd+c, but
-# Ghostty already uses this to copy its OWN selection, e.g. following mouse drag). cmd+shift+c
-# would technically be 10u (9u is for cmd+c), but I still expect programs to expect cmd+c, hence
-# use of 9u here.
+# Ghostty already uses this to copy its OWN selection, e.g. following mouse drag). cmd+shift+c would
+# technically be 10u (9u is for cmd+c), but I still expect programs to expect cmd+c, hence use of 9u
+# here.
 keybind = cmd+shift+c=text:\x1b[99;9u
 keybind = cmd+x=text:\x1b[120;9u
 

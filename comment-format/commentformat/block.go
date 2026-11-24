@@ -112,7 +112,7 @@ func DelimitedRegion(
 	if decorated {
 		b.Prefix = "*"
 	} else if strings.HasSuffix(b.Indent, " ") {
-		// Keep one separator space as prose indentation, just like // comments.
+		// Keep one separator space as prose indentation, just like `//` comments.
 		b.Indent = strings.TrimSuffix(b.Indent, " ")
 	}
 	firstEnd := len(openingLine)
@@ -165,7 +165,7 @@ func DelimitedRegion(
 	return r
 }
 
-// normalized runs share the existing prose parser. Tags and fenced examples form protected
+// Normalized runs share the existing prose parser. Tags and fenced examples form protected
 // boundaries, so prose cannot be joined into documentation syntax.
 func (b *CommentBody) runs() []Region {
 	if b.Verbatim {
@@ -244,7 +244,7 @@ func (b *CommentBody) line(number int) *BodyLine {
 	return &b.Lines[i]
 }
 
-// Reserve any extra width occupied by an opening or closing delimiter. Body rendering can then
+// Reserves any extra width occupied by an opening or closing delimiter. Body rendering can then
 // reuse the same width calculation for every physical line.
 func (b *CommentBody) options(options Options) Options {
 	before, after := 0, 0

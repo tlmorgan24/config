@@ -12,7 +12,7 @@ fi
 if [[ -n "$_cmdlog_secret" ]]; then
   # zsh prints PROMPT_EOL_MARK and padding before precmd to preserve output without a final newline.
   # End output capture before that housekeeping, whose carriage returns would otherwise erase the
-  # last line in the preview. %{...%} keeps our invisible marker out of zsh's prompt width
+  # last line in the preview. `%{...%}` keeps our invisible marker out of zsh's prompt width
   # calculation. Preserve a custom or empty eol mark.
   typeset _cmdlog_prompt_marker=$'%{\e]7777;'"$_cmdlog_secret;prompt"$'\a%}'
   if [[ ${PROMPT_EOL_MARK-} != "$_cmdlog_prompt_marker"* ]]; then
@@ -22,7 +22,7 @@ if [[ -n "$_cmdlog_secret" ]]; then
 
   # Percent-encodes the characters that can't appear inside a marker: ';' separates its fields, BEL
   # ends it, ESC could start another escape sequence, and the terminal would turn a newline into
-  # \r\n. Result goes in $REPLY.
+  # `\r\n`. Result goes in `$REPLY`.
   _cmdlog_encode() {
     REPLY=${1//\%/%25}
     REPLY=${REPLY//;/%3B}
@@ -32,7 +32,7 @@ if [[ -n "$_cmdlog_secret" ]]; then
     REPLY=${REPLY//$'\r'/%0D}
   }
 
-  # Run just before each command, with $1 as the command exactly as typed.
+  # Runs just before each command, with `$1` as the command exactly as typed.
   _cmdlog_preexec() {
     local REPLY dir
     _cmdlog_encode "$PWD"
@@ -42,16 +42,16 @@ if [[ -n "$_cmdlog_secret" ]]; then
     _cmdlog_running=1
   }
 
-  # Run just before each prompt, so $? is still the exit status of the command that just finished.
-  # Also run before the first prompt, and after pressing enter on an empty line, when no command
-  # ran.
+  # Runs just before each prompt, so `$?` is still the exit status of the command that just
+  # finished. Also runs before the first prompt, and after pressing enter on an empty line, when no
+  # command ran.
   _cmdlog_precmd() {
     local cmd_status=$?
     if (( _cmdlog_running )); then
       print -rn -- $'\e]7777;'"$_cmdlog_secret;end;$cmd_status"$'\a'
       _cmdlog_running=0
     fi
-    # Leave $? as it was for the other precmd hooks (e.g. starship's, which shows the status).
+    # Leave `$?` as it was for the other precmd hooks (e.g. starship's, which shows the status).
     return $cmd_status
   }
 
@@ -75,7 +75,7 @@ if (( $+commands[cmdlog] )); then
     # Pressing ctrl+r again toggles between all commands and only those run in the current directory
     # (like atuin), and ctrl+t toggles colouring the list's commands. Both reload the list. The
     # header shows which directory is shown, and the help colours enabled toggles green (see
-    # _fzf_help). In $CMDLOG_HISTORY_STATE, `here` exists while it's this directory, and `colour`
+    # _fzf_help). In `$CMDLOG_HISTORY_STATE`, `here` exists while it's this directory, and `colour`
     # while colouring. (fzf runs this in a new shell, in this directory. The header is set with the
     # `:` form, as the last action, so a directory name containing brackets can't break it. Setting
     # CMDLOG_HIGHLIGHT to nothing stops cmdlog colouring.)
@@ -90,10 +90,10 @@ if (( $+commands[cmdlog] )); then
     local FZF_OPTS=(  # fzf options specific to this widget, in addition to FZF_DEFAULT_OPTS
       --delimiter=$'\t'  # cmdlog search gives `id<TAB>time<TAB>status<TAB>command`.
       --with-nth=2..  # Hide the id.
-      # Only search the command (fields counted after --with-nth, so the 3rd shown field).
+      # Only search the command (fields counted after `--with-nth`, so the 3rd shown field).
       --nth=3..
       --accept-nth=1  # Only output the id.
-      --ansi  # Preserve colours
+      --ansi  # Preserve colours.
       --scheme=history
       --layout=default  # Newest commands nearest the command line
       --preview='cmdlog show {1}'
@@ -131,7 +131,7 @@ if (( $+commands[cmdlog] )); then
       (( colour_rows )) || source='CMDLOG_HIGHLIGHT= cmdlog search'
       id=$(_fzf_search "$source" 4.. history "${FZF_OPTS[@]}")
       if [[ -n "$id" ]]; then
-        LBUFFER+=$(cmdlog get "$id")  # Leaves the cursor after the inserted command
+        LBUFFER+=$(cmdlog get "$id")  # Leave the cursor after the inserted command.
       fi
     } always {
       command rm -f -- $context

@@ -16,10 +16,10 @@
 // imply, which can then be changed as usual: `rebase main` makes main the base, and `rebase --onto
 // main feature` also makes the cutoff where the current branch meets feature. Without them, the
 // rebase starts just below the oldest commit marked or moved, rather than at the branch's upstream
-// as `git rebase` does. -i is accepted out of habit, as the rebase is always interactive.
+// as `git rebase` does. `-i` is accepted out of habit, as the rebase is always interactive.
 //
 // Once confirmed, the todo list is handed to `git rebase -i --autostash` (through
-// $GIT_SEQUENCE_EDITOR), so git carries out the rebase as usual: stopping at edits and conflicts
+// `$GIT_SEQUENCE_EDITOR`), so git carries out the rebase as usual: stopping at edits and conflicts
 // for `git rebase --continue` or `git rebase --abort`.
 //
 // Built under the name pick, the same program is an interactive `git cherry-pick` instead (see
@@ -69,8 +69,8 @@ func main() {
 	os.Exit(status)
 }
 
-// parseArgs returns the base (--onto) and upstream given as `git rebase` arguments ("" for each one
-// not given), and whether the arguments are ones this accepts.
+// parseArgs returns the base (`--onto`) and upstream given as `git rebase` arguments ("" for each
+// one not given), and whether the arguments are ones this accepts.
 func parseArgs(args []string) (onto, upstream string, ok bool) {
 	for i := 0; i < len(args); i++ {
 		switch arg := args[i]; {
@@ -81,7 +81,7 @@ func parseArgs(args []string) (onto, upstream string, ok bool) {
 		case strings.HasPrefix(arg, "--onto="):
 			onto = strings.TrimPrefix(arg, "--onto=")
 		case strings.HasPrefix(arg, "-") || upstream != "":
-			// Including git's <branch>, as switching to the branch first does the same.
+			// Including git's `<branch>`, as switching to the branch first does the same.
 			return "", "", false
 		default:
 			upstream = arg
@@ -138,10 +138,10 @@ func checkRepo(verb string) error {
 }
 
 // preset sets the base and cutoff that `git rebase [--onto <onto>] <upstream>` implies, as if the
-// user had chosen them, so they can be changed as usual. Without --onto, upstream is the base (like
-// b on it), so the branch moves onto it, or (if it's on the branch) the rebase stops there. With
-// --onto, onto is the base, and the cutoff is where the branch meets upstream, as git rebases the
-// commits that upstream doesn't contain.
+// user had chosen them, so they can be changed as usual. Without `--onto`, upstream is the base
+// (like b on it), so the branch moves onto it, or (if it's on the branch) the rebase stops there.
+// With `--onto`, onto is the base, and the cutoff is where the branch meets upstream, as git
+// rebases the commits that upstream doesn't contain.
 func (h *history) preset(p *plan, onto, upstream string) error {
 	if upstream == "" {
 		return nil
@@ -176,7 +176,7 @@ func (h *history) preset(p *plan, onto, upstream string) error {
 	}
 	switch i := p.index(base.hash); {
 	case i == n:
-		// The same as no --onto, so it's a base that stops the rebase.
+		// The same as no `--onto`, so it's a base that stops the rebase.
 		return checkPreset(p, "base", base)
 	case i >= 0 && i < n:
 		return fmt.Errorf(
