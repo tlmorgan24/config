@@ -1,4 +1,4 @@
-const { analyzed } = require("./test-support.test.cjs");
+const { analyzed } = require("../test-support.test.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -293,7 +293,7 @@ for (const [language, input] of [
 ]) test(`${language}: actions respect lexical exclusions`, () => assert.equal(enter(input, language), null));
 
 test("a registry alias receives the same editing behavior without action registration changes", () => {
-  const { languages } = require("./test-support.test.cjs");
+  const { languages } = require("../test-support.test.cjs");
   languages.custom = languages.javascript;
   assert.equal(enter("// 1. hello|", "custom"), "// 1. hello\n// 2. ");
   delete languages.custom;

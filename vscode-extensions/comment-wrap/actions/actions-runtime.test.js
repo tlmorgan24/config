@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const test = require("node:test");
-const { analyze } = require("./test-support.test.cjs");
+const { analyze } = require("../test-support.test.cjs");
 
 function harness() {
   class Position {
@@ -86,7 +86,7 @@ test("repeated Enter waits for preceding edits before planning the next keypress
 });
 
 test("Enter uses the VS Code indentation preference for the document's language", async () => {
-  const manifest = require("./package.json");
+  const manifest = require("../package.json");
   assert.equal(manifest.contributes.configuration.properties["commentWrap.indentSize"].scope, "language-overridable");
   const indentSizes = { python: 4, shellscript: 6 };
   for (const [languageId, indentSize] of Object.entries(indentSizes)) {

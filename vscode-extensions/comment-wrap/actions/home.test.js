@@ -1,4 +1,4 @@
-const { analyze } = require("./test-support.test.cjs");
+const { analyze } = require("../test-support.test.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");

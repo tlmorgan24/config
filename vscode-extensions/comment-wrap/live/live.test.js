@@ -9,7 +9,7 @@ const vm = require("node:vm");
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "comment-live-test-"));
 const binary = path.join(temp, "live-comment-wrap");
 execFileSync("go", ["build", "-o", binary, "./cmd/live-comment-wrap"], {
-  cwd: path.resolve(__dirname, "../../comment-wrap"),
+  cwd: path.resolve(__dirname, "../../../comment-wrap"),
 });
 after(() => fs.rmSync(temp, { recursive: true, force: true }));
 
@@ -96,7 +96,7 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
   let delayed = null;
   const controller = new context.module.exports.LiveReflow(async (_document, request) => {
     calls.push(request);
-    const result = JSON.parse(execFileSync(binary, [], { input: JSON.stringify(request), encoding: "utf8", env: { ...process.env, COMMENT_WRAP_CONFIG: path.resolve(__dirname, "../../comment-wrap/config.jsonc") } }));
+    const result = JSON.parse(execFileSync(binary, [], { input: JSON.stringify(request), encoding: "utf8", env: { ...process.env, COMMENT_WRAP_CONFIG: path.resolve(__dirname, "../../../comment-wrap/config.jsonc") } }));
     if (delayed) await delayed;
     return result;
   }, () => ({ [language]: { width, tabWidth: 4, minColWidth: 8, tableGap } }), (error) => { throw error; });
@@ -129,10 +129,10 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
         } },
       }),
     };
-    vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, "actions.js"), "utf8"), continuationContext);
+    vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, "../actions/actions.js"), "utf8"), continuationContext);
     continuationContext.module.exports.configure({
       enabled: () => true,
-      analyze: (doc) => JSON.parse(execFileSync(binary, [], { input: JSON.stringify({ operation: "analyze", source: doc.getText(), language: doc.languageId, width, tabWidth: 4, minColWidth: 8, tableGap }), encoding: "utf8", env: { ...process.env, COMMENT_WRAP_CONFIG: path.resolve(__dirname, "../../comment-wrap/config.jsonc") } })),
+      analyze: (doc) => JSON.parse(execFileSync(binary, [], { input: JSON.stringify({ operation: "analyze", source: doc.getText(), language: doc.languageId, width, tabWidth: 4, minColWidth: 8, tableGap }), encoding: "utf8", env: { ...process.env, COMMENT_WRAP_CONFIG: path.resolve(__dirname, "../../../comment-wrap/config.jsonc") } })),
       protectEnter: (doc, edit) => controller.protectEnter(doc, edit),
     });
     continuationContext.module.exports.activate({ subscriptions: [] });

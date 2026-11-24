@@ -43,12 +43,12 @@ function harness() {
       processes.push({ args, finish: (text) => callback(null, text, "") });
       return { stdin: { on() {}, end() {} } };
     } },
-    "./live-formatter": { LiveFormatter: class { run() { return Promise.resolve({ scanners: ["go", "python"] }); } } },
+    "./live/live-formatter": { LiveFormatter: class { run() { return Promise.resolve({ scanners: ["go", "python"] }); } } },
     "./engine": { CommentEngine: class {
       constructor(_formatter, languageFor) { this.languageFor = languageFor; }
       reset() {} close() {} analyze() {} run() {}
     } },
-    "./live": { LiveReflow: class {
+    "./live/live": { LiveReflow: class {
       constructor(_run, getLanguages) { liveLanguages = getLanguages; this.states = new Map(); }
       reset() {} close() {} leave() {} selected() {} changed() {} protectEnter() {}
     } },
@@ -57,7 +57,7 @@ function harness() {
       if (configError) throw new Error(configError);
       return languages;
     } },
-    "./actions": { configure: (services) => { actionServices = services; }, activate() {} },
+    "./actions/actions": { configure: (services) => { actionServices = services; }, activate() {} },
   };
   const context = { process: { env: {} }, module: { exports: {} }, require: (id) => modules[id] || require(id) };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "extension.js"), "utf8"), context);

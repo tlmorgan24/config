@@ -4,8 +4,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { performance } = require("node:perf_hooks");
 const test = require("node:test");
-const { binary } = require("./test-support.test.cjs");
-const { LiveFormatter } = require("./live-formatter");
+const { binary } = require("../test-support.test.cjs");
+const { LiveFormatter } = require("../live/live-formatter");
 
 // Exercise the real IPC boundary and JS edit planner. Diagnostics are timings,
 // not pass/fail thresholds: machine load must not make correctness tests flaky.
@@ -19,7 +19,7 @@ test("Enter/Backspace latency through the persistent helper and edit planner", a
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, filename), "utf8"), context);
     return context.module.exports;
   };
-  const { CommentEngine } = load("engine.js");
+  const { CommentEngine } = load("../engine.js");
   const { planEnter, planBackspace } = load("actions.js");
   // Concurrent test files also build helpers; allow startup under that load.
   // Measurements begin only after the capabilities request has warmed it.

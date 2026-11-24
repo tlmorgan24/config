@@ -519,7 +519,7 @@ When reflowing, ensure that the new lines (which should be part of the same para
 
 #### On enter/delete
 
-The Comment Wrap extension defines comment-aware actions in `vscode-extensions/comment-wrap/actions.js`. 
+The Comment Wrap extension defines comment-aware actions in `vscode-extensions/comment-wrap/actions/actions.js`.
 
 * Enter preserves the indentation of the current comment marker and the alignment of the *text* with respect to the comment marker. For example, `//   hello|`, then enter, creates the new line, `//   |` (where `|` represents the cursor).
 * Enter at the end of a comment ending in `:` indents beyond its text by `commentWrap.indentSize` spaces, or the indentation of existing content below (if already beyond the text). Enter in the middle of text keeps the usual behavior.

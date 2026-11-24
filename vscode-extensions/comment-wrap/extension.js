@@ -2,11 +2,11 @@ const vscode = require("vscode");
 const { execFile } = require("child_process");
 const os = require("os");
 const path = require("path");
-const { LiveReflow } = require("./live");
-const { LiveFormatter } = require("./live-formatter");
+const { LiveReflow } = require("./live/live");
+const { LiveFormatter } = require("./live/live-formatter");
 const { CommentEngine } = require("./engine");
 const { configFile, loadConfig } = require("./config");
-const actions = require("./actions");
+const actions = require("./actions/actions");
 
 function runFormatter(document, language, options) {
   const formatter = path.join(os.homedir(), ".local", "bin", language.documentCommand);
