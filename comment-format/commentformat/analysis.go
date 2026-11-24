@@ -103,6 +103,19 @@ func Analyze(regions []Region, options Options) Analysis {
 		var ancestors []*BulletContext
 		for _, b := range blocks {
 			if b.kind == kBlank {
+				// Manual lists continue with an empty indented line instead of a
+				// repeated marker. Preserve its list ancestry so Enter can exit
+				// one level, just as it does on an empty standard bullet.
+				for j := len(ancestors) - 1; j >= 0; j-- {
+					ctx := ancestors[j]
+					if displayWidthAt(ctx.Separator, prefixCols, options) == parsed[b.first].indent {
+						if !ctx.Standard {
+							copy := *ctx
+							result.Lines[run[b.first].Line].Context = &copy
+						}
+						break
+					}
+				}
 				continue
 			}
 			for len(ancestors) > 0 && displayWidthAt(ancestors[len(ancestors)-1].Separator, prefixCols, options) >= b.indent {

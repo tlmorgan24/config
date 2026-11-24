@@ -14,9 +14,9 @@ const context = {
   }),
 };
 vm.runInNewContext(source, context);
-const { planEnter, planBackspace } = context.module.exports;
+const { planEnter, planBackspace, planTab } = context.module.exports;
 
-function enter(input, languageId = "python", tabWidth = 4, planner = planEnter) {
+function enter(input, languageId = "python", tabWidth = 4, planner = planEnter, freshItem = false) {
   const offset = input.indexOf("|");
   assert.ok(offset >= 0);
   const before = input.slice(0, offset).split("\n");
@@ -24,13 +24,17 @@ function enter(input, languageId = "python", tabWidth = 4, planner = planEnter) 
   const text = input.replace("|", "");
   const lines = text.split("\n");
   const doc = { languageId, eol: 1, lineCount: lines.length, lineAt: (i) => ({ text: lines[i] }) };
-  const plan = planner(analyzed(doc, tabWidth), position);
+  const plan = planner(analyzed(doc, tabWidth), position, freshItem);
   if (!plan) return null;
   const edits = plan.edits.map((edit) => {
     const offsetAt = ([line, column]) => lines.slice(0, line).reduce((n, text) => n + text.length + 1, column);
     return { start: offsetAt(edit.start), end: offsetAt(edit.end), text: edit.text };
   }).sort((a, b) => b.start - a.start);
   return edits.reduce((result, edit) => result.slice(0, edit.start) + edit.text + result.slice(edit.end), text);
+}
+
+function freshEnter(input, languageId = "python") {
+  return enter(input, languageId, 4, planEnter, true);
 }
 
 for (const language of ["go", "javascript", "typescript", "javascriptreact", "typescriptreact", "jsonc"]) {
@@ -157,6 +161,78 @@ const bulletForms = [
   { marker: "name - ", next: "" },
   { marker: "", next: "" },
 ];
+for (const [language, prefix] of Object.entries(languages)) {
+  for (const suffix of ["", ":", " -"]) {
+    for (const blankLines of [0, 1, 2]) {
+      test(`${language}: own-line ${JSON.stringify(suffix)} items preserve ${blankLines} blank separator lines`, () => {
+        const gap = `\n${prefix}`.repeat(blankLines);
+        const first = `${prefix} This is my list:\n${prefix}\n${prefix}   item1${suffix}\n${prefix}     description for item1`;
+        const last = `${prefix}   item2${suffix}\n${prefix}     description for item2`;
+        const initial = first + gap + "\n" + last;
+        assert.equal(enter(initial + "|", language), initial + gap + `\n${prefix}   `);
+        // The first item can infer spacing from a following sibling, too.
+        assert.equal(enter(first + "|" + gap + "\n" + last, language), first + gap + `\n${prefix}   ` + gap + "\n" + last);
+      });
+    }
+  }
+}
+
+test("the reported spaced own-line list continues with a blank comment", () => {
+  const initial = "// This is my list:\n//\n//   item1\n//     description for item1\n//\n//   item2\n//     description for item2\n//\n//   item3\n//     description for item3";
+  assert.equal(enter(initial + "|", "javascript"), initial + "\n//\n//   ");
+});
+
+test("own-line spacing follows the nearest sibling gap in a mixed list", () => {
+  const spaced = "# intro:\n#   item1\n#     description one\n#\n#   item2\n#     description two";
+  const compact = spaced + "\n#   item3\n#     description three";
+  assert.equal(enter(compact + "|"), compact + "\n#   ");
+});
+
+for (const [input, continuation] of [
+  ["# intro:\n#\n#   item1\n#     description one|", "#   "],
+  ["# intro:\n#   item1\n#     description one\n#\n#     another paragraph|", "#     "],
+  ["# intro:\n#   name: inline description\n#\n#   other: inline description|", "#   "],
+  ["# intro:\n#   item1\n#     description one\n#\n#   item2|\n#     description two", "#     "],
+]) test("own-line continuation does not copy intro or body paragraph spacing", () => {
+  assert.equal(enter(input), input.replace("|", "\n" + continuation));
+});
+
+test("own-line spacing preserves tabs and block comment decoration", () => {
+  const tabbed = "# intro:\n#\titem1\n#\t\tdescription one\n#\n#\titem2\n#\t\tdescription two";
+  assert.equal(enter(tabbed + "|"), tabbed + "\n#\n#\t");
+  const block = "/**\n * intro:\n *   item1\n *     description one\n *\n *   item2\n *     description two";
+  assert.equal(enter(block + "|\n */", "javascript"), block + "\n *\n *   \n */");
+});
+
+for (const [language, prefix] of Object.entries(languages)) {
+  for (const { marker, standard } of bulletForms) {
+    if (!standard) continue;
+    test(`${language}: Tab indents ${JSON.stringify(marker)} at the marker's end`, () => {
+      assert.equal(enter(`${prefix} ${marker}|`, language, 4, planTab), `${prefix}   ${marker}`);
+      assert.equal(enter(`${prefix} ${marker}|text`, language, 4, planTab), `${prefix}   ${marker}text`);
+    });
+  }
+}
+
+for (const [language, input, expected] of [
+  ["javascript", "// * dfg\n// * dfg\n// * gdfg\n// * |", "// * dfg\n// * dfg\n// * gdfg\n//   * "],
+  ["python", "\t#\t-\t|", "\t#\t  -\t"],
+  ["javascript", "/**\n * - |\n */", "/**\n *   - \n */"],
+  ["go", "/*\n- |\n*/", "/*\n  - \n*/"],
+  ["javascript", "/** - | */", "/**   -  */"],
+  ["python", "# *|", "#   *"],
+]) test("Tab preserves prefixes and surrounding comment content", () => {
+  assert.equal(enter(input, language, 4, planTab), expected);
+});
+
+for (const input of [
+  "# * te|xt", "# |* text", "# 1|. text", "# *| text", "# ordinary|",
+  "# intro:\n#   name: |", "# intro:\n#   name - |", "# intro:\n#   item|",
+  "value = 1 # * |", "value = '''\n# * |\n'''",
+]) test("Tab outside a traditional marker's end delegates to the editor", () => {
+  assert.equal(enter(input, "python", 4, planTab), null);
+});
+
 for (const [language, prefix] of Object.entries(languages)) {
   for (const { marker, next, standard } of bulletForms) {
     test(`${language}: sibling position after ${marker || "whitespace"} bullet`, () => {
@@ -292,6 +368,73 @@ test("repeated Enter exits each enclosing list before removing the outermost mar
   assert.equal(outer, initial + "# 2. ");
   assert.equal(enter(outer + "|"), initial + "# ");
 });
+
+test("repeated Enter exits the reported whitespace list into its unordered parent", () => {
+  const initial = "// sdfkjhsdkf: \n//   * dg\n//   * dfgfdg\n//   * dsfkhfd:\n//       point1 ...\n//       point2 ...";
+  const next = enter(initial + "|", "javascript");
+  assert.equal(next, initial + "\n//       ");
+  assert.equal(freshEnter(next + "|", "javascript"), initial + "\n//   * ");
+});
+
+test("repeated Enter exits mixed manual and standard levels one at a time", () => {
+  const initial = "# intro:\n#   1. outer:\n#         name: choices:\n#                     last item";
+  const child = enter(initial + "|");
+  assert.equal(child, initial + "\n#                     ");
+  const middle = freshEnter(child + "|");
+  assert.equal(middle, initial + "\n#         ");
+  assert.equal(freshEnter(middle + "|"), initial + "\n#   2. ");
+});
+
+for (const [name, input, expected] of [
+  ["own-line word content", "# intro:\n#   - choices:\n#         name:\n#           last item|", "#         "],
+  ["single-word own-line content", "# intro:\n#   - choices:\n#         Name\n#           last item|", "#         "],
+]) {
+  test(`repeated Enter exits ${name}`, () => {
+    const initial = input.replace("|", "");
+    const next = enter(input);
+    assert.equal(next, initial + "\n" + expected);
+    assert.equal(freshEnter(next + "|"), initial + "\n#   - ");
+  });
+}
+
+test("manual list exits preserve tabbed parent indentation and renumber later siblings", () => {
+  const initial = "#\t8. choices:\n#\t\tlast item";
+  const next = enter(initial + "|\n#\t9. later");
+  assert.equal(next, initial + "\n#\t\t\n#\t9. later");
+  assert.equal(freshEnter(next.replace("#\t\t\n", "#\t\t|\n")), initial + "\n#\t9. \n#\t10. later");
+});
+
+test("manual blank exits preserve block comment delimiters", () => {
+  const initial = "/**\n * - choices:\n *     name: last item";
+  const next = enter(initial + "|\n */", "javascript");
+  assert.equal(next, initial + "\n *     \n */");
+  assert.equal(freshEnter(next.replace(" *     \n", " *     |\n"), "javascript"), initial + "\n * - \n */");
+});
+
+for (const input of [
+  "# intro:\n#   - choices:\n#         name: text\n#               |",
+  "# intro:\n#   - choices:\n#         name: text\n# prose\n#         |",
+  "# intro:\n#   - choices:\n#         name: text\ncode()\n#         |",
+  "# intro:\n#   - choices:\n#         name: text\n  #         |",
+]) test("blank outside an active manual item's marker column keeps normal Enter behavior", () => {
+  const initial = input.replace("|", "");
+  assert.equal(enter(input), initial + "\n" + initial.split("\n").at(-1));
+});
+
+for (const [language, prefix] of Object.entries(languages)) {
+  for (const parent of bulletForms) {
+    // Whitespace items cannot introduce child lists.
+    if (!parent.marker) continue;
+    for (const child of bulletForms) {
+      test(`${language}: repeated Enter exits ${JSON.stringify(child.marker)} into ${JSON.stringify(parent.marker)}`, () => {
+        const initial = `${prefix} intro:\n${prefix}   ${parent.marker}choices:\n${prefix}           ${child.marker}first item\n${prefix}           ${child.marker}last item`;
+        const next = enter(initial + "|", language);
+        assert.equal(next, initial + `\n${prefix}           ${child.next}`);
+        assert.equal(freshEnter(next + "|", language), initial + `\n${prefix}   ${parent.next}`);
+      });
+    }
+  }
+}
 
 test("resuming a parent places the cursor after the replacement marker", () => {
   const lines = ["  # 9. outer", "  #       - inner", "  #       - "];

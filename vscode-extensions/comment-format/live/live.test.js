@@ -57,12 +57,17 @@ class Document {
 }
 
 function harness(marked, language = "go", width = 24, tableGap = 2) {
+  const actionHandlers = {};
+  const event = (name) => (handler) => { actionHandlers[name] = handler; return { dispose() {} }; };
   const document = new Document(marked.replace("|", ""), language);
   const at = document.positionAt(marked.indexOf("|"));
   const editor = {
     document, options: { tabSize: 4 }, selections: [new Selection(at, at)], edits: [], selectionWrites: 0,
     get selection() { return this.selections[0]; },
-    set selection(value) { this.selectionWrites++; this.selections = [value]; },
+    set selection(value) {
+      this.selectionWrites++; this.selections = [value];
+      actionHandlers.selection?.({ textEditor: this, selections: this.selections });
+    },
     async edit(build, options) {
       const edits = [];
       build({ replace: (range, text) => edits.push({ range, text, rangeOffset: document.offsetAt(range.start), rangeLength: document.offsetAt(range.end) - document.offsetAt(range.start) }) });
@@ -75,12 +80,16 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
       this.selections = offsets.map((selection) => new Selection(
         document.positionAt(moveOffset(selection.anchor, edits)), document.positionAt(moveOffset(selection.active, edits)),
       ));
+      actionHandlers.selection?.({ textEditor: this, selections: this.selections });
       return true;
     },
   };
   let enabled = true;
   const vscode = {
-    Position, Range, Selection, window: { activeTextEditor: editor },
+    Position, Range, Selection, window: {
+      activeTextEditor: editor,
+      onDidChangeTextEditorSelection: event("selection"), onDidChangeActiveTextEditor: event("editor"),
+    },
     workspace: { getConfiguration: () => ({ get: () => enabled }) },
   };
   const timers = new Map();
@@ -106,6 +115,7 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
       document.text = document.text.slice(0, edit.rangeOffset) + edit.text + document.text.slice(edit.rangeOffset + edit.rangeLength);
     }
     document.version++;
+    actionHandlers.change?.({ document });
     controller.changed({ document, contentChanges: [...changes].reverse(), reason });
   }
   function type(text, length = 0) {
@@ -116,29 +126,38 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
     editor.selection = new Selection(end, end);
     controller.selected({ textEditor: editor });
   }
-  async function enter() {
-    let command;
-    const continuationContext = {
-      module: { exports: {} },
-      require: () => ({
-        ...vscode, EndOfLine: { CRLF: 2 },
-        workspace: { getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
-        commands: { registerCommand: (name, callback) => {
-          if (name === "commentFormat.enter") command = callback;
-          return { dispose() {} };
-        } },
-      }),
-    };
-    vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, "../actions/actions.js"), "utf8"), continuationContext);
-    continuationContext.module.exports.configure({
-      enabled: () => true,
-      analyze: (doc) => JSON.parse(execFileSync(binary, [], { input: JSON.stringify({ operation: "analyze", source: doc.getText(), language: doc.languageId, width, tabWidth: 4, minColWidth: 8, tableGap, blockComments: true }), encoding: "utf8", env: { ...process.env, COMMENT_FORMAT_CONFIG: path.resolve(__dirname, "../../../comment-format/config.jsonc") } })),
-      protectEnter: (doc, edit) => controller.protectEnter(doc, edit),
-    });
-    continuationContext.module.exports.activate({ subscriptions: [] });
-    await command();
+  const actionCommands = {};
+  async function action(name) {
+    if (!actionCommands[name]) {
+      const continuationContext = {
+        module: { exports: {} },
+        require: () => ({
+          ...vscode, EndOfLine: { CRLF: 2 },
+          workspace: {
+            getConfiguration: () => ({ get: (_key, fallback) => fallback }),
+            onDidChangeTextDocument: event("change"), onDidCloseTextDocument: event("close"),
+            onDidChangeConfiguration: event("settings"),
+          },
+          commands: { registerCommand: (name, callback) => {
+            actionCommands[name] = callback;
+            return { dispose() {} };
+          } },
+        }),
+      };
+      vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, "../actions/actions.js"), "utf8"), continuationContext);
+      continuationContext.module.exports.configure({
+        enabled: () => true,
+        analyze: (doc) => JSON.parse(execFileSync(binary, [], { input: JSON.stringify({ operation: "analyze", source: doc.getText(), language: doc.languageId, width, tabWidth: 4, minColWidth: 8, tableGap, blockComments: true }), encoding: "utf8", env: { ...process.env, COMMENT_FORMAT_CONFIG: path.resolve(__dirname, "../../../comment-format/config.jsonc") } })),
+        protectEnter: (doc, edit) => controller.protectEnter(doc, edit),
+      });
+      continuationContext.module.exports.activate({ subscriptions: [] });
+    }
+    await actionCommands[name]();
     controller.selected({ textEditor: editor });
   }
+  const enter = () => action("commentFormat.enter");
+  const backspace = () => action("commentFormat.backspace");
+  const tab = () => action("commentFormat.tab");
 
   function select(offset) {
     const at = document.positionAt(offset);
@@ -157,7 +176,7 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
     const at = document.offsetAt(editor.selection.active);
     return document.text.slice(0, at) + "|" + document.text.slice(at);
   }
-  return { controller, document, editor, calls, delays, change, type, enter, select, drain, output, vscode,
+  return { controller, document, editor, calls, delays, change, type, enter, backspace, tab, select, drain, output, vscode,
     disable: () => { enabled = false; },
     delay: () => { let resolve; delayed = new Promise((r) => { resolve = r; }); return resolve; },
   };
@@ -203,6 +222,69 @@ test("block Enter boundaries stay protected during subsequent typing", async () 
   h.type("new "); await h.drain();
   assert.equal(h.output(), "/**\n * alpha \n * new |beta gamma delta\n * epsilon\n */");
 });
+
+test("Tab keeps an Enter-created bullet indented with live reflow enabled", async () => {
+  const h = harness("// * first item|", "go", 80);
+  await h.enter(); await h.drain();
+  await h.tab(); await h.drain();
+  assert.equal(h.output(), "// * first item\n//   * |");
+  h.type("nested item"); await h.drain();
+  assert.equal(h.output(), "// * first item\n//   * nested item|");
+});
+
+for (const eol of ["\n", "\r\n"]) {
+  for (const block of [false, true]) {
+    test(`Backspace cancels colon indentation with live reflow (${JSON.stringify(eol)}, block: ${block})`, async () => {
+      const intro = block ? "/**" + eol + " * * choices:" : "// * first item" + eol + "// * choices:";
+      const ending = block ? eol + " */" : "";
+      const indented = block ? " *     " : "//     ";
+      const restored = block ? " *   " : "//   ";
+      const h = harness(intro + "|" + ending, "go", 80);
+      await h.enter(); await h.drain();
+      assert.equal(h.output(), intro + eol + indented + "|" + ending);
+      await h.enter(); await h.drain();
+      assert.equal(h.output(), intro + eol + indented + eol + indented + "|" + ending);
+      await h.backspace(); await h.drain();
+      assert.equal(h.output(), intro + eol + indented + eol + restored + "|" + ending);
+      await h.backspace(); await h.drain();
+      assert.equal(h.output(), intro + eol + indented + eol + (block ? " * " : "// ") + "|" + ending);
+    });
+    test(`repeated Backspace exits mixed lists with live reflow (${JSON.stringify(eol)}, block: ${block})`, async () => {
+      const prefix = block ? " *" : "//";
+      const lines = [prefix + " intro:", prefix + "   * outer:", prefix + "         name: choices:",
+        prefix + "                     last item"];
+      const initial = (block ? "/**" + eol : "") + lines.join(eol);
+      const ending = block ? eol + " */" : "";
+      const h = harness(initial + "|" + ending, "go", 100);
+      await h.enter(); await h.drain();
+      for (const width of [9, 3, 1]) {
+        await h.backspace(); await h.drain();
+        assert.equal(h.output(), initial + eol + prefix + " ".repeat(width) + "|" + ending);
+      }
+    });
+  }
+  test(`own-line item spacing survives live reflow (${JSON.stringify(eol)})`, async () => {
+    const initial = ["// intro:", "//", "//   item1", "//     description one", "//", "//   item2", "//     description two"].join(eol);
+    const h = harness(initial + "|", "go", 80);
+    await h.enter(); await h.drain();
+    assert.equal(h.output(), initial + eol + "//" + eol + "//   |");
+    h.type("item3"); await h.drain();
+    assert.equal(h.output(), initial + eol + "//" + eol + "//   item3|");
+    await h.enter(); await h.drain();
+    assert.equal(h.output(), initial + eol + "//" + eol + "//   item3" + eol + "//     |");
+  });
+}
+
+for (const command of ["enter", "backspace"]) {
+  test(`live reflow preserves an untouched manual item until ${command}`, async () => {
+    const initial = "// intro:\n//   * choices:\n//       name: last item";
+    const h = harness(initial + "|", "go", 80);
+    await h.enter(); await h.drain();
+    assert.equal(h.output(), initial + "\n//       |");
+    await h[command](); await h.drain();
+    assert.equal(h.output(), initial + (command === "enter" ? "\n//   * |" : "\n//   |"));
+  });
+}
 
 test("live block reflow preserves an unfinished comment and emoji caret", async () => {
   const h = harness("/**\n * 🙂 alpha beta gam|", "go", 20);

@@ -3,6 +3,25 @@ const vscode = require("vscode");
 let services;
 function configure(value) { services = value; }
 
+// Untouched markerless items and indentation after a colon get temporary
+// Enter/Backspace behavior. Document versions also invalidate edits undone back
+// to the same text; selection events invalidate moving away and returning.
+let emptyItem;
+function clearEmptyItem() { emptyItem = null; }
+function freshEmptyItem(editor, position) {
+  return emptyItem?.editor === editor && emptyItem.version === editor.document.version &&
+    position.line === emptyItem.line && position.character === emptyItem.character;
+}
+
+function emptyManualItem(document, position) {
+  const comment = parseCommentLine(document, position.line);
+  const context = comment?.context;
+  return comment?.content === "" && context && !context.standard &&
+    position.character === comment.indentation.length + comment.prefix.length + comment.separator.length &&
+    separatorLevel(document, comment) === separatorLevel(document, comment, context.separator)
+    ? context : null;
+}
+
 function parseCommentLine(document, lineNumber) {
   const line = document.analysis?.lines[lineNumber];
   return line && (document.region === undefined || line.region === document.region) ? line : null;
@@ -95,6 +114,34 @@ function columnAfter(document, text, column = 0) {
 function separatorLevel(document, comment, separator = comment.separator) {
   const start = columnAfter(document, comment.continuation ?? comment.indentation + comment.prefix);
   return columnAfter(document, separator, start) - start;
+}
+
+// Capture the enclosing columns before edits remove the marker or its context.
+// Keep source whitespace (including tabs) while comparing visual columns.
+function indentationStops(document, comment, context, initial = []) {
+  const candidates = [...initial];
+  let root;
+  for (let item = context; item; item = item.parent) {
+    candidates.push(item.separator);
+    root = item;
+  }
+  if (root) {
+    for (let i = root.line - 1; i >= 0; i--) {
+      const previous = parseCommentLine(document, i);
+      if (!previous) break;
+      if (previous.content !== "" && separatorLevel(document, previous) < separatorLevel(document, comment, root.separator)) {
+        candidates.push(previous.separator);
+        break;
+      }
+    }
+  }
+  let level = Infinity;
+  return candidates.filter((separator) => {
+    const next = separatorLevel(document, comment, separator);
+    if (next >= level) return false;
+    level = next;
+    return true;
+  });
 }
 
 function resizedSeparator(document, comment, targetLevel) {
@@ -211,6 +258,38 @@ function colonSeparator(document, lineNumber, prefix, comment, textSeparator) {
   return textSeparator + " ".repeat(indentSize);
 }
 
+// Infer item spacing from the nearest preceding sibling, or the following
+// sibling for the first item. A gap after the intro alone is not evidence of
+// spacing between items; neither are blank paragraphs inside an item's body.
+function ownLineSpacing(document, context) {
+  const marker = parseCommentLine(document, context.line);
+  const style = (item) => !item.bullet ? "word" : item.bullet.core.endsWith(":") ? ":" : "-";
+  const sibling = (comment) => {
+    const other = comment.context;
+    return other && !other.standard && other.ownLine &&
+      other.parent?.line === context.parent?.line && style(other) === style(context) &&
+      separatorLevel(document, comment, other.separator) === separatorLevel(document, marker, context.separator);
+  };
+  for (const direction of [-1, 1]) {
+    let blanks = 0;
+    for (let i = context.line + direction; i >= 0 && i < document.lineCount; i += direction) {
+      const comment = parseCommentLine(document, i);
+      if (!comment) break;
+      if (comment.content === "") {
+        blanks++;
+        continue;
+      }
+      if (comment.context?.line === context.line) {
+        blanks = 0;
+        continue;
+      }
+      if (sibling(comment)) return blanks;
+      break;
+    }
+  }
+  return 0;
+}
+
 function continuationFor(document, position) {
   const prefix = parseCommentLine(document, position.line)?.prefix;
   if (prefix === undefined) {
@@ -244,6 +323,7 @@ function continuationFor(document, position) {
     return {
       continuation: start + colonSeparator(document, position.line, prefix, comment, textSeparator),
       numericBullet: null,
+      backspaceSeparator: textSeparator,
     };
   }
   if (manual) {
@@ -253,6 +333,9 @@ function continuationFor(document, position) {
         ? manual.textSeparator || colonSeparator(document, position.line, prefix, comment, comment.separator)
         : manual.separator),
       numericBullet: null,
+      manualItem: !continueText,
+      blankLines: !continueText && manual.ownLine && atEnd && comment.content !== ""
+        ? ownLineSpacing(document, manual) : 0,
     };
   }
   if (!context) {
@@ -263,7 +346,7 @@ function continuationFor(document, position) {
   const numeric = bullet.number !== null ? bullet : null;
 
   // Enter on an empty bullet exits one list level. planEnter resumes its
-  // enclosing list if there is one; Backspace still only removes the marker.
+  // enclosing list if there is one; the first Backspace removes the marker.
   if (context.direct && bullet.empty && !context.hasContent && atEnd) {
     return { continuation: null, emptyBullet: true, numericBullet: numeric, context };
   }
@@ -296,9 +379,12 @@ function continuationFor(document, position) {
 }
 
 // Plans the edits for Enter. Positions are [line, character] pairs.
-function planEnter(document, position) {
+function planEnter(document, position, freshItem = false) {
   document = { ...document, region: parseCommentLine(document, position.line)?.region };
-  const result = continuationFor(document, position);
+  const manual = freshItem && emptyManualItem(document, position);
+  const result = manual?.parent
+    ? { emptyBullet: true, numericBullet: null, context: manual }
+    : continuationFor(document, position);
   if (!result) {
     return null;
   }
@@ -331,14 +417,16 @@ function planEnter(document, position) {
           indentation: comment.indentation, markerLevel: separatorLevel(document, comment, parent.separator), bullet: parent.bullet,
         }, parent.bullet.number + 2));
       }
-      return { edits, cursor: [position.line, start + replacement.length] };
+      return { edits, cursor: [position.line, start + replacement.length], emptyItem: !parent.standard };
     }
     return { edits, cursor: [position.line, markerStart] };
   }
 
   const eol = document.eol === vscode.EndOfLine.CRLF ? "\r\n" : "\n";
   const at = [position.line, position.character];
-  const edits = [{ start: at, end: at, text: `${eol}${result.continuation}` }];
+  const blankPrefix = (comment.continuation ?? comment.indentation + prefix).trimEnd();
+  const spacing = `${eol}${blankPrefix}`.repeat(result.blankLines || 0);
+  const edits = [{ start: at, end: at, text: `${spacing}${eol}${result.continuation}` }];
   if (result.numericBullet) {
     const bullet = result.numericBullet;
     // Remaining content belongs to the new sibling, whether the cursor splits
@@ -360,13 +448,36 @@ function planEnter(document, position) {
     }
     edits.push(...renumberEdits(document, prefix, position.line + 1, list, bullet.number + 2));
   }
-  return { edits, cursor: null };
+  const atEnd = line.slice(position.character, comment.contentEnd).trim() === "" && comment.content !== "";
+  const context = bulletContext(document, position.line);
+  return { edits, cursor: null,
+    backspaceStops: atEnd ? indentationStops(document, comment, context,
+      result.backspaceSeparator === undefined ? [] : [result.backspaceSeparator]) : undefined,
+    spacingAfterIntro: result.backspaceSeparator !== undefined,
+    emptyItem: Boolean(result.manualItem && atEnd) };
 }
 
-// Plans the edits for Backspace directly after a bullet marker, which removes
-// the whole marker. Returns null if Backspace should behave normally.
-function planBackspace(document, position) {
+// Backspace removes an explicit marker, then follows the captured enclosing
+// columns while the blank line is untouched. Returns null for normal deletion.
+function planBackspace(document, position, freshItem = false, backspaceStops) {
   document = { ...document, region: parseCommentLine(document, position.line)?.region };
+  const manual = freshItem && emptyManualItem(document, position);
+  const stops = backspaceStops || (manual && indentationStops(document,
+    parseCommentLine(document, position.line), manual));
+  if (stops) {
+    const comment = parseCommentLine(document, position.line);
+    const start = comment && comment.indentation.length + comment.prefix.length;
+    if (comment?.content === "" && position.character === start + comment.separator.length) {
+      const remaining = stops.filter((separator) => separatorLevel(document, comment, separator) < separatorLevel(document, comment));
+      if (remaining.length) {
+        const [separator, ...rest] = remaining;
+        return {
+          edits: [{ start: [position.line, start], end: [position.line, position.character], text: separator }],
+          cursor: [position.line, start + separator.length], backspaceStops: rest,
+        };
+      }
+    }
+  }
   const prefix = parseCommentLine(document, position.line)?.prefix;
   if (prefix === undefined) {
     return null;
@@ -391,7 +502,25 @@ function planBackspace(document, position) {
     const list = { indentation: comment.indentation, markerLevel: separatorLevel(document, comment), bullet };
     edits.push(...renumberEdits(document, prefix, position.line + 1, list, bullet.number));
   }
-  return { edits, cursor: [position.line, markerStart] };
+  return { edits, cursor: [position.line, markerStart],
+    backspaceStops: bullet.empty ? indentationStops(document, comment, comment.context)
+      .filter((separator) => separatorLevel(document, comment, separator) < separatorLevel(document, comment)) : undefined };
+}
+
+// Tab at the content start moves the marker, preserving the comment prefix,
+// existing whitespace, marker style, and any text following the cursor.
+function planTab(document, position) {
+  const comment = parseCommentLine(document, position.line);
+  const bullet = comment && bulletMarker(comment.content);
+  if (!bullet || (comment.contentEnd !== undefined && position.character > comment.contentEnd)) return null;
+  const markerStart = comment.indentation.length + comment.prefix.length + comment.separator.length;
+  const markerEnd = markerStart + bullet.marker.length;
+  if (position.character < markerEnd || /\S/.test(document.lineAt(position.line).text.slice(markerEnd, position.character))) return null;
+  const indentSize = vscode.workspace.getConfiguration("commentFormat", document).get("indentSize", 2);
+  return {
+    edits: [{ start: [position.line, markerStart], end: [position.line, markerStart], text: " ".repeat(indentSize) }],
+    cursor: [position.line, position.character + indentSize],
+  };
 }
 
 function toRange(edit) {
@@ -412,11 +541,32 @@ async function applyPlan(editor, plan) {
   }
 }
 
+async function applyActionPlan(editor, plan) {
+  clearEmptyItem();
+  const version = editor.document.version;
+  const newline = plan.edits.find((edit) => /[\r\n]/.test(edit.text));
+  const insertedLines = newline?.text.split("\n");
+  const expected = plan.cursor || (newline && [newline.start[0] + insertedLines.length - 1, insertedLines.at(-1).length]);
+  await applyPlan(editor, plan);
+  if ((plan.emptyItem || plan.backspaceStops?.length) && vscode.window.activeTextEditor === editor &&
+      editor.document.version === version + 1 &&
+      editor.selections.length === 1 && editor.selection.isEmpty && expected &&
+      editor.selection.active.line === expected[0] && editor.selection.active.character === expected[1]) {
+    const position = editor.selection.active;
+    emptyItem = {
+      editor, version: editor.document.version, line: position.line, character: position.character,
+      backspaceStops: plan.backspaceStops, resumeList: Boolean(plan.emptyItem),
+      spacingAfterIntro: plan.spacingAfterIntro,
+    };
+  }
+}
+
 async function continueComment() {
   // Identify Enter explicitly: a paste can contain exactly the same newline
   // and prefix, but should reflow immediately rather than protect a boundary.
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.selections.length !== 1 || editor.selection.isEmpty === false) {
+    clearEmptyItem();
     return vscode.commands.executeCommand("default:type", { text: "\n" });
   }
 
@@ -424,25 +574,36 @@ async function continueComment() {
   const document = await prepare(editor);
   if (vscode.window.activeTextEditor !== editor) return;
   if (!document || editor.selections.length !== 1 || !editor.selection.isEmpty || !editor.selection.active.isEqual(position)) {
+    clearEmptyItem();
     return vscode.commands.executeCommand("default:type", { text: "\n" });
   }
-  const plan = planEnter(document, position);
+  const fresh = freshEmptyItem(editor, position);
+  const previous = fresh ? emptyItem : null;
+  const plan = planEnter(document, position, Boolean(previous?.resumeList));
   if (!plan) {
+    clearEmptyItem();
     return vscode.commands.executeCommand("default:type", { text: "\n" });
   }
   const newline = plan.edits.find((edit) => /[\r\n]/.test(edit.text));
+  // Adding blank lines after an intro keeps its automatic indentation
+  // cancellable with Backspace, without treating the blank as a list item.
+  if (newline && previous?.spacingAfterIntro) {
+    plan.backspaceStops = previous.backspaceStops;
+    plan.spacingAfterIntro = true;
+  }
   const range = newline && toRange(newline);
   const protection = newline && services?.protectEnter?.(editor.document, {
     rangeOffset: editor.document.offsetAt(range.start),
     rangeLength: editor.document.offsetAt(range.end) - editor.document.offsetAt(range.start),
     text: newline.text,
   });
-  try { return await applyPlan(editor, plan); } finally { protection?.dispose(); }
+  try { return await applyActionPlan(editor, plan); } finally { protection?.dispose(); }
 }
 
 async function removeBullet() {
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.selections.length !== 1 || editor.selection.isEmpty === false) {
+    clearEmptyItem();
     return vscode.commands.executeCommand("deleteLeft");
   }
 
@@ -450,13 +611,33 @@ async function removeBullet() {
   const document = await prepare(editor);
   if (vscode.window.activeTextEditor !== editor) return;
   if (!document || editor.selections.length !== 1 || !editor.selection.isEmpty || !editor.selection.active.isEqual(position)) {
+    clearEmptyItem();
     return vscode.commands.executeCommand("deleteLeft");
   }
-  const plan = planBackspace(document, position);
+  const fresh = freshEmptyItem(editor, position);
+  const plan = planBackspace(document, position, fresh,
+    fresh ? emptyItem.backspaceStops : undefined);
   if (!plan) {
+    clearEmptyItem();
     return vscode.commands.executeCommand("deleteLeft");
   }
-  return applyPlan(editor, plan);
+  return applyActionPlan(editor, plan);
+}
+
+async function indentBullet() {
+  clearEmptyItem();
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.selections.length !== 1 || !editor.selection.isEmpty) {
+    return vscode.commands.executeCommand("tab");
+  }
+  const position = editor.selection.active;
+  const document = await prepare(editor);
+  if (vscode.window.activeTextEditor !== editor) return;
+  if (!document || editor.selections.length !== 1 || !editor.selection.isEmpty || !editor.selection.active.isEqual(position)) {
+    return vscode.commands.executeCommand("tab");
+  }
+  const plan = planTab(document, position);
+  return plan ? applyActionPlan(editor, plan) : vscode.commands.executeCommand("tab");
 }
 
 // Make cmd+left/cmd+backspace move/delete to the start of the line's comment text if such text is
@@ -465,6 +646,7 @@ async function removeBullet() {
 // preserving wrapped-line navigation and the existing indentation/column-zero toggle. Add a stop
 // only when that movement would pass the start of a line comment's text.
 async function commentHome(deleteText = false) {
+  clearEmptyItem();
   const editor = vscode.window.activeTextEditor;
   if (!editor) return;
   if (deleteText && editor.selections.some((selection) => !selection.isEmpty)) {
@@ -500,6 +682,23 @@ async function commentHome(deleteText = false) {
 }
 
 function activate(context) {
+  clearEmptyItem();
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      if (event.document === emptyItem?.editor.document) clearEmptyItem();
+    }),
+    vscode.workspace.onDidCloseTextDocument((document) => {
+      if (document === emptyItem?.editor.document) clearEmptyItem();
+    }),
+    vscode.window.onDidChangeTextEditorSelection((event) => {
+      if (event.textEditor === emptyItem?.editor &&
+          (event.selections.length !== 1 || !event.selections[0].isEmpty ||
+           !freshEmptyItem(event.textEditor, event.selections[0].active))) clearEmptyItem();
+    }),
+    vscode.window.onDidChangeActiveTextEditor(clearEmptyItem),
+    vscode.workspace.onDidChangeConfiguration(clearEmptyItem),
+    { dispose: clearEmptyItem },
+  );
   // Key events may arrive while analysis is in flight. Plan each command only
   // after the preceding one has applied, preserving repeated Enter/Backspace.
   let pending = Promise.resolve();
@@ -511,6 +710,7 @@ function activate(context) {
   };
   context.subscriptions.push(vscode.commands.registerCommand("commentFormat.enter", serial(continueComment)));
   context.subscriptions.push(vscode.commands.registerCommand("commentFormat.backspace", serial(removeBullet)));
+  context.subscriptions.push(vscode.commands.registerCommand("commentFormat.tab", serial(indentBullet)));
   context.subscriptions.push(vscode.commands.registerCommand("commentFormat.home", serial(() => commentHome())));
   context.subscriptions.push(vscode.commands.registerCommand("commentFormat.deleteToHome", serial(() => commentHome(true))));
 }
@@ -525,6 +725,7 @@ module.exports = {
   continuationFor,
   planEnter,
   planBackspace,
+  planTab,
   removeBullet,
   commentHome,
 };
