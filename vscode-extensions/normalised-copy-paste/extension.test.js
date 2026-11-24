@@ -4,6 +4,109 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
+async function copyOrCut(input, languageId, command, failClipboard = false) {
+  const text = input.replaceAll('|', '');
+  class Position {
+    constructor(line, character) { Object.assign(this, { line, character }); }
+    with({ character }) { return new Position(this.line, character); }
+    compareTo(other) { return this.line - other.line || this.character - other.character; }
+  }
+  class Range {
+    constructor(start, end) { Object.assign(this, { start, end }); }
+    union(other) { return new Range(this.start, this.end.compareTo(other.end) >= 0 ? this.end : other.end); }
+  }
+  const positionAt = (offset) => {
+    const lines = text.slice(0, offset).split('\n');
+    return new Position(lines.length - 1, lines.at(-1).length);
+  };
+  const offsetAt = (position) => text.split('\n').slice(0, position.line).reduce((n, line) => n + line.length + 1, 0) + position.character;
+  const marks = [...input.matchAll(/\|/g)].map((match, i) => match.index - i);
+  const selections = [];
+  for (let i = 0; i < marks.length; i += 2) {
+    const start = positionAt(marks[i]);
+    const end = positionAt(marks[i + 1] ?? marks[i]);
+    selections.push({ start, end, isEmpty: start.compareTo(end) === 0 });
+  }
+  const commands = {};
+  let clipboard;
+  const context = {
+    module: { exports: {} },
+    require: () => ({
+      Range,
+      commands: { registerTextEditorCommand: (name, fn) => { commands[name] = fn; } },
+      env: { clipboard: { writeText: async (value) => {
+        if (failClipboard) throw new Error('clipboard unavailable');
+        clipboard = value;
+      } } },
+    }),
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'extension.js'), 'utf8'), context);
+  context.module.exports.activate({ subscriptions: [] });
+  let result = text;
+  const editor = {
+    selections,
+    document: {
+      languageId,
+      getText: (range) => text.slice(offsetAt(range.start), offsetAt(range.end)),
+      lineAt: (i) => ({
+        text: text.split('\n')[i],
+        rangeIncludingLineBreak: new Range(new Position(i, 0), i < text.split('\n').length - 1
+          ? new Position(i + 1, 0) : new Position(i, text.split('\n')[i].length)),
+      }),
+    },
+    edit: async (fn) => {
+      const ranges = [];
+      fn({ delete: (range) => ranges.push(range) });
+      for (const range of ranges.sort((a, b) => b.start.compareTo(a.start))) {
+        result = result.slice(0, offsetAt(range.start)) + result.slice(offsetAt(range.end));
+      }
+      return true;
+    },
+  };
+  if (failClipboard) {
+    await assert.rejects(commands[`normalisedCopyPaste.${command}`](editor), /clipboard unavailable/);
+  } else {
+    await commands[`normalisedCopyPaste.${command}`](editor);
+  }
+  return { clipboard, text: result };
+}
+
+for (const [input, languageId, expected, remaining] of [
+  ['  |first\n    second|\ntail', 'javascript', 'first\n  second', '\ntail'],
+  ['  //    |first\n  //      second|\ntail', 'javascript', '// first\n//   second', '\ntail'],
+  ['  #    |first\n  #      second|\ntail', 'python', '# first\n#   second', '\ntail'],
+  ['  prefix |selected| suffix', 'javascript', 'selected', '  prefix  suffix'],
+  ['  |one|\n    |two|', 'javascript', 'one\n  two', '\n'],
+]) {
+  test(`cut shares copy normalization: ${JSON.stringify(input)}`, async () => {
+    const copied = await copyOrCut(input, languageId, 'copy');
+    const cut = await copyOrCut(input, languageId, 'cut');
+    assert.equal(copied.clipboard, expected);
+    assert.equal(copied.text, input.replaceAll('|', ''));
+    assert.equal(cut.clipboard, copied.clipboard);
+    assert.equal(cut.text, remaining);
+  });
+}
+
+test('cut with an empty selection normalizes and removes the current line', async () => {
+  assert.deepEqual(await copyOrCut('before\n  //    fi|rst\nafter', 'javascript', 'cut'), {
+    clipboard: '// first\n', text: 'before\nafter',
+  });
+  assert.deepEqual(await copyOrCut('before\n  la|st', 'javascript', 'cut'), {
+    clipboard: 'last', text: 'before\n',
+  });
+});
+
+test('overlapping normalized cut ranges are deleted once', async () => {
+  assert.deepEqual(await copyOrCut('  |//|  |first|', 'javascript', 'cut'), {
+    clipboard: '//\n// first', text: '',
+  });
+});
+
+test('cut preserves the document if writing the clipboard fails', async () => {
+  assert.equal((await copyOrCut('  |first|', 'javascript', 'cut', true)).text, '  first');
+});
+
 async function paste(input, clipboard, languageId) {
   const offset = input.indexOf('|');
   const endOffset = input.indexOf('|', offset + 1);

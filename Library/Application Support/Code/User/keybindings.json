@@ -205,11 +205,16 @@
     "command": "copyFilePath",
     "when": "editorFocus"
   },
-  // Copy and paste multiline text without carrying its original indentation into a differently indented context.
+  // Copy, cut, and paste multiline text while adapting indentation and comment prefixes.
   {
     "key": "cmd+c",
     "command": "normalisedCopyPaste.copy",
     "when": "editorTextFocus"
+  },
+  {
+    "key": "cmd+x",
+    "command": "normalisedCopyPaste.cut",
+    "when": "editorTextFocus && !editorReadonly"
   },
   {
     "key": "cmd+v",

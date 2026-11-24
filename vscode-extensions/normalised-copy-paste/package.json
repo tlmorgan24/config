@@ -15,6 +15,10 @@
         "title": "Copy with Normalized Indentation"
       },
       {
+        "command": "normalisedCopyPaste.cut",
+        "title": "Cut with Normalized Indentation"
+      },
+      {
         "command": "normalisedCopyPaste.paste",
         "title": "Paste with Normalized Indentation"
       }

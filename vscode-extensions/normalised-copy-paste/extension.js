@@ -1,4 +1,4 @@
-// Make copy-paste in VS Code "indentation-aware" as follows:
+// Make copy, cut, and paste in VS Code "indentation-aware" as follows:
 //
 // By default, copying and pasting in VS code preserves all that is copied. E.g. if you have
 // \txxx\n\tyyy, then selecting it all, copying, and pasting will literally paste a tab, then xxx,
@@ -87,11 +87,15 @@ function commentPrefixOnlyRegex(languageId) {
 }
 
 function activate(context) {
-  const copy = vscode.commands.registerTextEditorCommand('normalisedCopyPaste.copy', async (editor) => {
+  const copyOrCut = async (editor, cut = false) => {
     const languageId = editor.document.languageId;
     const markerRe = markerRegex(languageId);
 
-    const texts = editor.selections.map((selection) => {
+    const ranges = editor.selections.map((selection) => {
+      // Like native cut, an empty selection cuts the current line, including its newline.
+      if (cut && selection.isEmpty) {
+        return editor.document.lineAt(selection.start.line).rangeIncludingLineBreak;
+      }
       let start = selection.start;
       const line = editor.document.lineAt(start.line).text;
       const firstNonWhitespace = line.search(/\S|$/);
@@ -105,15 +109,35 @@ function activate(context) {
       if (start.character === 0 || start.character === firstNonWhitespace || start.character <= contentStart) {
         start = start.with({ character: 0 });
       }
-      return editor.document.getText(new vscode.Range(start, selection.end));
+      return new vscode.Range(start, selection.end);
     });
 
+    const texts = ranges.map((range) => editor.document.getText(range));
     let copied = stripCommonIndent(texts.join('\n'));
     if (markerRe && stripCommentMarkers(copied, markerRe) !== null) {
       copied = normaliseCommentSpacing(copied, markerRe);
     }
     await vscode.env.clipboard.writeText(copied);
-  });
+    if (cut) {
+      // Normalising the start can make separate selections overlap. Delete their union once.
+      const merged = [];
+      for (const range of ranges.slice().sort((a, b) => a.start.compareTo(b.start))) {
+        const previous = merged[merged.length - 1];
+        if (previous && range.start.compareTo(previous.end) <= 0) {
+          merged[merged.length - 1] = previous.union(range);
+        } else {
+          merged.push(range);
+        }
+      }
+      await editor.edit((edit) => {
+        for (const range of merged) {
+          edit.delete(range);
+        }
+      });
+    }
+  };
+  const copy = vscode.commands.registerTextEditorCommand('normalisedCopyPaste.copy', (editor) => copyOrCut(editor));
+  const cut = vscode.commands.registerTextEditorCommand('normalisedCopyPaste.cut', (editor) => copyOrCut(editor, true));
 
   const paste = vscode.commands.registerTextEditorCommand('normalisedCopyPaste.paste', async (editor) => {
     const text = await vscode.env.clipboard.readText();
@@ -147,7 +171,7 @@ function activate(context) {
     });
   });
 
-  context.subscriptions.push(copy, paste);
+  context.subscriptions.push(copy, cut, paste);
 }
 
 // If every non-blank line starts with a comment marker, returns the lines with indent + marker
