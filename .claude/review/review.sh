@@ -67,7 +67,8 @@ schema='{
             "type": "string",
             "description": "The spec requirement this breaks, or \"none\" for a bug the spec does not cover"
           },
-          "claim": {"type": "string", "description": "What is wrong, with a concrete case where it goes wrong"}
+          "claim": {"type": "string",
+            "description": "What is wrong, with a concrete case where it goes wrong"}
         },
         "required": ["severity", "file", "line", "spec", "claim"]
       }
@@ -129,7 +130,8 @@ start() {
       *) [[ -z $spec ]] || die "only one spec file can be given"; spec=$1; shift ;;
     esac
   done
-  [[ -n $spec ]] || die 'usage: review.sh start <spec-file> [--rounds <n>] [--model <model>] [--base <commit>]'
+  [[ -n $spec ]] || \
+    die 'usage: review.sh start <spec-file> [--rounds <n>] [--model <model>] [--base <commit>]'
   [[ -f $spec ]] || die "spec file not found: $spec"
   [[ $rounds =~ ^[0-9]+$ ]] || die "--rounds must be a whole number"
   spec=$(cd "$(dirname "$spec")" && pwd)/$(basename "$spec")
@@ -138,7 +140,8 @@ start() {
     root=$(git rev-parse --show-toplevel) || die "not in a git repo"
     base=$(git rev-parse --verify "$base_commit^{tree}") || die "not a commit: $base_commit"
   else
-    [[ -f $dir/base ]] || die "there's no snapshot from the start of this session (it started outside a git repo, or" \
+    [[ -f $dir/base ]] || \
+      die "there's no snapshot from the start of this session (it started outside a git repo, or" \
       "before the SessionStart hook was installed). Pass --base <commit> (e.g. a hash, branch or tag) to diff" \
       "against it instead."
     root=$(< "$dir/root")
@@ -150,8 +153,10 @@ start() {
   # summary.
   cp "$spec" "$dir/spec.md"
   rm -f "$dir/summary.md"
-  jq -n --arg spec "$spec" --arg model "$model" --argjson rounds "$rounds" --arg root "$root" --arg base "$base" \
-    '{spec: $spec, model: $model, rounds: $rounds, reviews: 0, fix_rounds: 0, root: $root, base: $base, last: $base,
+  jq -n --arg spec "$spec" --arg model "$model" --argjson rounds "$rounds" \
+    --arg root "$root" --arg base "$base" \
+    '{spec: $spec, model: $model, rounds: $rounds, reviews: 0, fix_rounds: 0,
+      root: $root, base: $base, last: $base,
       findings: []}' \
     > "$state"
   run_review
@@ -195,7 +200,8 @@ EOF
   if (( review == 1 )); then
     echo 'This is the first review, so leave `checks` empty.' >> "$prompt"
   else
-    to_check=$(jq '[.findings[] | select(.status == "fixed") | {id, file, line, spec, claim}]' "$state")
+    to_check=$(jq '[.findings[] | select(.status == "fixed")
+      | {id, file, line, spec, claim}]' "$state")
     # Only the reviewer's own words, so it doesn't learn which findings were disputed, or why.
     reported=$(jq '[.findings[] | select(.status != "fixed") | {file, line, claim}]' "$state")
     cat >> "$prompt" <<EOF
@@ -228,7 +234,8 @@ EOF
   printf '%s\n' "$out" > "$dir/output-$review.json"
   result=$(jq -e 'select(.is_error == false) | .structured_output | objects' <<<"$out") ||
     die "the reviewer gave no usable answer (see $dir/output-$review.json)"
-  jq -r '"The reviewer took \(.duration_ms / 1000 | round)s and cost $\(.total_cost_usd * 1000 | round / 1000)."' \
+  jq -r \
+    '"The reviewer took \(.duration_ms / 1000 | round)s and cost $\(.total_cost_usd * 1000 | round / 1000)."' \
     <<<"$out" >&2
 
   # Record the checks (fixed → confirmed, or back to open with the reviewer's note) and add the new
@@ -240,7 +247,8 @@ EOF
     | .last = $now
     | .findings |= map(
         if .status == "fixed" and $checks[.id] then
-          .note = $checks[.id].note | .status = (if $checks[.id].fixed then "confirmed" else "open" end)
+          .note = $checks[.id].note | .status =
+            (if $checks[.id].fixed then "confirmed" else "open" end)
         end)
     | .findings += [
         $result.findings
@@ -262,24 +270,26 @@ print_open() {
   jq -r "$show_finding"'
     "Fix round \(.reviews) of \(.rounds). Fix or dispute each of these findings:\n",
     (.findings[] | select(.status == "open")
-      | show + (if .note then "\n- **Not fixed yet:** \(.note)" else "" end) + "\n"),
-    "Then pass one line per finding to `~/.claude/review/review.sh respond` on stdin: `<id> fixed <one-line description"
-      + " of the fix>`, or `<id> disputed <one-line reason>`. Fixed ones go back to the reviewer to check (without your"
-      + " description), and disputed ones go to the user."
+      | show + (if .note then "\n- **Not fixed yet:** \(.note)" else "" end) + "\n")
   ' "$state"
+  cat <<'EOF'
+Then pass one line per finding to `~/.claude/review/review.sh respond` on stdin: `<id> fixed <one-line description of the fix>`, or `<id> disputed <one-line reason>`. Fixed ones go back to the reviewer to check (without your description), and disputed ones go to the user.
+EOF
 }
 
 # Record the writer's answers (on stdin), then run the next review if there are fixes to check.
 respond() {
   [[ -f $state ]] || die "no review is in progress; run \`review.sh start <spec-file>\` first"
   jq -e "$writer_turn" "$state" >/dev/null ||
-    die 'the review has finished. The user can see its summary with `! ~/.claude/review/review.sh summary`.'
+    die \
+      'the review has finished. The user can see its summary with `! ~/.claude/review/review.sh summary`.'
   local answers problems
   answers=$(jq -R -s '[
     split("\n")[]
     | select(test("\\S"))
     | (capture("^\\s*(?<id>F[0-9]+)\\s+(?<answer>fixed|disputed)\\b\\s*(?<reason>.*)$"; "i")
-       // error("cannot read this line (expected `<id> fixed <fix>` or `<id> disputed <reason>`): \(.)"))
+       //
+         error("cannot read this line (expected `<id> fixed <fix>` or `<id> disputed <reason>`): \(.)"))
     | .id |= ascii_upcase
     | .answer |= ascii_downcase
   ]' 2>&1) || die "${answers#*): }"
@@ -287,8 +297,10 @@ respond() {
     [.findings[] | select(.status == "open") | .id] as $open
     | ($answers | map(.id)) as $given
     | ($open - $given | if length > 0 then "no answer given for \(join(", "))" else empty end),
-      ($given - $open | if length > 0 then "not waiting for an answer: \(join(", "))" else empty end),
-      ($given | group_by(.) | map(select(length > 1)[0]) | if length > 0 then "answered twice: \(join(", "))"
+      ($given - $open | if length > 0
+        then "not waiting for an answer: \(join(", "))" else empty end),
+      ($given | group_by(.) | map(select(length > 1)[0]) | if length > 0
+        then "answered twice: \(join(", "))"
         else empty end),
       ($answers[] | select(.reason == "")
         | if .answer == "fixed" then "no description given of the fix for \(.id)"
@@ -305,7 +317,9 @@ respond() {
     | .findings |= map(
         if $a[.id] then
           .status = $a[.id].answer
-          | if $a[.id].answer == "fixed" then .fix = $a[.id].reason | del(.note) else .reason = $a[.id].reason end
+          | if $a[.id].answer == "fixed" then
+            .fix = $a[.id].reason | del(.note)
+            else .reason = $a[.id].reason end
         end)
   ' "$state" > "$state.tmp" && mv "$state.tmp" "$state"
 
@@ -333,7 +347,8 @@ finish() {
     if (.findings | length) == 0 then "\nThe reviewer found no problems." else empty end,
     section("Disputed by the writer (needs your decision)"; .status == "disputed"),
     section("Not fixed, according to the last review"; .status == "open" and .note),
-    section("Not seen by the writer (found in the last review)"; .status == "open" and (.note | not)),
+    section("Not seen by the writer (found in the last review)";
+      .status == "open" and (.note | not)),
     section("Fixed by the writer, but not covered by the last review"; .status == "fixed"),
     section("Fixed, and confirmed by the reviewer"; .status == "confirmed")
   ' "$state" > "$dir/summary.md"
@@ -373,7 +388,8 @@ case ${1:-} in
     "$1" "${@:2}"
     ;;
   *)
-    die 'usage: review.sh start <spec-file> [--rounds <n>] [--model <model>] [--base <commit>], review.sh respond, or' \
+    die \
+      'usage: review.sh start <spec-file> [--rounds <n>] [--model <model>] [--base <commit>], review.sh respond, or' \
       'review.sh summary'
     ;;
 esac

@@ -56,7 +56,12 @@ func TestFormatPreservesMissingSpaceAfterCommentMarker(t *testing.T) {
 		Standalone: true, LineContents: "//hello this comment is long enough to wrap",
 	}}
 
-	got := Format(source, comments, Style{Prefix: "//"}, Options{Width: 30, TabWidth: 4, MinColWidth: 30})
+	got := Format(
+		source,
+		comments,
+		Style{Prefix: "//"},
+		Options{Width: 30, TabWidth: 4, MinColWidth: 30},
+	)
 	want := []string{"//hello this comment is long\n", "//enough to wrap\n"}
 	if strings.Join(got, "") != strings.Join(want, "") {
 		t.Fatalf("got %q, want %q", strings.Join(got, ""), strings.Join(want, ""))
@@ -69,7 +74,13 @@ func TestFormatReflowsAdjacentComments(t *testing.T) {
 		"// shortline\n",
 	}
 	got := Format(source, []Comment{
-		{Line: 0, Column: 0, Content: " LONGLINEWITH ADDITIONALTEXT", Standalone: true, LineContents: "// LONGLINEWITH ADDITIONALTEXT"},
+		{
+			Line:         0,
+			Column:       0,
+			Content:      " LONGLINEWITH ADDITIONALTEXT",
+			Standalone:   true,
+			LineContents: "// LONGLINEWITH ADDITIONALTEXT",
+		},
 		{Line: 1, Column: 0, Content: " shortline", Standalone: true, LineContents: "// shortline"},
 	}, Style{Prefix: "//"}, Options{Width: 27, TabWidth: 4, MinColWidth: 30})
 	want := []string{
@@ -94,7 +105,13 @@ func TestFormatKeepsCommentParagraphBoundaries(t *testing.T) {
 			comments: []Comment{
 				{Line: 0, Column: 0, Content: " first", Standalone: true, LineContents: "// first"},
 				{Line: 1, Column: 0, Content: "", Standalone: true, LineContents: "//"},
-				{Line: 2, Column: 0, Content: " second", Standalone: true, LineContents: "// second"},
+				{
+					Line:         2,
+					Column:       0,
+					Content:      " second",
+					Standalone:   true,
+					LineContents: "// second",
+				},
 			},
 			want: []string{"// first\n", "//\n", "// second\n"},
 		},
@@ -103,7 +120,13 @@ func TestFormatKeepsCommentParagraphBoundaries(t *testing.T) {
 			source: []string{"// first\n", "//   second\n"},
 			comments: []Comment{
 				{Line: 0, Column: 0, Content: " first", Standalone: true, LineContents: "// first"},
-				{Line: 1, Column: 0, Content: "   second", Standalone: true, LineContents: "//   second"},
+				{
+					Line:         1,
+					Column:       0,
+					Content:      "   second",
+					Standalone:   true,
+					LineContents: "//   second",
+				},
 			},
 			want: []string{"// first\n", "//   second\n"},
 		},
@@ -111,7 +134,12 @@ func TestFormatKeepsCommentParagraphBoundaries(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := Format(test.source, test.comments, Style{Prefix: "//"}, Options{Width: 80, TabWidth: 4, MinColWidth: 30})
+			got := Format(
+				test.source,
+				test.comments,
+				Style{Prefix: "//"},
+				Options{Width: 80, TabWidth: 4, MinColWidth: 30},
+			)
 			if strings.Join(got, "") != strings.Join(test.want, "") {
 				t.Fatalf("got %q, want %q", got, test.want)
 			}
@@ -140,8 +168,20 @@ func TestFormatWrapsBulletsAndPullsInAlignedComment(t *testing.T) {
 		"//   second item\n",
 	}
 	got := Format(source, []Comment{
-		{Line: 0, Column: 0, Content: " - first item is long", Standalone: true, LineContents: "// - first item is long"},
-		{Line: 1, Column: 0, Content: "   second item", Standalone: true, LineContents: "//   second item"},
+		{
+			Line:         0,
+			Column:       0,
+			Content:      " - first item is long",
+			Standalone:   true,
+			LineContents: "// - first item is long",
+		},
+		{
+			Line:         1,
+			Column:       0,
+			Content:      "   second item",
+			Standalone:   true,
+			LineContents: "//   second item",
+		},
 	}, Style{Prefix: "//"}, Options{Width: 21, TabWidth: 4, MinColWidth: 30})
 	want := []string{
 		"// - first item is\n",
@@ -161,9 +201,27 @@ func TestFormatKeepsBulletsAndUnalignedCommentsSeparate(t *testing.T) {
 	}
 	got := Format(source, []Comment{
 		{Line: 0, Column: 0, Content: " - item", Standalone: true, LineContents: "// - item"},
-		{Line: 1, Column: 0, Content: "   aligned continuation", Standalone: true, LineContents: "//   aligned continuation"},
-		{Line: 2, Column: 0, Content: "   * next bullet", Standalone: true, LineContents: "//   * next bullet"},
-		{Line: 3, Column: 0, Content: " other paragraph", Standalone: true, LineContents: "// other paragraph"},
+		{
+			Line:         1,
+			Column:       0,
+			Content:      "   aligned continuation",
+			Standalone:   true,
+			LineContents: "//   aligned continuation",
+		},
+		{
+			Line:         2,
+			Column:       0,
+			Content:      "   * next bullet",
+			Standalone:   true,
+			LineContents: "//   * next bullet",
+		},
+		{
+			Line:         3,
+			Column:       0,
+			Content:      " other paragraph",
+			Standalone:   true,
+			LineContents: "// other paragraph",
+		},
 	}, Style{Prefix: "//"}, Options{Width: 80, TabWidth: 4, MinColWidth: 30})
 	want := []string{
 		"// - item aligned continuation\n",
@@ -193,7 +251,14 @@ func TestStdBulletRecognizesMarkers(t *testing.T) {
 	for _, test := range tests {
 		got, ok := stdBullet(test.rest)
 		if !ok || got.style != test.wantStyle || got.prefixLen != test.wantLen {
-			t.Errorf("stdBullet(%q) = %+v, %t; want style %q, len %d", test.rest, got, ok, test.wantStyle, test.wantLen)
+			t.Errorf(
+				"stdBullet(%q) = %+v, %t; want style %q, len %d",
+				test.rest,
+				got,
+				ok,
+				test.wantStyle,
+				test.wantLen,
+			)
 		}
 	}
 	for _, rest := range []string{"-item", "3.5 volts", "(x) item", "1 item", "()", "word"} {
@@ -218,7 +283,14 @@ func TestWordBulletRecognizesMarkers(t *testing.T) {
 	for _, test := range tests {
 		got, ok := wordBullet(test.rest)
 		if !ok || got.style != test.wantStyle || got.prefixLen != test.wantLen {
-			t.Errorf("wordBullet(%q) = %+v, %t; want style %q, len %d", test.rest, got, ok, test.wantStyle, test.wantLen)
+			t.Errorf(
+				"wordBullet(%q) = %+v, %t; want style %q, len %d",
+				test.rest,
+				got,
+				ok,
+				test.wantStyle,
+				test.wantLen,
+			)
 		}
 	}
 	for _, rest := range []string{"foo bar", "foo:bar baz", ": x"} {
@@ -251,7 +323,15 @@ func formatText(src string, width int, options ...Options) string {
 		})
 	}
 	if len(options) == 0 {
-		return strings.Join(Format(lines, comments, Style{Prefix: "#"}, Options{Width: width, TabWidth: 4, MinColWidth: 30}), "")
+		return strings.Join(
+			Format(
+				lines,
+				comments,
+				Style{Prefix: "#"},
+				Options{Width: width, TabWidth: 4, MinColWidth: 30},
+			),
+			"",
+		)
 	}
 	return strings.Join(Format(lines, comments, Style{Prefix: "#"}, Options{
 		Width: width, TabWidth: options[0].TabWidth, MinColWidth: options[0].MinColWidth, TableGap: options[0].TableGap,
@@ -294,8 +374,13 @@ func TestFormatOptionsControlDisplayAndMinimumColumnWidths(t *testing.T) {
 		"# -b  short\n"
 	defaultOutput := formatText(table, 34)
 	narrowMinimum := formatText(table, 34, Options{TabWidth: 4, MinColWidth: 10})
-	if narrowMinimum != "# -a, --all  include everything in\n#            the output listing\n# -b         short\n" || narrowMinimum == defaultOutput {
-		t.Fatalf("smaller minimum column width should allow different wrapping:\ndefault:\n%s\ncustom:\n%s", defaultOutput, narrowMinimum)
+	if narrowMinimum != "# -a, --all  include everything in\n#            the output listing\n# -b         short\n" ||
+		narrowMinimum == defaultOutput {
+		t.Fatalf(
+			"smaller minimum column width should allow different wrapping:\ndefault:\n%s\ncustom:\n%s",
+			defaultOutput,
+			narrowMinimum,
+		)
 	}
 
 	tabbed := "\t# first second third\n"
@@ -345,7 +430,12 @@ func TestFormatTableEndsAtDifferentItemCount(t *testing.T) {
 
 func TestFormatBulletsTakePrecedenceOverSingleRowTables(t *testing.T) {
 	checkFormat(t, "# - alpha  beta gamma\n", "# - alpha beta gamma\n", 80)
-	checkFormat(t, "# Args:\n#   arg: alpha  beta gamma\n", "# Args:\n#   arg: alpha beta gamma\n", 80)
+	checkFormat(
+		t,
+		"# Args:\n#   arg: alpha  beta gamma\n",
+		"# Args:\n#   arg: alpha beta gamma\n",
+		80,
+	)
 }
 
 func TestFormatWhitespaceList(t *testing.T) {
@@ -428,8 +518,20 @@ func TestFormatTableGap(t *testing.T) {
 		if effective < 2 {
 			effective = 2
 		}
-		want := "# a" + strings.Repeat(" ", effective+1) + "x" + strings.Repeat(" ", effective+2) + "one\n" +
-			"# bb" + strings.Repeat(" ", effective) + "yyy" + strings.Repeat(" ", effective) + "two\n"
+		want := "# a" + strings.Repeat(
+			" ",
+			effective+1,
+		) + "x" + strings.Repeat(
+			" ",
+			effective+2,
+		) + "one\n" +
+			"# bb" + strings.Repeat(
+			" ",
+			effective,
+		) + "yyy" + strings.Repeat(
+			" ",
+			effective,
+		) + "two\n"
 		got := formatText(src, 80, options)
 		if got != want {
 			t.Fatalf("gap %d: got %q, want %q", gap, got, want)

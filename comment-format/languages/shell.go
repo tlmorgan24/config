@@ -37,7 +37,8 @@ func shellComments(source []byte) []commentformat.Comment {
 				doubleQuoted = !doubleQuoted
 				continue
 			}
-			if char != '#' || singleQuoted || doubleQuoted || !shellIsShellCommentStart(line, column) {
+			if char != '#' || singleQuoted || doubleQuoted ||
+				!shellIsShellCommentStart(line, column) {
 				continue
 			}
 

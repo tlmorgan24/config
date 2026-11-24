@@ -68,7 +68,16 @@ func TestRepositorySectionRulesAndFencedExamples(t *testing.T) {
 				}
 				regions, _ := languages.Regions([]byte(source), scanner)
 				for line := 4; line < len(lines)-1; line++ {
-					live := commentformat.LiveRegions(source, regions, opts, commentformat.Position{Line: line, Character: len(prefix) + len(lines[line])}, nil)
+					live := commentformat.LiveRegions(
+						source,
+						regions,
+						opts,
+						commentformat.Position{
+							Line:      line,
+							Character: len(prefix) + len(lines[line]),
+						},
+						nil,
+					)
 					if live != nil && live.Edit != nil {
 						t.Fatalf("live reflow changed fenced line %d: %+v", line, live.Edit)
 					}

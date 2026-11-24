@@ -28,10 +28,13 @@ main() {
                [--pages SELECTION] [--force] [PDFCPU OPTIONS] INPUT.pdf OUTPUT.pdf'
         return 0
         ;;
-      --force|--quiet|--verbose|--offline|--force=*|--quiet=*|--verbose=*|--offline=*|-[qvo]##|-v<->)
+      --force|--quiet|--verbose|--offline|--force=*|--quiet=*|--verbose=*| \
+        --offline=*|-[qvo]##|-v<->)
         crop_flags+=("$1"); shift ;;
-      --all|--top|--right|--bottom|--left|--pages|-p|--all=*|--top=*|--right=*|--bottom=*|--left=*|--pages=*|\
-      --upw|--opw|--upw-file|--opw-file|--conf|-c|--upw=*|--opw=*|--upw-file=*|--opw-file=*|--conf=*)
+      --all|--top|--right|--bottom|--left|--pages|-p| \
+        --all=*|--top=*|--right=*|--bottom=*|--left=*|--pages=*|\
+      --upw|--opw|--upw-file|--opw-file|--conf|-c| \
+        --upw=*|--opw=*|--upw-file=*|--opw-file=*|--conf=*)
         crop_option=${1%%=*}
         if [[ "$1" == *=* ]]; then
           crop_value=${1#*=}
@@ -47,7 +50,8 @@ main() {
         if [[ "$crop_option" == (--upw|--opw|--upw-file|--opw-file|--conf|-c) ]]; then
           crop_flags+=("$crop_option" "$crop_value")
         elif [[ "$crop_option" == --pages || "$crop_option" == -p ]]; then
-          [[ -n "$crop_value" ]] || { print -ru2 -- 'pdfcrop: page selection cannot be empty'; return 2; }
+          [[ -n "$crop_value" ]] || \
+            { print -ru2 -- 'pdfcrop: page selection cannot be empty'; return 2; }
           crop_pages=$crop_value
         else
           if [[ ! "$crop_value" =~ '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)$' ]]; then

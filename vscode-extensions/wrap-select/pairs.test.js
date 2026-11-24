@@ -35,7 +35,8 @@ test('quotes, backticks and comment markers inside strings stay literal', () => 
 for (const [language, marker] of [['go', '//'], ['javascript', '//'], ['python', '#'],
   ['shellscript', '#'], ['sql', '--']]) {
   test(`${language}: bracket and quote contents span consecutive comment lines`, () => {
-    assert.equal(expand(`${marker} (first\n  ${marker} mid|dle\n${marker}\n${marker} last)`, language),
+    assert.equal(expand(`${marker} (first\n  ${marker} mid|dle\n${marker}\n${marker} last)`,
+      language),
       `first\n  ${marker} middle\n${marker}\n${marker} last`);
     assert.equal(expand(`${marker} "first\n${marker} mid|dle\n${marker} last"`, language),
       `first\n${marker} middle\n${marker} last`);
@@ -46,7 +47,10 @@ for (const [language, marker] of [['go', '//'], ['javascript', '//'], ['python',
       assert.equal(expand(`${marker} (fi|rst\n${separator}\n${marker} last)`, language), null);
     }
     assert.equal(expand(`(code\n${marker} co|mment\nend)`, language), null);
-    assert.equal(expand(`(co|de\n${marker} comment\nend)`, language), `code\n${marker} comment\nend`);
+    assert.equal(
+      expand(`(co|de\n${marker} comment\nend)`, language),
+      `code\n${marker} comment\nend`
+    );
     assert.equal(expand(`${marker} (fi|rst\nlast)`, language), null);
     assert.equal(expand(`(first\n${marker} la|st)`, language), null);
   });
@@ -102,14 +106,21 @@ test('apostrophes and unmatched quotes in comment prose do not hide brackets', (
 
 for (const language of ['markdown', 'plaintext']) {
   test(`${language}: prose apostrophes do not hide backtick contents`, () => {
-    assert.equal(expand("* Go back to Claude Code's version - `claude| install <version>`.", language),
+    assert.equal(expand("* Go back to Claude Code's version - `claude| install <version>`.",
+      language),
       'claude install <version>');
-    assert.equal(expand("Code's `claude| install` command isn't missing.", language), 'claude install');
+    assert.equal(
+      expand("Code's `claude| install` command isn't missing.", language),
+      'claude install'
+    );
     assert.equal(expand("Don't lose (th|is selection).", language), 'this selection');
   });
 
   test(`${language}: an unmatched prose quote does not consume later inline code`, () => {
-    assert.equal(expand('An unmatched "quote before `claude| install`.', language), 'claude install');
+    assert.equal(
+      expand('An unmatched "quote before `claude| install`.', language),
+      'claude install'
+    );
     assert.equal(expand("A stray ' before `claude| install`.", language), 'claude install');
   });
 }
@@ -149,14 +160,20 @@ test('markup isolates comments, attributes and self-closing elements', () => {
   assert.equal(expand('<div><!-- co|mment --></div>', 'html', true), null);
   assert.equal(expand('<!-- (fi|rst --> <!-- last) -->', 'html', true), null);
   assert.equal(expand('<div title="<fake>">va|lue<br/></div>', 'html', true), 'value<br/>');
-  assert.equal(expand('<div title="<fake>va|lue</fake>">text</div>', 'html', true), '<fake>value</fake>');
+  assert.equal(
+    expand('<div title="<fake>va|lue</fake>">text</div>', 'html', true),
+    '<fake>value</fake>'
+  );
   assert.equal(expand('<div title="(va|lue)">text</div>', 'html', true), 'value');
   assert.equal(expand('<div><!-- first -->va|lue</div>', 'html', true), '<!-- first -->value');
   assert.equal(expand('<div>va|lue</div>', 'plaintext', false), null);
 });
 
 test('nested JSX expressions and fragments work in opening tags', () => {
-  assert.equal(expand('<Box value={{ nested: { a: ">" } }}>va|lue</Box>', 'typescriptreact', true), 'value');
+  assert.equal(
+    expand('<Box value={{ nested: { a: ">" } }}>va|lue</Box>', 'typescriptreact', true),
+    'value'
+  );
   assert.equal(expand('<><Input/>va|lue</>', 'typescriptreact', true), '<Input/>value');
   assert.equal(expand('<Box>{/* (fi|rst */}{/* last) */}</Box>', 'typescriptreact', true), null);
   assert.equal(expand('<Box value={(code /* co|mment */ more)} />', 'typescriptreact', true), null);

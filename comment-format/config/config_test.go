@@ -31,7 +31,10 @@ func TestLanguageDefaultsAndOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	language, err := settings.Language("new-language")
-	if err != nil || language.Width != 100 || language.TabWidth != 4 || language.MinColWidth != 30 || language.TableGap != 2 || !language.BlockComments {
+	if err != nil || language.Width != 100 || language.TabWidth != 4 ||
+		language.MinColWidth != 30 ||
+		language.TableGap != 2 ||
+		!language.BlockComments {
 		t.Fatalf("inherited settings: %+v, %v", language, err)
 	}
 	language, err = settings.Language("overridden")
@@ -72,7 +75,8 @@ func TestInstalledConfigPathAndMissingOverride(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("COMMENT_FORMAT_CONFIG", "")
-	if _, err := Load(); err == nil || !strings.Contains(err.Error(), filepath.Join(home, "comment-format", "config.jsonc")) {
+	if _, err := Load(); err == nil ||
+		!strings.Contains(err.Error(), filepath.Join(home, "comment-format", "config.jsonc")) {
 		t.Fatalf("expected relocated config path in error: %v", err)
 	}
 	t.Setenv("COMMENT_FORMAT_CONFIG", filepath.Join(home, "missing.json"))
@@ -99,7 +103,10 @@ func TestRepositoryConfig(t *testing.T) {
 }
 
 func TestTableGapDefaultInherited(t *testing.T) {
-	fixture(t, `{"defaults":{"width":100,"tabWidth":4,"minColWidth":30,"tableGap":3},"languages":{"go":{"scanner":"javascript","documentCommand":"go-format"}}}`)
+	fixture(
+		t,
+		`{"defaults":{"width":100,"tabWidth":4,"minColWidth":30,"tableGap":3},"languages":{"go":{"scanner":"javascript","documentCommand":"go-format"}}}`,
+	)
 	settings, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +140,10 @@ func TestEditorSnapshotAndProcessingPreferences(t *testing.T) {
 
 func TestInvalidBlockPreference(t *testing.T) {
 	for _, setting := range []string{`"blockComments":"true"`, `"blockComments":1`} {
-		fixture(t, `{"defaults":{"width":100,"tabWidth":4,"minColWidth":30},"languages":{"custom":{"scanner":"javascript","documentCommand":"comment-format",`+setting+`}}}`)
+		fixture(
+			t,
+			`{"defaults":{"width":100,"tabWidth":4,"minColWidth":30},"languages":{"custom":{"scanner":"javascript","documentCommand":"comment-format",`+setting+`}}}`,
+		)
 		if _, err := Load(); err == nil {
 			t.Fatalf("invalid setting accepted: %s", setting)
 		}

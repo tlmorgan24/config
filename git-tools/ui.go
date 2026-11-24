@@ -19,8 +19,8 @@ import (
 // Colours from FZF_DEFAULT_OPTS in .zsh/fzf/config.zsh (Catppuccin Mocha), so this looks like my
 // fzf-based `switch`.
 var (
-	bg          = bgColour("#1e1e2e")
-	bgCursor    = bgColour("#313244")
+	bg       = bgColour("#1e1e2e")
+	bgCursor = bgColour("#313244")
 	// The other copy of the cursor's commit, when it's being moved
 	bgPartner   = bgColour("#282839")
 	text        = fgColour("#cdd6f4")
@@ -48,7 +48,7 @@ var (
 )
 
 const (
-	tabWidth   = 2  // As --tabstop in FZF_DEFAULT_OPTS
+	tabWidth = 2 // As --tabstop in FZF_DEFAULT_OPTS
 	// Fewest rows the preview has by default, as it's hidden if its share of the space would be
 	// fewer
 	minPreview = 10
@@ -60,32 +60,49 @@ const (
 
 // help is the key and description of each item in the help shown at the top.
 var help = []struct{ key, desc string }{
-	{"p", "pick"}, {"r", "reword"}, {"e", "edit"}, {"s", "squash"}, {"f", "fixup"}, {"d", "drop"}, {"u", "unmark"},
-	{"b", "base"}, {"c", "cutoff"}, {"⌥↑/↓", "swap"}, {"g/G", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
+	{
+		"p",
+		"pick",
+	}, {"r", "reword"}, {"e", "edit"}, {"s", "squash"}, {"f", "fixup"}, {"d", "drop"}, {"u", "unmark"},
+	{
+		"b",
+		"base",
+	}, {"c", "cutoff"}, {"⌥↑/↓", "swap"}, {"g/G", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
 }
 
 // cherryHelp is the help shown when cherry-picking, which leaves out d, as it only does what u does
 // (see mark).
 var cherryHelp = []struct{ key, desc string }{
-	{"p", "pick"}, {"⇧p", "pick range"}, {"r", "reword"}, {"e", "edit"}, {"s", "squash"}, {"f", "fixup"},
+	{
+		"p",
+		"pick",
+	}, {"⇧p", "pick range"}, {"r", "reword"}, {"e", "edit"}, {"s", "squash"}, {"f", "fixup"},
 	{"u", "unmark"}, {"⌥↑/↓", "swap"}, {"g/G", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
 }
 
 // checkoutHelp is the help shown when choosing a commit to check out, which has none of the keys
 // for arranging a rebase.
-var checkoutHelp = []struct{ key, desc string }{{"g/G", "top/bottom"}, {"enter", "checkout"}, {"esc", "quit"}}
+var checkoutHelp = []struct{ key, desc string }{
+	{"g/G", "top/bottom"},
+	{"enter", "checkout"},
+	{"esc", "quit"},
+}
 
 // previewHelp is the help for the preview, shown in the row above it (hiddenPreviewHelp instead
 // while it's hidden).
 var (
-	previewHelp       = []struct{ key, desc string }{{"⇧↑/↓", "scroll"}, {"⌥z", "wrap"}, {"⌘↑/↓", "resize"}}
+	previewHelp = []struct{ key, desc string }{
+		{"⇧↑/↓", "scroll"},
+		{"⌥z", "wrap"},
+		{"⌘↑/↓", "resize"},
+	}
 	hiddenPreviewHelp = []struct{ key, desc string }{{"⌘↑", "show"}}
 )
 
 type ui struct {
-	p        *plan
-	h        *history
-	v        *preview
+	p *plan
+	h *history
+	v *preview
 	// Whether the user is choosing a commit to check out (see checkout.go), rather than arranging p
 	checkout bool
 	rows     []row // The history as it will be once rebased
@@ -95,16 +112,16 @@ type ui struct {
 	offset   int   // Index of the row at the top of the list
 	width    int
 	height   int
-	status   string              // Error shown under the help until the next key
-	scroll   int                 // Rows of the preview scrolled past
+	status   string // Error shown under the help until the next key
+	scroll   int    // Rows of the preview scrolled past
 	// Whether the preview's long lines wrap onto more rows, rather than being cut off
-	wrap     bool
+	wrap bool
 	// Rows the list has been resized to (0 for the default, see listHeight)
 	listRows int
 	// Each commit's preview lines by hash (nil while git is still producing them)
-	preview  map[string][]string
-	events   chan func(*ui)      // Updates from other goroutines, applied by the main loop
-	wake     *os.File            // Written to after sending an event, to wake the main loop up
+	preview map[string][]string
+	events  chan func(*ui) // Updates from other goroutines, applied by the main loop
+	wake    *os.File       // Written to after sending an event, to wake the main loop up
 }
 
 // result is what the user confirmed: the todo list of the rebase and what it goes onto and stops at
@@ -620,7 +637,9 @@ func (u *ui) draw() {
 
 	// Bracket the frame in synchronised-output mode so the terminal shows it all at once, without
 	// flicker.
-	os.Stdout.WriteString("\x1b[?2026h\x1b[H" + strings.Join(lines[:u.height], "\r\n") + "\x1b[?2026l")
+	os.Stdout.WriteString(
+		"\x1b[?2026h\x1b[H" + strings.Join(lines[:u.height], "\r\n") + "\x1b[?2026l",
+	)
 }
 
 // separator returns the row between the list and the preview, which has the preview's title at its
@@ -691,7 +710,10 @@ func (u *ui) messageRows() int {
 	case u.checkout:
 		messages = nil // Only errors, which can't be known in advance
 	case u.p.cherry:
-		messages = []string{"can't fixup " + short + ", as " + short + " would then have nothing to fold into", cherryHint}
+		messages = []string{
+			"can't fixup " + short + ", as " + short + " would then have nothing to fold into",
+			cherryHint,
+		}
 	}
 	for _, m := range messages {
 		rows = max(rows, len(wrap(m, u.width)))
@@ -701,12 +723,12 @@ func (u *ui) messageRows() int {
 
 // labels is what the rows are drawn with besides their own commits.
 type labels struct {
-	base    string // Hash of the commit the rebase goes onto, labelled as its base ("" for none)
-	cutoff  string // Hash of the commit the rebase stops at, if it isn't labelled as the base
+	base   string // Hash of the commit the rebase goes onto, labelled as its base ("" for none)
+	cutoff string // Hash of the commit the rebase stops at, if it isn't labelled as the base
 	// First row of the arrow from moved commits' old positions to their copies (-1 for no arrow)
 	top     int
-	bottom  int    // Last row of the arrow
-	partner int    // Row of the cursor's commit's other copy, if it's being moved (else -1)
+	bottom  int // Last row of the arrow
+	partner int // Row of the cursor's commit's other copy, if it's being moved (else -1)
 }
 
 func (u *ui) labels(size int) labels {

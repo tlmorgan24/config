@@ -9,7 +9,11 @@ import (
 
 func TestPythonFormatWrapsCommentsWithoutTouchingStrings(t *testing.T) {
 	source := "message = '# not a comment'\n# this comment is long enough to wrap\n"
-	formatted, err := languages.Format([]byte(source), "python", commentformat.Options{Width: 30, TabWidth: 4, MinColWidth: 30})
+	formatted, err := languages.Format(
+		[]byte(source),
+		"python",
+		commentformat.Options{Width: 30, TabWidth: 4, MinColWidth: 30},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +26,11 @@ func TestPythonFormatWrapsCommentsWithoutTouchingStrings(t *testing.T) {
 
 func TestPythonFormatIgnoresTripleQuotedStrings(t *testing.T) {
 	source := "\"\"\"\n# not a comment\n\"\"\"\n# this comment is long enough to wrap\n"
-	formatted, err := languages.Format([]byte(source), "python", commentformat.Options{Width: 30, TabWidth: 4, MinColWidth: 30})
+	formatted, err := languages.Format(
+		[]byte(source),
+		"python",
+		commentformat.Options{Width: 30, TabWidth: 4, MinColWidth: 30},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

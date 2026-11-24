@@ -10,7 +10,8 @@
 here=${${(%):-%x}:A:h}
 source ${P_FILE:-$here/../p.zsh} || exit
 source $here/../shuffle.zsh || exit
-(( $+functions[_p_parse] )) || { print -u2 "perlify-test: p definition must provide _p_parse"; exit 1 }
+(( $+functions[_p_parse] )) || \
+  { print -u2 "perlify-test: p definition must provide _p_parse"; exit 1 }
 source $here/perlify.zsh
 
 typeset -a inputs=(
@@ -113,7 +114,8 @@ for search in 'rg -P' 'rg -F' "$test_grep -F"; do
     '-e "a@b" -e café' \
     '-e nomatch -e absent' \
     '-e foo --'; do
-    pipeline_cases+=("$search $patterns" "$search $patterns | p -l "\''print "$.: $_ ", $1 // "clear"'\')
+    pipeline_cases+=("$search $patterns" \
+      "$search $patterns | p -l "\''print "$.: $_ ", $1 // "clear"'\')
   done
 done
 pipeline_cases+=(
@@ -124,7 +126,8 @@ pipeline_cases+=(
 pipeline_cases+=("$test_tail -n 3 | $test_head -n 2 | p -l "\''print "$.: $_"'\')
 pipeline_cases+=("$test_head" "$test_tail")
 # Exercise every pair of record filters and consumers, including EOF queues and start/stop counters.
-stream_stages=(cat 'rg -P "foo|keep"' 'rg -Pv foo' "$test_head -n 1" "$test_head -n -1" "$test_tail -n +2" "$test_tail -n 2")
+stream_stages=(cat 'rg -P "foo|keep"' 'rg -Pv foo' "$test_head -n 1"
+  "$test_head -n -1" "$test_tail -n +2" "$test_tail -n 2")
 for first_stage in "${stream_stages[@]}"; do
   for second_stage in "${stream_stages[@]}"; do
     pipeline_cases+=("$first_stage | $second_stage")
@@ -165,7 +168,8 @@ for flags pattern in \
   '-Fx' 'plain' \
   '--fixed-strings' 'foo' \
   '--perl-regexp --no-filename --color=never' 'foo'; do
-  pipeline_cases+=("$test_grep $flags ${(q)pattern}" "$test_grep $flags ${(q)pattern} | p -l "\''print "$.: $_"'\')
+  pipeline_cases+=("$test_grep $flags ${(q)pattern}" \
+    "$test_grep $flags ${(q)pattern} | p -l "\''print "$.: $_"'\')
 done
 for script in \
   's/a/X/' 's/a/X/g' 's/a/X/2' 's/a/X/2g' 's/a/X/p' \
@@ -239,7 +243,8 @@ second" if /b/; print "last"'\'
 )
 cases+=("${pipeline_cases[@]}")
 # Fixed separators, including regex escapes, must preserve p's record and output semantics.
-for separator in ',' '<>' '' '/<>/' '\*' '/\|/' '\\' '\n' '\t' '\x2a' '\x{2a}' '\o{52}' '\052' '\0' '\.\$\[\]\(\)\{\}\+\?\^'; do
+for separator in ',' '<>' '' '/<>/' '\*' '/\|/' '\\' '\n' '\t' \
+  '\x2a' '\x{2a}' '\o{52}' '\052' '\0' '\.\$\[\]\(\)\{\}\+\?\^'; do
   for record_flags code in \
     '' 'print "$.:[$_]"' \
     '-l' 'print "$.:[$_]"; END { print "end" }' \
@@ -351,15 +356,18 @@ LINE: while (<>) {
 }
 EOF
 ) || return 1
-  [[ $actual == $expected ]] || { diff -u <(print -r -- $expected) <(print -r -- $actual); return 1 }
+  [[ $actual == $expected ]] || \
+    { diff -u <(print -r -- $expected) <(print -r -- $actual); return 1 }
   actual=$(perl $here/perlify-gen -- -e 'print "a; if b"; print "c" unless 0') || return 1
   [[ $actual == *$'print "a; if b";\nunless (0) {\n    print "c";\n}'* ]] || return 1
   # Literal mentions and scalar/hash variables named F do not use the autosplit array.
-  for code in 'print' 'print q{@F $F[0]}' 'print '\''@F'\' '$F = 1; print $F' '$F{x} = 1; print $F{x}' 'print %F' $'print; # @F'; do
+  for code in 'print' 'print q{@F $F[0]}' 'print '\''@F'\' \
+    '$F = 1; print $F' '$F{x} = 1; print $F{x}' 'print %F' $'print; # @F'; do
     actual=$(perl $here/perlify-gen -- -an -e "$code") || return 1
     [[ $actual != *'our @F = split'* ]] || return 1
   done
-  for code in 'print @F' 'print $F[0]' 'print $#F' 'print "$F[0]"' 'print ${F}[0]' 'print @main::F' 'print eval q{$F[0]}' 'print @{"F"}' 'print ${"F"}[0]'; do
+  for code in 'print @F' 'print $F[0]' 'print $#F' 'print "$F[0]"' \
+    'print ${F}[0]' 'print @main::F' 'print eval q{$F[0]}' 'print @{"F"}' 'print ${"F"}[0]'; do
     actual=$(perl $here/perlify-gen -- -an -e "$code") || return 1
     [[ $actual == *'our @F = split'* ]] || return 1
   done
@@ -566,9 +574,13 @@ check_pipeline_bytes() {
 check_pipeline_layout() {
   local actual
   actual=$(perlify - 'rg -Pv foo | p -l '\''print "$.: $_"'\') || return 1
-  [[ $actual == *'while (<>)'* && $actual != *'$_perlify_stream'* && $actual == *'my $record_number = 0;'* ]] || return 1
+  [[ $actual == *'while (<>)'* && $actual != *'$_perlify_stream'* \
+    && $actual == *'my $record_number = 0;'* ]] \
+    || return 1
   actual=$(perlify - "p -R, -l 'print uc' | p -l 'print length'") || return 1
-  [[ $actual == *'$_perlify_stream'* && $actual == *'# Stage 2: perl'* && $actual == *'local $/ = ","'* ]] || return 1
+  [[ $actual == *'$_perlify_stream'* && $actual == *'# Stage 2: perl'* \
+    && $actual == *'local $/ = ","'* ]] \
+    || return 1
 }
 
 check_command_registry() {
@@ -618,7 +630,8 @@ check_shuffle_support() (
   done
 )
 
-for check in check_gnu_detection check_pipeline_restrictions check_pipeline_bytes check_pipeline_layout check_command_registry check_awk_support check_shuffle_support; do
+for check in check_gnu_detection check_pipeline_restrictions check_pipeline_bytes \
+  check_pipeline_layout check_command_registry check_awk_support check_shuffle_support; do
   if $check; then
     print "$check passed"
   else

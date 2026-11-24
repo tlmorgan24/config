@@ -20,9 +20,11 @@ else process.env.COMMENT_FORMAT_CONFIG = previous;
 function analyze(document, tabWidth = 4) {
   const language = languages[document.languageId];
   if (!language) return { lines: {} };
-  const source = document.getText ? document.getText() : Array.from({ length: document.lineCount }, (_, i) => document.lineAt(i).text).join("\n");
+  const source = document.getText ? document.getText()
+    : Array.from({ length: document.lineCount }, (_, i) => document.lineAt(i).text).join("\n");
   return JSON.parse(execFileSync(binary, [], {
-    input: JSON.stringify({ ...language, source, operation: "analyze", tabWidth }), encoding: "utf8",
+    input: JSON.stringify({ ...language, source, operation: "analyze", tabWidth }),
+      encoding: "utf8",
   }));
 }
 function analyzed(document, tabWidth = 4) {

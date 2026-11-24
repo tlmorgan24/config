@@ -4,7 +4,8 @@ const path = require("path");
 const { parse, printParseErrorCode } = require("jsonc-parser");
 
 function configFile() {
-  return process.env.COMMENT_FORMAT_CONFIG || path.join(os.homedir(), "comment-format", "config.jsonc");
+  return process.env.COMMENT_FORMAT_CONFIG
+    || path.join(os.homedir(), "comment-format", "config.jsonc");
 }
 
 function loadConfig(scanners) {
@@ -14,7 +15,8 @@ function loadConfig(scanners) {
     const { error, offset } = errors[0];
     throw new Error(`parse ${configFile()}: ${printParseErrorCode(error)} at offset ${offset}`);
   }
-  if (!config?.languages || typeof config.languages !== "object" || Array.isArray(config.languages) || Object.keys(config.languages).length === 0) {
+  if (!config?.languages || typeof config.languages !== "object"
+    || Array.isArray(config.languages) || Object.keys(config.languages).length === 0) {
     throw new Error("no languages configured");
   }
   const languages = Object.create(null);
@@ -34,7 +36,8 @@ function loadConfig(scanners) {
     if (typeof language.documentCommand !== "string" || !language.documentCommand) {
       throw new Error(`missing documentCommand configuration for ${id}`);
     }
-    if (language.args !== undefined && (!Array.isArray(language.args) || language.args.some((arg) => typeof arg !== "string"))) {
+    if (language.args !== undefined && (!Array.isArray(language.args)
+      || language.args.some((arg) => typeof arg !== "string"))) {
       throw new Error(`document command args for ${id} must be strings`);
     }
     if (typeof language.scanner !== "string" || !language.scanner) {

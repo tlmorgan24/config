@@ -107,7 +107,9 @@ if (( $+commands[cmdlog] )); then
       '[[ -e $CMDLOG_HISTORY_STATE/colour ]] && FZF_HELP_ACTIVE_KEYS+="|⌃t|"'
     )
     local reply REPLY
-    _fzf_help -c "${(j:; :)hints}" ⌃r 'all directories' ⌃s 'search mode' ⌃i insensitive ⌃t highlight ⇧↑/↓ 'scroll output' \
+    _fzf_help -c "${(j:; :)hints}" ⌃r 'all directories' ⌃s 'search mode' ⌃i insensitive \
+      ⌃t highlight \
+      ⇧↑/↓ 'scroll output' \
       ⌥z 'wrap output' enter insert esc quit
     FZF_OPTS+=($reply --bind="ctrl-r,ctrl-t:+transform-border-label:$REPLY")
     _fzf_search_mode_opts
@@ -122,7 +124,8 @@ if (( $+commands[cmdlog] )); then
       CMDLOG_HISTORY_STATE=$(mktemp -d) || return
       (( colour_rows )) && touch $CMDLOG_HISTORY_STATE/colour
       # Export for cmdlog, including when run by fzf.
-      local -x CMDLOG_HIGHLIGHT="zsh -f ${(q)HOME}/.zsh/highlighting/highlight-commands.zsh ${(q)context}"
+      local -x \
+        CMDLOG_HIGHLIGHT="zsh -f ${(q)HOME}/.zsh/highlighting/highlight-commands.zsh ${(q)context}"
       local id
       local source='cmdlog search'
       (( colour_rows )) || source='CMDLOG_HIGHLIGHT= cmdlog search'
@@ -159,7 +162,8 @@ if [[ -n "$CMDLOG_SESSION" ]]; then
     kitty-integration
     unfunction kitty-integration
   fi
-  if [[ "$TERM_PROGRAM" == vscode && -r "$CMDLOG_VSCODE_RC" && -z "$VSCODE_SHELL_INTEGRATION" ]]; then
+  if [[ "$TERM_PROGRAM" == vscode && -r "$CMDLOG_VSCODE_RC" \
+    && -z "$VSCODE_SHELL_INTEGRATION" ]]; then
     unset VSCODE_INJECTION  # Otherwise VS Code's script would source ~/.zshrc again.
     source "$CMDLOG_VSCODE_RC"
   fi

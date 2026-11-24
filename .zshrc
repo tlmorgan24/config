@@ -8,10 +8,12 @@
 # new terminals (e.g. a VS Code window opened with `code .`), whose terminals would then skip
 # recording. So only trust it on the terminal it was set for, while the shell that set it is still
 # running (so it's not fooled by a closed terminal's reused number).
-if [[ -n "$CMDLOG_TTY" ]] && ! { [[ "$CMDLOG_TTY" == "$TTY" ]] && kill -0 "$CMDLOG_PID" 2>/dev/null }; then
+if [[ -n "$CMDLOG_TTY" ]] && ! { [[ "$CMDLOG_TTY" == "$TTY" ]] \
+  && kill -0 "$CMDLOG_PID" 2>/dev/null }; then
   unset CMDLOG_SESSION CMDLOG_TTY CMDLOG_PID
 fi
-if [[ -o interactive && -t 0 && -t 1 && "$TERM" != dumb && -z "$CMDLOG_SESSION" ]] && (( $+commands[cmdlog] )); then
+if [[ -o interactive && -t 0 && -t 1 && "$TERM" != dumb && -z "$CMDLOG_SESSION" ]] \
+  && (( $+commands[cmdlog] )); then
   # VS Code's shell integration script is in a temporary folder only known to this shell, so pass
   # its location on (see ~/.zsh/cmdlog.zsh).
   [[ -n "$VSCODE_ZDOTDIR" ]] && export CMDLOG_VSCODE_RC="$VSCODE_ZDOTDIR/.zshrc"

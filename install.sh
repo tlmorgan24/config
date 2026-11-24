@@ -111,7 +111,8 @@ brew install starship
 brew install --cask visual-studio-code  # open with `code` command
 # Install VS Code extensions (strip comments and blank lines, then install each ID). Must come after
 # installation of VS Code.
-sed -e 's/#.*//' -e 's/[[:space:]]//g' "$script_dir/vscode-extensions.txt" | grep . | xargs -L1 code --install-extension
+sed -e 's/#.*//' -e 's/[[:space:]]//g' "$script_dir/vscode-extensions.txt" | grep . \
+  | xargs -L1 code --install-extension
 
 # Other tools with specific use cases
 #

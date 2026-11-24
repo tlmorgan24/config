@@ -137,7 +137,10 @@ if [[ -x /usr/bin/trash ]]; then
           f) force=1 ;;
           d) dirs=1 ;;
           v) verbose=1 ;;
-          *) echo "rm: -$c isn't supported (as rm moves to the Bin), so use \`command rm\` instead" >&2; return 1 ;;
+          *)
+            echo \
+              "rm: -$c isn't supported (as rm moves to the Bin), so use \`command rm\` instead" >&2
+            return 1 ;;
         esac
       done
       shift
@@ -177,7 +180,8 @@ if [[ -x /usr/bin/trash ]]; then
           fi
         fi
         real="${name:A}"
-        if [[ "$real" == "$home" || "${real:h}" == "$home" || "$home" == "$real"/* || "$real" == / ]]; then
+        if [[ "$real" == "$home" || "${real:h}" == "$home" \
+          || "$home" == "$real"/* || "$real" == / ]]; then
           protected+=("$real")
         fi
       fi
@@ -186,7 +190,8 @@ if [[ -x /usr/bin/trash ]]; then
     done
 
     if (( ${#protected} )); then
-      echo 'rm: these are your home directory, a directory directly in it, or a directory above it:' >&2
+      echo \
+        'rm: these are your home directory, a directory directly in it, or a directory above it:' >&2
       print -rl -- "  "${^protected} >&2
       read -q "?Move them to the Bin anyway? [y/N] "
       local answer=$?
@@ -204,7 +209,8 @@ if [[ -x /usr/bin/trash ]]; then
       fi
     done
     (( ret == 0 )) || {
-      echo 'rm: not everything could be moved to the Bin (see above), so use `command rm` to delete permanently' >&2
+      echo \
+        'rm: not everything could be moved to the Bin (see above), so use `command rm` to delete permanently' >&2
       return 1
     }
     return $ret

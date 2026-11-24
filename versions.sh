@@ -11,68 +11,81 @@ out="$script_dir/VERSIONS.md"
 first_line() {
   local output
   output="$("$@" 2>/dev/null)" || output=""
-  echo "${output%%$'\n'*}" | grep . || echo "not found"
+  output="${output%%$'\n'*}"
+  printf '%s\n' "${output:-not found}"
 }
 
 # Homebrew version of each formula/cask that install.sh installs (read from install.sh itself, so
 # the list never drifts).
 brew_rows() {
   local kind name version
-  grep -oE '^[[:space:]]*brew install( --cask)? [^ #]+' "$script_dir/install.sh" | while read -r _ _ kind name; do
+  grep -oE '^[[:space:]]*brew install( --cask)? [^ #]+' "$script_dir/install.sh" |
+  while read -r _ _ kind name; do
     if [[ "$kind" == --cask ]]; then
       version="$(brew list --cask --versions "$name" 2>/dev/null | awk '{print $NF}' || true)"
     else
       name="$kind"
       version="$(brew list --versions "$name" 2>/dev/null | awk '{print $NF}' || true)"
     fi
-    echo "| $name | ${version:-not installed with Homebrew} |"
+    printf '| %s | %s |\n' "$name" "${version:-not installed with Homebrew}"
   done
 }
 
 {
-  echo "# Working versions"
-  echo
-  echo "The versions of every tool this config was last confirmed working with, recorded on $(date +%Y-%m-%d) by"
-  echo "\`./versions.sh\`. See README.md for how to update this file and how to go back to a version listed here."
-  echo
-  echo "## System"
-  echo
-  echo "| Tool | Version |"
-  echo "| --- | --- |"
-  echo "| macOS | $(sw_vers -productVersion) ($(sw_vers -buildVersion)) |"
-  echo "| Homebrew | $(first_line brew --version | awk '{print $2}') |"
-  echo "| Claude Code | $(first_line claude --version | awk '{print $1}') |"
-  echo
-  echo "## Homebrew packages (from install.sh)"
-  echo
-  echo "| Package | Version |"
-  echo "| --- | --- |"
+  cat <<EOF
+# Working versions
+
+The versions of every tool this config was last confirmed working with, recorded on $(date +%Y-%m-%d) by
+\`./versions.sh\`. See README.md for how to update this file and how to go back to a version listed here.
+
+## System
+
+| Tool | Version |
+| --- | --- |
+| macOS | $(sw_vers -productVersion) ($(sw_vers -buildVersion)) |
+| Homebrew | $(first_line brew --version | awk '{print $2}') |
+| Claude Code | $(first_line claude --version | awk '{print $1}') |
+
+## Homebrew packages (from install.sh)
+
+| Package | Version |
+| --- | --- |
+EOF
   brew_rows
-  echo
-  echo "## Commands on PATH"
-  echo
-  echo "What actually runs, which can differ from the Homebrew package above (e.g. macOS's own git, zsh, vim and jq, or"
-  echo "an app installed outside Homebrew)."
-  echo
-  echo "| Command | Path | Version |"
-  echo "| --- | --- | --- |"
-  for entry in 'zsh --version' 'git --version' 'vim --version' 'jq --version' 'go version' 'python3 --version' \
+  cat <<'EOF'
+
+## Commands on PATH
+
+What actually runs, which can differ from the Homebrew package above (e.g. macOS's own git, zsh, vim and jq, or
+an app installed outside Homebrew).
+
+| Command | Path | Version |
+| --- | --- | --- |
+EOF
+  for entry in 'zsh --version' 'git --version' 'vim --version' 'jq --version' 'go version' \
+    'python3 --version' \
     'docker --version' 'code --version'; do
     read -r cmd flag <<< "$entry"
-    echo "| $cmd | $(command -v "$cmd" || echo -) | $(first_line "$cmd" "$flag") |"
+    printf '| %s | %s | %s |\n' "$cmd" "$(command -v "$cmd" || echo -)" \
+      "$(first_line "$cmd" "$flag")"
   done
-  echo
-  echo "## VS Code extensions"
-  echo
-  echo "Every installed extension, including those pulled in by vscode-extensions.txt's packs/dependencies."
-  echo
-  echo "| Extension | Version |"
-  echo "| --- | --- |"
-  { code --list-extensions --show-versions 2>/dev/null || true; } | sed -E 's/(.*)@(.*)/| \1 | \2 |/'
-  echo
-  echo "## Go modules"
-  echo
-  echo "cmdlog's and rebase's dependencies are pinned in their go.mod and go.sum files, so they need no record here."
+  cat <<'EOF'
+
+## VS Code extensions
+
+Every installed extension, including those pulled in by vscode-extensions.txt's packs/dependencies.
+
+| Extension | Version |
+| --- | --- |
+EOF
+  { code --list-extensions --show-versions 2>/dev/null || true; } \
+    | sed -E 's/(.*)@(.*)/| \1 | \2 |/'
+  cat <<'EOF'
+
+## Go modules
+
+cmdlog's and rebase's dependencies are pinned in their go.mod and go.sum files, so they need no record here.
+EOF
 } > "$out"
 
 echo "Wrote $out"

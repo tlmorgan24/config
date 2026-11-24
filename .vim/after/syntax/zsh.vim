@@ -55,8 +55,10 @@ hi! link zshDereferencing zshParameter  " `$var`, `$1`, `$?` etc
 " `${var}`: the same regions as Vim's zsh syntax, but with the `${ }` as zshParameterDelim instead
 " of zshSubstDelim, which is also the `$( )` around `$(command)`. zshSubst comes last as Vim's
 " does, so that's the one used outside strings.
-syn region zshSubstQuoted matchgroup=zshParameterDelim start='\${' skip='\\}' end='}' contains=@zshSubst,zshBrackets,zshQuoted fold
-syn region zshSubst matchgroup=zshParameterDelim start='\${' skip='\\}' end='}' contains=@zshSubst,zshBrackets,zshQuoted,zshString fold
+syn region zshSubstQuoted matchgroup=zshParameterDelim start='\${' skip='\\}' end='}'
+    \ contains=@zshSubst,zshBrackets,zshQuoted fold
+syn region zshSubst matchgroup=zshParameterDelim start='\${' skip='\\}' end='}'
+    \ contains=@zshSubst,zshBrackets,zshQuoted,zshString fold
 hi! link zshParameterDelim zshParameter
 " The inside of `${ }` (`$( )` and `$(( ))` are transparent, so take the colours of what's inside
 " them).
@@ -66,7 +68,8 @@ hi! link zshSubst zshParameter
 " `${ }`, so they take priority.
 syn match zshPositional '\$\%(\d\+\|@\)'
 syn cluster zshDerefs add=zshPositional
-syn region zshPositionalSubst matchgroup=zshPositionalSubst start='\${\ze\s*\d' skip='\\}' end='}' contains=@zshSubst,zshBrackets,zshQuoted,zshString fold
+syn region zshPositionalSubst matchgroup=zshPositionalSubst start='\${\ze\s*\d' skip='\\}' end='}'
+    \ contains=@zshSubst,zshBrackets,zshQuoted,zshString fold
 syn cluster zshSubst add=zshPositionalSubst
 syn cluster zshSubstQuoted add=zshPositionalSubst
 hi zshPositionalStyle guifg=#eba0ac gui=italic cterm=italic
@@ -78,7 +81,8 @@ hi! link zshSubstDelim Delimiter
 hi! link zshOldSubst NONE  " The inside of backquotes: as any other code, instead of as zshSubst
 " `<(command)`, `>(command)` and `=(command)` (`=(` only at the start of a word, as `var=(` is an
 " array): with the same delimiters, instead of `<` and `>` being redirections.
-syn region zshProcessSubst matchgroup=zshSubstDelim transparent start='[<>](\|\%(^\|\s\)\@1<==(' skip='\\)' end=')' contains=TOP
+syn region zshProcessSubst matchgroup=zshSubstDelim transparent start='[<>](\|\%(^\|\s\)\@1<==(' skip='\\)' end=')'
+    \ contains=TOP
 
 " Arithmetic, inside `(( ))` and `$(( ))`, which Vim's zsh syntax only colours the numbers and
 " $variables of: variables without a `$` (rosewater) and operators (sky)
@@ -88,7 +92,8 @@ syn match zshMathOperator '[-+*/%<>=!&|^~?:,]\+' contained containedin=zshMathSu
 hi! link zshMathOperator Operator
 " `( )` inside arithmetic: overlay 2, with the same colouring inside them (instead of Vim's
 " zshParentheses, which also has subshells' `( )`, so can't contain the above)
-syn region zshMathParentheses matchgroup=Delimiter start='(' skip='\\)' end=')' contained containedin=zshMathSubst
+syn region zshMathParentheses matchgroup=Delimiter start='(' skip='\\)' end=')'
+    \ contained containedin=zshMathSubst
       \ contains=zshMathParentheses,zshMathVariable,zshMathOperator,zshNumber,@zshDerefs,@zshSubst
 
 " Globbing (`*` and `?` in arguments, and `(#...)` flags): pink (the guide's colour for patterns)

@@ -14,10 +14,15 @@ async function copy($: EngineInterface): Promise<string> {
     return 'No transcript yet'
   }
   const result = await $.process
-    .run(['zsh', '-fc', 'set -o pipefail; "$HOME/.local/share/claude-transcripts/_claude-transcript" $1 | pbcopy', 'zsh', path])
+    .run([
+      'zsh', '-fc',
+      'set -o pipefail; "$HOME/.local/share/claude-transcripts/_claude-transcript" $1 | pbcopy',
+      'zsh', path,
+    ])
     .catch((error: unknown) => ({ exitCode: 1, stderr: String(error) }))
 
-  return result.exitCode === 0 ? 'Copied transcript' : `Couldn't copy transcript: ${result.stderr.trim()}`
+  return result.exitCode === 0 ? 'Copied transcript'
+    : `Couldn't copy transcript: ${result.stderr.trim()}`
 }
 
 // Show a failure rather than throw it, so that it doesn't block the session's start or the prompt.

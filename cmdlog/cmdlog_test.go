@@ -39,7 +39,8 @@ func TestMarkersRemovedAtEverySplitPoint(t *testing.T) {
 		if len(markers) != 2 || markers[0].kind != "start" || markers[1].kind != "end" {
 			t.Fatalf("split %d: markers %+v", split, markers)
 		}
-		if markers[0].fields[0] != "/Users/me" || markers[0].fields[1] != "echo a;b\nc" || markers[1].fields[0] != "0" {
+		if markers[0].fields[0] != "/Users/me" || markers[0].fields[1] != "echo a;b\nc" ||
+			markers[1].fields[0] != "0" {
 			t.Fatalf("split %d: fields %q %q", split, markers[0].fields, markers[1].fields)
 		}
 	}
@@ -57,7 +58,9 @@ func TestPromptMarkerAtEverySplitPoint(t *testing.T) {
 	stream := "last line\x1b]7777;s3cret;prompt\aprompt padding\r \r"
 	for split := 0; split <= len(stream); split++ {
 		out, markers := run(stream, split)
-		if out != "last lineprompt padding\r \r" || len(markers) != 1 || markers[0].kind != "prompt" || len(markers[0].fields) != 0 {
+		if out != "last lineprompt padding\r \r" || len(markers) != 1 ||
+			markers[0].kind != "prompt" ||
+			len(markers[0].fields) != 0 {
 			t.Fatalf("split %d: output %q, markers %+v", split, out, markers)
 		}
 	}
@@ -89,15 +92,71 @@ func TestCleanOutput(t *testing.T) {
 		name, raw, colored, plain string
 		keysPressed, interactive  bool
 	}{
-		{"colours kept only in colored", "\x1b[31merror\x1b[0m\r\nok\r\n", "\x1b[31merror\x1b[0m\nok\x1b[0m", "error\nok", false, false},
-		{"progress bar keeps final state", "10%\r50%\r100%\r\ndone", "100%\ndone", "100%\ndone", false, false},
-		{"other escapes removed", "\x1b]133;C\a\x1b[2Ka\x1b[?25lb\x1b(Bc", "abc", "abc", false, false},
+		{
+			"colours kept only in colored",
+			"\x1b[31merror\x1b[0m\r\nok\r\n",
+			"\x1b[31merror\x1b[0m\nok\x1b[0m",
+			"error\nok",
+			false,
+			false,
+		},
+		{
+			"progress bar keeps final state",
+			"10%\r50%\r100%\r\ndone",
+			"100%\ndone",
+			"100%\ndone",
+			false,
+			false,
+		},
+		{
+			"other escapes removed",
+			"\x1b]133;C\a\x1b[2Ka\x1b[?25lb\x1b(Bc",
+			"abc",
+			"abc",
+			false,
+			false,
+		},
 		{"backspace overstrike", "N\bNA\bAM\bME\bE", "NAME", "NAME", false, false},
-		{"only output after interactive program kept", "before\r\n\x1b[?1049hscreen junk\x1b[?1049lafter\r\n", "after", "after", false, true},
-		{"bracketed paste counts as interactive (fzf --height)", "\x1b[?2004h\x1b[4Apicker\x1b[?2004l\x1b[Ja\r\n", "a", "a", false, true},
-		{"pager scrolled through counts as interactive", "\x1b[?1h\x1b=line1\r\nline2\r\n:\r\x1b[K\x1b[?1l\x1b>", "", "", true, true},
-		{"pager that exits by itself does not", "\x1b[?1h\x1b=\rcommit 1\r\n\r\x1b[K\x1b[?1l\x1b>", "commit 1", "commit 1", false, false},
-		{"mouse mode counts as interactive", "\x1b[?1000;1006hpicker\x1b[?1000;1006lSwitched\r\n", "Switched", "Switched", false, true},
+		{
+			"only output after interactive program kept",
+			"before\r\n\x1b[?1049hscreen junk\x1b[?1049lafter\r\n",
+			"after",
+			"after",
+			false,
+			true,
+		},
+		{
+			"bracketed paste counts as interactive (fzf --height)",
+			"\x1b[?2004h\x1b[4Apicker\x1b[?2004l\x1b[Ja\r\n",
+			"a",
+			"a",
+			false,
+			true,
+		},
+		{
+			"pager scrolled through counts as interactive",
+			"\x1b[?1h\x1b=line1\r\nline2\r\n:\r\x1b[K\x1b[?1l\x1b>",
+			"",
+			"",
+			true,
+			true,
+		},
+		{
+			"pager that exits by itself does not",
+			"\x1b[?1h\x1b=\rcommit 1\r\n\r\x1b[K\x1b[?1l\x1b>",
+			"commit 1",
+			"commit 1",
+			false,
+			false,
+		},
+		{
+			"mouse mode counts as interactive",
+			"\x1b[?1000;1006hpicker\x1b[?1000;1006lSwitched\r\n",
+			"Switched",
+			"Switched",
+			false,
+			true,
+		},
 	}
 	for _, c := range cases {
 		colored, plain, interactive := cleanOutput([]byte(c.raw), c.keysPressed)
@@ -109,7 +168,10 @@ func TestCleanOutput(t *testing.T) {
 
 func TestHighlighter(t *testing.T) {
 	// A stand-in for highlight-commands.zsh that "colours" each command by prefixing its directory
-	t.Setenv("CMDLOG_HIGHLIGHT", `while IFS= read -r -d '' dir && IFS= read -r -d '' cmd; do printf '%s: %s\0' "$dir" "$cmd"; done`)
+	t.Setenv(
+		"CMDLOG_HIGHLIGHT",
+		`while IFS= read -r -d '' dir && IFS= read -r -d '' cmd; do printf '%s: %s\0' "$dir" "$cmd"; done`,
+	)
 	h := startHighlighter()
 	defer h.close()
 	for _, command := range []string{"ls", "echo a\necho b", ""} {

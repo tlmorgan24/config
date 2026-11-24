@@ -31,7 +31,11 @@ func TestHTMLEmbeddedPipelines(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want := before + strings.ReplaceAll(strings.ReplaceAll(string(wantBody), "\r\n", "\n"), "\n", eol) + after
+				want := before + strings.ReplaceAll(
+					strings.ReplaceAll(string(wantBody), "\r\n", "\n"),
+					"\n",
+					eol,
+				) + after
 				got, err := languages.Format([]byte(input), "html", options)
 				if err != nil {
 					t.Fatal(err)
@@ -54,14 +58,29 @@ func TestHTMLEmbeddedPipelines(t *testing.T) {
 					t.Fatalf("missing mapped action context: %+v", analysis)
 				}
 				physical := strings.Split(input, eol)[target]
-				end := len(utf16.Encode([]rune(physical[:strings.Index(physical, "theta")+len("theta")])))
-				live := cf.LiveRegions(input, regions, options, cf.Position{Line: target, Character: end}, nil)
+				end := len(
+					utf16.Encode([]rune(physical[:strings.Index(physical, "theta")+len("theta")])),
+				)
+				live := cf.LiveRegions(
+					input,
+					regions,
+					options,
+					cf.Position{Line: target, Character: end},
+					nil,
+				)
 				if live == nil || live.Edit == nil {
 					t.Fatalf("missing live edit: %+v", live)
 				}
 				edit := live.Edit
 				lines := strings.Split(input, eol)
-				updated := strings.Join(append(append(append([]string{}, lines[:edit.First]...), strings.Split(edit.Text, eol)...), lines[edit.Last+1:]...), eol)
+				updated := strings.Join(
+					append(
+						append(
+							append([]string{}, lines[:edit.First]...),
+							strings.Split(edit.Text, eol)...),
+						lines[edit.Last+1:]...),
+					eol,
+				)
 				if updated != want {
 					t.Fatalf("mapped live edit mismatch:\n%s\nwant:\n%s", updated, want)
 				}

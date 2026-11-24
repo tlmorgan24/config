@@ -8,7 +8,18 @@ import (
 )
 
 func cppRegions(source []byte) []cf.Region {
-	return scan.Code(source, scan.Options{LineComments: true, DocumentationLines: true, InnerDocumentation: true, Preprocessor: true, DigitSeparators: true, Literal: cppLiteral, Transform: func(text string) scan.Projection { return scan.Splice(text, cppRawAfterPrefix, cppDigitSeparator) }})
+	return scan.Code(
+		source,
+		scan.Options{
+			LineComments:       true,
+			DocumentationLines: true,
+			InnerDocumentation: true,
+			Preprocessor:       true,
+			DigitSeparators:    true,
+			Literal:            cppLiteral,
+			Transform:          func(text string) scan.Projection { return scan.Splice(text, cppRawAfterPrefix, cppDigitSeparator) },
+		},
+	)
 }
 func cppLiteral(c *scan.Scanner, i int) int {
 	for _, prefix := range []string{"R\"", "u8R\"", "uR\"", "UR\"", "LR\""} {

@@ -20,7 +20,12 @@ type signature struct {
 func declarationAt(source string, line int) *signature {
 	fset := token.NewFileSet()
 	// Keep the recovered AST: a function being edited may have an unfinished body.
-	file, _ := parser.ParseFile(fset, "doc.go", source, parser.AllErrors|parser.SkipObjectResolution)
+	file, _ := parser.ParseFile(
+		fset,
+		"doc.go",
+		source,
+		parser.AllErrors|parser.SkipObjectResolution,
+	)
 	if file == nil {
 		return nil
 	}
@@ -111,7 +116,8 @@ func functionSignature(name string, fn *ast.FuncType, receiver *ast.FieldList) *
 		}
 		return true
 	})
-	if !valid || (fn.Results != nil && fn.Results.Opening.IsValid() && !fn.Results.Closing.IsValid()) {
+	if !valid ||
+		(fn.Results != nil && fn.Results.Opening.IsValid() && !fn.Results.Closing.IsValid()) {
 		return nil
 	}
 	result := &signature{Name: name, Names: []string{}}

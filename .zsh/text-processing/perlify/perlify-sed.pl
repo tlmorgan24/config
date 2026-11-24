@@ -29,15 +29,18 @@ sub sed_regex {
         }
         else {
             my $char = substr $source, 0, 1, '';
-            $char ne '[' && $char ne '\\' or stage_error('unsupported sed character class or trailing escape');
+            $char ne '[' && $char ne '\\'
+                or stage_error('unsupported sed character class or trailing escape');
             $char ne '|' or stage_error('sed regex alternation is not supported');
             ++$captures if $char eq '(';
             $pattern .= $char eq '^' ? '\\A' : $char eq '$' ? '\\z' : $char;
         }
     }
     # Reject Perl-only lazy and possessive quantifiers.
-    $pattern !~ /(?:[*+?]|\})[?+]/ or stage_error('sed Perl-only regex constructs are not supported');
-    my $regex = eval { local $SIG{__WARN__} = sub { die $_[0] }; $ignore_case ? qr/$pattern/is : qr/$pattern/s };
+    $pattern !~ /(?:[*+?]|\})[?+]/
+        or stage_error('sed Perl-only regex constructs are not supported');
+    my $regex = eval { local $SIG{__WARN__} = sub { die $_[0] };
+        $ignore_case ? qr/$pattern/is : qr/$pattern/s };
     defined $regex or stage_error("sed pattern is not supported by Perl: $@");
     return ($pattern, $ignore_case ? 'is' : 's', $captures);
 }
@@ -77,7 +80,8 @@ sub sed_replacement {
             length $source or stage_error('unterminated sed replacement escape');
             $char = substr $source, 0, 1, '';
             if ($char =~ /[1-9]/) { $capture = 0 + $char }
-            elsif ($char eq 'x' && $source =~ s/^([0-9a-fA-F]{2})//) { $literal .= chr hex $1; next }
+            elsif ($char eq 'x' && $source =~ s/^([0-9a-fA-F]{2})//)
+                { $literal .= chr hex $1; next }
             elsif ($char =~ /[nrtfa]/) {
                 my %escapes = (n => "\n", r => "\r", t => "\t", f => "\f", a => "\a");
                 $literal .= $escapes{$char}; next;
@@ -105,7 +109,8 @@ sub parse_sed_stage {
         if ($arg eq '--') { last }
         if ($arg eq '--quiet' || $arg eq '--silent') { $quiet = 1 }
         elsif ($arg eq '--expression' || $arg =~ /^--expression=/) {
-            push @scripts, $arg =~ /^--expression=(.*)$/s ? $1 : shift @args // stage_error('sed -e needs a script');
+            push @scripts, $arg =~ /^--expression=(.*)$/s ? $1
+                : shift @args // stage_error('sed -e needs a script');
         }
         elsif ($arg =~ /^-./) {
             my $bundle = substr $arg, 1;
@@ -114,7 +119,8 @@ sub parse_sed_stage {
                 if ($flag eq 'n') { $quiet = 1 }
                 elsif ($flag eq 'E') { $extended = 1 }
                 elsif ($flag eq 'e') {
-                    push @scripts, length $bundle ? $bundle : shift @args // stage_error('sed -e needs a script');
+                    push @scripts, length $bundle ? $bundle
+                        : shift @args // stage_error('sed -e needs a script');
                     $bundle = '';
                 }
                 else { stage_error("unsupported sed option -$flag") }
@@ -133,7 +139,8 @@ sub parse_sed_stage {
         last unless length $script;
         my %command;
         if ($script =~ s/^([1-9][0-9]{0,8})//) { $command{line} = 0 + $1 }
-        elsif ($script =~ s{^/}{}) { $command{address} = [sed_regex(sed_delimited(\$script, '/', 1), 0)] }
+        elsif ($script =~ s{^/}{})
+            { $command{address} = [sed_regex(sed_delimited(\$script, '/', 1), 0)] }
         $script =~ s/^\h*//;
         $command{invert} = 1 if $script =~ s/^!\h*//;
         my $op = substr $script, 0, 1, '';
@@ -161,13 +168,16 @@ sub parse_sed_stage {
             }
             my $captures = $command{regex}[2];
             while ($replacement =~ /\\([1-9])|\\./g) {
-                !defined $1 || $1 <= $captures or stage_error('sed replacement refers to a missing capture');
+                !defined $1 || $1 <= $captures
+                    or stage_error('sed replacement refers to a missing capture');
             }
             $command{replacement} = sed_replacement($replacement);
         }
-        elsif ($op ne 'p' && $op ne 'd') { stage_error("unsupported sed command $op (use s, p or d)") }
+        elsif ($op ne 'p' && $op ne 'd')
+            { stage_error("unsupported sed command $op (use s, p or d)") }
         $script =~ s/^\h*//;
-        !length($script) || $script =~ /^[;\n]/ or stage_error('unsupported sed syntax or substitution flags');
+        !length($script) || $script =~ /^[;\n]/
+            or stage_error('unsupported sed syntax or substitution flags');
         push @commands, \%command;
     }
     @{$s}{qw(commands quiet)} = (\@commands, $quiet);
@@ -200,7 +210,8 @@ sub emit_sed_stage {
             my $replacement = '$sed_replacement' . $index;
             push @setup, "my $replacement = sub { $command->{replacement} };";
             push @record, 'do { my $occurrence = 0; my $changed = 0;';
-            my $test = '++$occurrence ' . ($command->{global} ? '>=' : '==') . ' ' . $command->{nth};
+            my $test = '++$occurrence '
+                . ($command->{global} ? '>=' : '==') . ' ' . $command->{nth};
             push @record, 's/' . $name . '/(' . $test . ') ? do { $changed = 1; ' .
                 $replacement . '->() } : $&/ge' . $flags . ';';
             push @record, "if (\$changed) { $print }" if $command->{print};

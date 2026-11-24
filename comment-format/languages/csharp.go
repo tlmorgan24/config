@@ -8,7 +8,15 @@ import (
 )
 
 func csharpRegions(source []byte) []cf.Region {
-	return scan.Code(source, scan.Options{LineComments: true, DocumentationLines: true, Preprocessor: true, Literal: csharpLiteral})
+	return scan.Code(
+		source,
+		scan.Options{
+			LineComments:       true,
+			DocumentationLines: true,
+			Preprocessor:       true,
+			Literal:            csharpLiteral,
+		},
+	)
 }
 func csharpLiteral(c *scan.Scanner, i int) int {
 	text := c.Text

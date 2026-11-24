@@ -23,7 +23,8 @@ changed-before newer older changed-after change-newer-than change-older-than
 owner format batch-size ignore-file color ignore-contain threads max-results
 base-directory path-separator search-path and
 """.split())
-SHORT_VALUES = dict(zip("dEtecSojC", "max-depth exclude type extension color size owner threads base-directory".split()))
+SHORT_VALUES = dict(zip("dEtecSojC",
+    "max-depth exclude type extension color size owner threads base-directory".split()))
 SHORT_FLAGS = dict(zip("H I u s i g F a l L p 0 1 q h V v x X".split(), """
 hidden no-ignore unrestricted case-sensitive ignore-case glob fixed-strings
 absolute-path list-details follow full-path print0 one-result quiet help version
@@ -128,13 +129,15 @@ def main(args):
     if strip_prefix is not None:
         # Let fd validate this option (it conflicts with explicit search roots).
         common.append(f"--strip-cwd-prefix={strip_prefix}")
-    matched = subprocess.run(["fd", *matching, *common, "--", pattern, *paths], stdout=subprocess.PIPE)
+    matched = subprocess.run(["fd", *matching, *common, "--", pattern, *paths],
+        stdout=subprocess.PIPE)
     if matched.returncode:
         return matched.returncode
     excluded = set(matched.stdout.split(b"\0"))
     del matched
     # Stream the second traversal; no need to keep all candidates in memory.
-    with subprocess.Popen(["fd", *candidates, *common, "--", "", *paths], stdout=subprocess.PIPE) as process:
+    with subprocess.Popen(["fd", *candidates, *common, "--", "", *paths],
+        stdout=subprocess.PIPE) as process:
         found = count = 0
         pending = b""
         while chunk := process.stdout.read(65536):
@@ -149,9 +152,12 @@ def main(args):
                     process.wait()
                     return 0
                 count += 1
-                if not explicit_roots and (strip_prefix == "always" or (strip_prefix in {None, "auto"} and not print0)):
+                if (not explicit_roots
+                    and (strip_prefix == "always"
+                        or (strip_prefix in {None, "auto"} and not print0))):
                     path = path.removeprefix(b"./")
-                sys.stdout.buffer.write(path.replace(os.fsencode(os.sep), separator) + (b"\0" if print0 else b"\n"))
+                sys.stdout.buffer.write(path.replace(os.fsencode(os.sep), separator)
+                    + (b"\0" if print0 else b"\n"))
                 if limit and count >= limit:
                     process.terminate()
                     process.wait()

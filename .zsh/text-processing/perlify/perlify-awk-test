@@ -78,14 +78,18 @@ for my $program (
     my $ok = eval { generate_command('--command', 'awk', '--', $program); 1 };
     ok(!$ok && $@ =~ /^perlify: awk:/, "reject $program");
 }
-for my $args (['-f', 'source.awk'], ['{print x}', 'x=1'], ['-v', 'a=2', '{print a}'], ['-F', '::', '{print}']) {
+for my $args (['-f', 'source.awk'], ['{print x}', 'x=1'], ['-v', 'a=2', '{print a}'],
+    ['-F', '::', '{print}']) {
     my $ok = eval { generate_command('--command', 'awk', '--', @$args); 1 };
     ok(!$ok && $@ =~ /^perlify: awk:/, 'reject unsupported argv');
 }
-my $first = parse_stage('--command', 'awk', '--', 'BEGIN {n=40; print "start"} {print ++n, $1} END {print "end"}');
-my $second = parse_stage('--command', 'awk', '--', 'BEGIN {print "B"} {print NR, ++n, $0} END {print "E", NR}');
+my $first = parse_stage('--command', 'awk', '--',
+    'BEGIN {n=40; print "start"} {print ++n, $1} END {print "end"}');
+my $second = parse_stage('--command', 'awk', '--',
+    'BEGIN {print "B"} {print NR, ++n, $0} END {print "E", NR}');
 my $input = "a b\nc d";
-my $middle = run_command($input, 'awk', 'BEGIN {n=40; print "start"} {print ++n, $1} END {print "end"}')->[0];
+my $middle = run_command($input, 'awk',
+    'BEGIN {n=40; print "start"} {print ++n, $1} END {print "end"}')->[0];
 is_deeply(run_command($input, $^X, '-e', pipeline_script(undef, $first, $second)),
     run_command($middle, 'awk', 'BEGIN {print "B"} {print NR, ++n, $0} END {print "E", NR}'),
     'awk stages isolate variables and preserve lifecycle output and record numbering');
@@ -98,5 +102,6 @@ print {$file} $input;
 close $file;
 my $script = generate_command('--command', 'awk', '--', '{print NR, $NF}', 'discarded-file');
 is_deeply(run_command('', $^X, '-e', $script, "$dir/input"),
-    run_command($input, 'awk', '{print NR, $NF}'), 'original file is dropped; runtime input file is read');
+    run_command($input, 'awk', '{print NR, $NF}'),
+        'original file is dropped; runtime input file is read');
 done_testing;

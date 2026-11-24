@@ -50,7 +50,11 @@ func TestLexicalExclusions(t *testing.T) {
 		{"postgres", "SELECT $tag$\n-- fake\n/* fake */\n$tag$, E'it\\'s -- fake';", "--"},
 		{"mysql", "SELECT '# fake', `-- fake`, 'it\\'s /* fake */', 1--2;", "--"},
 		{"tsql", "SELECT [name]]-- fake], N'it''s /* fake */';", "--"},
-		{"html", "<div title=\"<!-- fake -->\"></div>\n<script>let s = '<!-- fake -->';</script>\n<style>/* fake */</style>\n<textarea><!-- fake --></textarea>", "<!--"},
+		{
+			"html",
+			"<div title=\"<!-- fake -->\"></div>\n<script>let s = '<!-- fake -->';</script>\n<style>/* fake */</style>\n<textarea><!-- fake --></textarea>",
+			"<!--",
+		},
 		{"perl", "my $s = \"# fake\"; my $t = '# fake';", "#"},
 		{"perl", "my $s = q{# fake}; my $t = qq(foo (# fake)); my @a = qw(# fake);", "#"},
 		{"perl", "my $r = qr{[#] /* fake */}; $s =~ s/# fake/# replacement/; $s =~ tr[#][x];", "#"},
@@ -91,7 +95,11 @@ func TestLexicalExclusions(t *testing.T) {
 			realLine := strings.Count(tt.source, "\n") + 1
 			for line := range analysis.Lines {
 				if line < realLine {
-					t.Fatalf("non-comment line %d exposed to actions: %+v", line, analysis.Lines[line])
+					t.Fatalf(
+						"non-comment line %d exposed to actions: %+v",
+						line,
+						analysis.Lines[line],
+					)
 				}
 			}
 		})
@@ -117,7 +125,12 @@ func TestCommentStylesAcrossPipelines(t *testing.T) {
 			styles = append(styles, struct{ open, close string }{prefix, ""})
 		}
 		if name == "rust" {
-			styles = append(styles, struct{ open, close string }{"///", ""}, struct{ open, close string }{"//!", ""}, struct{ open, close string }{"/*!", "*/"})
+			styles = append(
+				styles,
+				struct{ open, close string }{"///", ""},
+				struct{ open, close string }{"//!", ""},
+				struct{ open, close string }{"/*!", "*/"},
+			)
 		}
 		if name == "csharp" {
 			styles = append(styles, struct{ open, close string }{"///", ""})
@@ -147,7 +160,13 @@ func TestCommentStylesAcrossPipelines(t *testing.T) {
 					if line == nil || line.Context == nil || line.Context.Bullet == nil {
 						t.Fatalf("missing action context: %+v", line)
 					}
-					live := cf.LiveRegions(input, regions, options, cf.Position{Line: 0, Character: cursor}, nil)
+					live := cf.LiveRegions(
+						input,
+						regions,
+						options,
+						cf.Position{Line: 0, Character: cursor},
+						nil,
+					)
 					if live == nil || live.Edit == nil || live.Edit.Text != string(formatted) {
 						t.Fatalf("live/document mismatch: %+v / %s", live, formatted)
 					}
@@ -161,7 +180,15 @@ func TestCommentStylesAcrossPipelines(t *testing.T) {
 						disabled := options
 						disabled.BlockComments = false
 						untouched, _ := languages.Format([]byte(input), name, disabled)
-						if string(untouched) != input || len(cf.Analyze(regions, disabled).Lines) > 0 || cf.LiveRegions(input, regions, disabled, cf.Position{Character: cursor}, nil) != nil {
+						if string(untouched) != input ||
+							len(cf.Analyze(regions, disabled).Lines) > 0 ||
+							cf.LiveRegions(
+								input,
+								regions,
+								disabled,
+								cf.Position{Character: cursor},
+								nil,
+							) != nil {
 							t.Fatal("block switch ignored")
 						}
 					}
@@ -204,7 +231,8 @@ func TestProtectedSyntax(t *testing.T) {
 				}
 			}
 			for i := 0; i <= strings.Count(tt.text, "\n"); i++ {
-				if live := cf.LiveRegions(tt.text, regions, options, cf.Position{Line: i, Character: 5}, nil); live != nil && live.Edit != nil {
+				if live := cf.LiveRegions(tt.text, regions, options, cf.Position{Line: i, Character: 5}, nil); live != nil &&
+					live.Edit != nil {
 					t.Fatal("protected syntax live edited")
 				}
 			}
@@ -247,7 +275,13 @@ func FuzzScanners(f *testing.F) {
 			for _, r := range regions {
 				if r.Body != nil {
 					for _, line := range r.Body.Lines {
-						cf.LiveRegions(text, regions, options, cf.Position{Line: line.Line, Character: len(line.Before)}, nil)
+						cf.LiveRegions(
+							text,
+							regions,
+							options,
+							cf.Position{Line: line.Line, Character: len(line.Before)},
+							nil,
+						)
 					}
 				}
 			}
@@ -274,7 +308,8 @@ func TestUnfinishedBlocksAndStyleBoundaries(t *testing.T) {
 	for _, name := range []string{"c", "cpp", "csharp", "rust", "java"} {
 		input := "/// " + prose + "\n// " + prose
 		regions := scan(t, name, input)
-		if len(regions) != 2 || regions[0].Style.Prefix != "///" || regions[1].Style.Prefix != "//" {
+		if len(regions) != 2 || regions[0].Style.Prefix != "///" ||
+			regions[1].Style.Prefix != "//" {
 			t.Fatalf("%s: mixed markers merged: %+v", name, regions)
 		}
 		disabled := options

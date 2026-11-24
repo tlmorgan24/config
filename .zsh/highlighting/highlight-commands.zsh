@@ -64,7 +64,8 @@ _highlight_styles() {
     set -A _zsh_highlight__highlighter_${highlighter}_cache "${region_highlight[@]}"
     for entry in $region_highlight; do  # Entries are "start end style ...".
       fields=(${(s: :)entry})
-      for (( i = fields[1] + 1; i <= fields[2] && i <= $#BUFFER; i++ )); do styles[i]=${fields[3]%,}; done
+      for (( i = fields[1] + 1; i <= fields[2] && i <= $#BUFFER; i++ )); \
+        do styles[i]=${fields[3]%,}; done
     done
   done
   for (( i = 1; i <= $#BUFFER; i++ )); do

@@ -10,7 +10,8 @@ function harness() {
   let configError;
   const preferences = {};
   const event = (name) => (callback) => { handlers[name] = callback; return { dispose() {} }; };
-  const document = { languageId: "go", version: 1, getText: () => "// hello", positionAt: (n) => n };
+  const document = { languageId: "go", version: 1, getText: () => "// hello",
+    positionAt: (n) => n };
   const editor = { document };
   const vscode = {
     window: {
@@ -25,7 +26,8 @@ function harness() {
       onDidChangeTextDocument: event("change"), onDidCloseTextDocument: event("close"),
       onDidOpenTextDocument: event("open"), onDidChangeConfiguration: event("settings"),
       createFileSystemWatcher: () => ({
-        onDidChange: event("reload"), onDidCreate: event("create"), onDidDelete: event("delete"), dispose() {},
+        onDidChange: event("reload"), onDidCreate: event("create"),
+          onDidDelete: event("delete"), dispose() {},
       }),
     },
     languages: { registerDocumentFormattingEditProvider: (id, provider) => {
@@ -43,7 +45,8 @@ function harness() {
       processes.push({ args, finish: (text) => callback(null, text, "") });
       return { stdin: { on() {}, end() {} } };
     } },
-    "./live/live-formatter": { LiveFormatter: class { run() { return Promise.resolve({ scanners: ["go", "python"] }); } } },
+    "./live/live-formatter": { LiveFormatter: class {
+      run() { return Promise.resolve({ scanners: ["go", "python"] }); } } },
     "./engine": { CommentEngine: class {
       constructor(_formatter, languageFor) { this.languageFor = languageFor; }
       reset() {} close() {} analyze() {} run() {}
@@ -59,7 +62,8 @@ function harness() {
     } },
     "./actions/actions": { configure: (services) => { actionServices = services; }, activate() {} },
   };
-  const context = { process: { env: {} }, module: { exports: {} }, require: (id) => modules[id] || require(id) };
+  const context = { process: { env: {} }, module: { exports: {} },
+    require: (id) => modules[id] || require(id) };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "extension.js"), "utf8"), context);
   const subscriptions = [];
   context.module.exports.activate({ subscriptions });
@@ -72,7 +76,8 @@ function harness() {
   };
 }
 
-test("registry reload updates all features and preserves the last good configuration on errors", async () => {
+test("registry reload updates all features and preserves the last good " +
+  "configuration on errors", async () => {
   const h = harness();
   h.preferences.actions = true;
   await h.ready();
@@ -109,9 +114,12 @@ test("document formatting remains available when interactive features are disabl
   assert.equal(h.actions().enabled(h.document, "liveReflow"), false);
   const provider = h.providers()[0].provider;
   const result = provider.provideDocumentFormattingEdits(h.document, { tabSize: 4 }, {});
-  const snapshot = JSON.parse(h.processes[0].args[2].env.COMMENT_FORMAT_CONFIG_SNAPSHOT).languages.go;
+  const snapshot = JSON.parse(h.processes[0].args[2].env.COMMENT_FORMAT_CONFIG_SNAPSHOT)
+    .languages.go;
   assert.equal(snapshot.blockComments, true);
-  assert.equal(JSON.parse(h.processes[0].args[2].env.COMMENT_FORMAT_CONFIG_SNAPSHOT).languages.go.scanner, "go");
+  assert.equal(JSON.parse(h.processes[0].args[2].env.COMMENT_FORMAT_CONFIG_SNAPSHOT)
+    .languages.go.scanner,
+    "go");
   h.processes[0].finish("// changed");
   assert.equal((await result)[0].text, "// changed");
 

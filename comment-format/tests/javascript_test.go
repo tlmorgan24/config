@@ -9,7 +9,11 @@ import (
 
 func TestJavascriptFormatWrapsSlashCommentsWithoutTouchingStrings(t *testing.T) {
 	source := "const url = \"https://example.com\";\n// this comment is long enough to wrap\n"
-	formatted, err := languages.Format([]byte(source), "javascript", commentformat.Options{Width: 30, TabWidth: 4, MinColWidth: 30})
+	formatted, err := languages.Format(
+		[]byte(source),
+		"javascript",
+		commentformat.Options{Width: 30, TabWidth: 4, MinColWidth: 30},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +26,11 @@ func TestJavascriptFormatWrapsSlashCommentsWithoutTouchingStrings(t *testing.T) 
 
 func TestJavascriptFormatIgnoresBlockComments(t *testing.T) {
 	source := "/* not a line comment */\n// this comment is long enough to wrap\n"
-	formatted, err := languages.Format([]byte(source), "javascript", commentformat.Options{Width: 30, TabWidth: 4, MinColWidth: 30})
+	formatted, err := languages.Format(
+		[]byte(source),
+		"javascript",
+		commentformat.Options{Width: 30, TabWidth: 4, MinColWidth: 30},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,13 @@ import (
 )
 
 func TestBlockCommentsAcrossPipelines(t *testing.T) {
-	options := commentformat.Options{BlockComments: true, Width: 26, TabWidth: 4, MinColWidth: 8, TableGap: 2}
+	options := commentformat.Options{
+		BlockComments: true,
+		Width:         26,
+		TabWidth:      4,
+		MinColWidth:   8,
+		TableGap:      2,
+	}
 	for _, scanner := range []string{"go", "javascript", "jsx"} {
 		for _, source := range []string{
 			"/* alpha beta gamma delta epsilon zeta eta theta */",
@@ -42,14 +48,17 @@ func TestBlockCommentsAcrossPipelines(t *testing.T) {
 					if string(again) != string(formatted) {
 						t.Fatalf("not idempotent:\n%s\nthen:\n%s", formatted, again)
 					}
-					if strings.Count(string(formatted), "/*") != 1 || strings.Count(string(formatted), "*/") != strings.Count(input, "*/") {
+					if strings.Count(string(formatted), "/*") != 1 ||
+						strings.Count(string(formatted), "*/") != strings.Count(input, "*/") {
 						t.Fatalf("delimiters changed: %s", formatted)
 					}
-					if eol == "\r\n" && strings.Contains(strings.ReplaceAll(string(formatted), eol, ""), "\n") {
+					if eol == "\r\n" &&
+						strings.Contains(strings.ReplaceAll(string(formatted), eol, ""), "\n") {
 						t.Fatalf("line endings changed: %q", formatted)
 					}
 					for _, preserved := range []string{"@param value This documentation tag and its spacing must remain exactly as written.", "  continuation of the tag", "const value = 'this code must stay on its original line';"} {
-						if strings.Contains(input, preserved) && !strings.Contains(string(formatted), preserved) {
+						if strings.Contains(input, preserved) &&
+							!strings.Contains(string(formatted), preserved) {
 							t.Fatalf("protected text changed: %s", formatted)
 						}
 					}
@@ -67,21 +76,44 @@ func TestBlockCommentsAcrossPipelines(t *testing.T) {
 					if lineNumber == regions[0].End.Line && regions[0].Closing != nil {
 						character--
 					}
-					live := commentformat.LiveRegions(input, regions, options, commentformat.Position{Line: lineNumber, Character: character}, nil)
-					if live == nil || live.Edit == nil || len(live.Edit.BeforeSpans) == 0 || len(live.Edit.AfterSpans) == 0 {
+					live := commentformat.LiveRegions(
+						input,
+						regions,
+						options,
+						commentformat.Position{Line: lineNumber, Character: character},
+						nil,
+					)
+					if live == nil || live.Edit == nil || len(live.Edit.BeforeSpans) == 0 ||
+						len(live.Edit.AfterSpans) == 0 {
 						t.Fatalf("missing live body edit: %+v", live)
 					}
 					lines := strings.Split(input, eol)
 					e := live.Edit
-					updated := strings.Join(append(append(append([]string{}, lines[:e.First]...), strings.Split(e.Text, eol)...), lines[e.Last+1:]...), eol)
-					if strings.Count(updated, "/*") != 1 || strings.Count(updated, "*/") != strings.Count(input, "*/") {
+					updated := strings.Join(
+						append(
+							append(
+								append([]string{}, lines[:e.First]...),
+								strings.Split(e.Text, eol)...),
+							lines[e.Last+1:]...),
+						eol,
+					)
+					if strings.Count(updated, "/*") != 1 ||
+						strings.Count(updated, "*/") != strings.Count(input, "*/") {
 						t.Fatalf("live changed delimiters: %s", updated)
 					}
 					// Disabled blocks remain unavailable to every feature.
 					disabled := options
 					disabled.BlockComments = false
 					unchanged, _ := languages.Format([]byte(input), scanner, disabled)
-					if string(unchanged) != input || len(commentformat.Analyze(regions, disabled).Lines) != 0 || commentformat.LiveRegions(input, regions, disabled, commentformat.Position{Line: lineNumber, Character: *line.ContentEnd}, nil) != nil {
+					if string(unchanged) != input ||
+						len(commentformat.Analyze(regions, disabled).Lines) != 0 ||
+						commentformat.LiveRegions(
+							input,
+							regions,
+							disabled,
+							commentformat.Position{Line: lineNumber, Character: *line.ContentEnd},
+							nil,
+						) != nil {
 						t.Fatal("block option not respected")
 					}
 				}
@@ -91,7 +123,13 @@ func TestBlockCommentsAcrossPipelines(t *testing.T) {
 }
 
 func TestBlockCommentsPreserveUnsafeAndEmptySource(t *testing.T) {
-	options := commentformat.Options{BlockComments: true, Width: 15, TabWidth: 4, MinColWidth: 8, TableGap: 2}
+	options := commentformat.Options{
+		BlockComments: true,
+		Width:         15,
+		TabWidth:      4,
+		MinColWidth:   8,
+		TableGap:      2,
+	}
 	for _, scanner := range []string{"go", "javascript"} {
 		for _, source := range []string{
 			"/**/", "/***/", "/* */", "/*\n */", "/**\n *\n */",
@@ -127,7 +165,13 @@ func FuzzBlockPipelines(f *testing.F) {
 		if len(source) > 2048 {
 			t.Skip()
 		}
-		options := commentformat.Options{BlockComments: true, Width: 25, TabWidth: 4, MinColWidth: 8, TableGap: 2}
+		options := commentformat.Options{
+			BlockComments: true,
+			Width:         25,
+			TabWidth:      4,
+			MinColWidth:   8,
+			TableGap:      2,
+		}
 		for _, scanner := range []string{"go", "javascript", "jsx"} {
 			regions, err := languages.Regions([]byte(source), scanner)
 			if err != nil {
@@ -140,7 +184,13 @@ func FuzzBlockPipelines(f *testing.F) {
 					continue
 				}
 				for _, line := range r.Body.Lines {
-					commentformat.LiveRegions(source, regions, options, commentformat.Position{Line: line.Line, Character: len(line.Before)}, nil)
+					commentformat.LiveRegions(
+						source,
+						regions,
+						options,
+						commentformat.Position{Line: line.Line, Character: len(line.Before)},
+						nil,
+					)
 				}
 			}
 		}
@@ -149,7 +199,13 @@ func FuzzBlockPipelines(f *testing.F) {
 
 func TestBlockRegionBoundariesAndUnicode(t *testing.T) {
 	source := "/**\n * 🙂 alpha beta gamma delta epsilon zeta\n */\n/* separate */\n// another comment\n"
-	options := commentformat.Options{BlockComments: true, Width: 22, TabWidth: 4, MinColWidth: 8, TableGap: 2}
+	options := commentformat.Options{
+		BlockComments: true,
+		Width:         22,
+		TabWidth:      4,
+		MinColWidth:   8,
+		TableGap:      2,
+	}
 	for _, scanner := range []string{"go", "javascript"} {
 		regions, _ := languages.Regions([]byte(source), scanner)
 		if len(regions) != 3 || regions[0].Opening == nil || regions[0].Closing == nil {
@@ -159,7 +215,13 @@ func TestBlockRegionBoundariesAndUnicode(t *testing.T) {
 		if analysis.Lines[1].Region == analysis.Lines[3].Region {
 			t.Fatal("blocks share action region")
 		}
-		live := commentformat.LiveRegions(source, regions, options, commentformat.Position{Line: 1, Character: 5}, nil)
+		live := commentformat.LiveRegions(
+			source,
+			regions,
+			options,
+			commentformat.Position{Line: 1, Character: 5},
+			nil,
+		)
 		if live == nil || live.Edit == nil || live.Edit.Cursor.Character != 5 {
 			t.Fatalf("unicode cursor mapping: %+v", live)
 		}
@@ -173,7 +235,13 @@ func TestBlockRegionBoundariesAndUnicode(t *testing.T) {
 
 func TestBlockLayoutRemainsStableAtDifferentWidths(t *testing.T) {
 	for width := 12; width <= 50; width++ {
-		options := commentformat.Options{BlockComments: true, Width: width, TabWidth: 4, MinColWidth: 8, TableGap: 2}
+		options := commentformat.Options{
+			BlockComments: true,
+			Width:         width,
+			TabWidth:      4,
+			MinColWidth:   8,
+			TableGap:      2,
+		}
 		for _, source := range []string{
 			"/** one two three four five six seven eight nine ten eleven twelve */",
 			"/* one two three four five six seven eight nine ten eleven twelve */",
@@ -190,7 +258,13 @@ func TestBlockLayoutRemainsStableAtDifferentWidths(t *testing.T) {
 }
 
 func TestJavaScriptRegexTemplatesAndJSXBlocks(t *testing.T) {
-	options := commentformat.Options{BlockComments: true, Width: 20, TabWidth: 4, MinColWidth: 8, TableGap: 2}
+	options := commentformat.Options{
+		BlockComments: true,
+		Width:         20,
+		TabWidth:      4,
+		MinColWidth:   8,
+		TableGap:      2,
+	}
 	for _, source := range []string{
 		"const pattern = /[/*]/;\n/* alpha beta gamma delta epsilon zeta */",
 		"const template = `/* fake */ ${\n/* alpha beta gamma delta epsilon zeta */\nvalue}`;",
@@ -205,25 +279,35 @@ func TestJavaScriptRegexTemplatesAndJSXBlocks(t *testing.T) {
 		if string(got) == source {
 			t.Fatalf("real block not wrapped: %s", source)
 		}
-		if strings.Contains(source, "/[/*]/") && !strings.HasPrefix(string(got), "const pattern = /[/*]/;\n") {
+		if strings.Contains(source, "/[/*]/") &&
+			!strings.HasPrefix(string(got), "const pattern = /[/*]/;\n") {
 			t.Fatalf("regex changed: %s", got)
 		}
-		if strings.Contains(source, "fake") && !strings.HasPrefix(string(got), "const template = `/* fake */ ${\n") {
+		if strings.Contains(source, "fake") &&
+			!strings.HasPrefix(string(got), "const template = `/* fake */ ${\n") {
 			if strings.HasPrefix(source, "const template") {
 				t.Fatalf("template text changed: %s", got)
 			}
 		}
-		if strings.Contains(source, "fake JSX") && !strings.Contains(string(got), "/* fake JSX comment */") {
+		if strings.Contains(source, "fake JSX") &&
+			!strings.Contains(string(got), "/* fake JSX comment */") {
 			t.Fatalf("JSX text changed: %s", got)
 		}
-		if strings.HasPrefix(source, "{") && (!strings.HasPrefix(string(got), "{/*") || !strings.HasSuffix(string(got), "}")) {
+		if strings.HasPrefix(source, "{") &&
+			(!strings.HasPrefix(string(got), "{/*") || !strings.HasSuffix(string(got), "}")) {
 			t.Fatalf("JSX wrapper changed: %s", got)
 		}
 	}
 }
 
 func TestInlineBlockBulletBaselineIsStable(t *testing.T) {
-	options := commentformat.Options{BlockComments: true, Width: 26, TabWidth: 4, MinColWidth: 8, TableGap: 2}
+	options := commentformat.Options{
+		BlockComments: true,
+		Width:         26,
+		TabWidth:      4,
+		MinColWidth:   8,
+		TableGap:      2,
+	}
 	for _, scanner := range []string{"go", "javascript", "css", "html"} {
 		for _, indent := range []string{"", "  ", "\t"} {
 			open, close := "/*", "*/"
@@ -237,7 +321,12 @@ func TestInlineBlockBulletBaselineIsStable(t *testing.T) {
 			}
 			twice, _ := languages.Format(once, scanner, options)
 			if string(once) != string(twice) {
-				t.Fatalf("%s: hanging bullet indentation changed:\n%s\nthen:\n%s", scanner, once, twice)
+				t.Fatalf(
+					"%s: hanging bullet indentation changed:\n%s\nthen:\n%s",
+					scanner,
+					once,
+					twice,
+				)
 			}
 		}
 	}

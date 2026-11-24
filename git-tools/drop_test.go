@@ -53,7 +53,14 @@ func TestPresetDrop(t *testing.T) {
 		case c.err == "" && err != nil:
 			t.Errorf("%q: %v", c.revs, err)
 		case c.err == "" && (dropped(p) != c.want || p.size() != c.size):
-			t.Errorf("%q dropped %q with size %d, want %q with %d", c.revs, dropped(p), p.size(), c.want, c.size)
+			t.Errorf(
+				"%q dropped %q with size %d, want %q with %d",
+				c.revs,
+				dropped(p),
+				p.size(),
+				c.want,
+				c.size,
+			)
 		}
 	}
 
@@ -70,7 +77,8 @@ func TestPresetDrop(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := h.presetDrop(&plan{}, []string{rev}); err == nil || !strings.Contains(err.Error(), want) {
+		if err := h.presetDrop(&plan{}, []string{rev}); err == nil ||
+			!strings.Contains(err.Error(), want) {
 			t.Errorf("%s gave error %v, want %q", rev, err, want)
 		}
 	}

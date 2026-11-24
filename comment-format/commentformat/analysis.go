@@ -62,7 +62,10 @@ func Analyze(regions []Region, options Options) Analysis {
 			body := region.Body
 			analysis := Analyze(body.runs(), body.options(options))
 			if len(analysis.Lines) > 0 {
-				result.Ranges = append(result.Ranges, SourceRange{Start: region.Start, End: region.End})
+				result.Ranges = append(
+					result.Ranges,
+					SourceRange{Start: region.Start, End: region.End},
+				)
 			}
 			for number, line := range analysis.Lines {
 				ln := body.line(number)
@@ -97,7 +100,10 @@ func Analyze(regions []Region, options Options) Analysis {
 		parsed := parseLines(run, prefixCols, options)
 		for i, c := range run {
 			result.Lines[c.Line] = &CommentLine{Region: regionID, Prefix: region.Style.Prefix,
-				Indentation: lineIndent(c.LineContents, c.Column), Separator: parsed[i].lead, Content: parsed[i].rest}
+				Indentation: lineIndent(
+					c.LineContents,
+					c.Column,
+				), Separator: parsed[i].lead, Content: parsed[i].rest}
 		}
 		blocks := scan(parsed, options)
 		var ancestors []*BulletContext
@@ -108,7 +114,11 @@ func Analyze(regions []Region, options Options) Analysis {
 				// empty standard bullet.
 				for j := len(ancestors) - 1; j >= 0; j-- {
 					ctx := ancestors[j]
-					if displayWidthAt(ctx.Separator, prefixCols, options) == parsed[b.first].indent {
+					if displayWidthAt(
+						ctx.Separator,
+						prefixCols,
+						options,
+					) == parsed[b.first].indent {
 						if !ctx.Standard {
 							copy := *ctx
 							result.Lines[run[b.first].Line].Context = &copy
@@ -125,8 +135,13 @@ func Analyze(regions []Region, options Options) Analysis {
 				continue
 			}
 			_, standard := stdBullet(parsed[b.first].rest)
-			ctx := &BulletContext{Standard: standard, Separator: b.lead, HasContent: len(b.words) > 0,
-				OwnLine: b.ownLine, Line: run[b.first].Line}
+			ctx := &BulletContext{
+				Standard:   standard,
+				Separator:  b.lead,
+				HasContent: len(b.words) > 0,
+				OwnLine:    b.ownLine,
+				Line:       run[b.first].Line,
+			}
 			if standard || strings.HasPrefix(b.style, "word") {
 				mi, _ := stdBullet(parsed[b.first].rest)
 				if !standard {

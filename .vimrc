@@ -55,7 +55,8 @@ augroup indentation
   " Tabs rather than spaces
   autocmd FileType go,make setlocal noexpandtab
   " 2 spaces
-  autocmd FileType sh,bash,zsh,html,css,json,jsonc,yaml,xml,graphql,javascript,javascriptreact,typescript,typescriptreact setlocal tabstop=2
+  autocmd FileType sh,bash,zsh,html,css,json,jsonc,yaml,xml,graphql,javascript,javascriptreact,typescript,typescriptreact
+      \ setlocal tabstop=2
 augroup END
 
 " Normal mode: block cursor (there is an unfortunate ~1s delay before the cursor changes on many
@@ -101,7 +102,8 @@ nnoremap <expr> <LeftDrag> <SID>Drag("\<LeftDrag>")
 " With `mouse=a`, dragging in insert mode remembers you were in insert mode and returns you there
 " afterwards. This is not desirable (e.g. want d to always take you to normal mode), so explicitly
 " go into the standard visual mode (also making sure not to shift the cursor).
-inoremap <expr> <LeftDrag> <SID>Drag("\<Cmd>let g:drag_pos = getcurpos()\<CR>\<Esc>\<Cmd>call setpos('.', g:drag_pos)\<CR>\<LeftDrag>")
+inoremap <expr> <LeftDrag>
+    \ <SID>Drag("\<Cmd>let g:drag_pos = getcurpos()\<CR>\<Esc>\<Cmd>call setpos('.', g:drag_pos)\<CR>\<LeftDrag>")
 xnoremap <expr> <LeftDrag> <SID>Drag("\<LeftDrag>")
 nnoremap <LeftRelease> <Cmd>call <SID>Release()<CR><LeftRelease>
 inoremap <LeftRelease> <Cmd>call <SID>Release()<CR><LeftRelease>
@@ -154,7 +156,8 @@ let s:sid = expand('<SID>')
 
 function! s:Drag(keys)
   let pos = getmousepos()
-  if !empty(g:click_pos) && pos.screenrow == g:click_pos.screenrow && pos.screencol == g:click_pos.screencol
+  if !empty(g:click_pos) && pos.screenrow == g:click_pos.screenrow
+      \ && pos.screencol == g:click_pos.screencol
     return ''
   endif
   " The mouse has left the clicked cell, so pass on all drags until the next click.
@@ -188,11 +191,13 @@ let s:autoscroll_dir = 0
 
 function! s:UpdateAutoScroll(pos)
   let top = win_screenpos(0)[0]
-  let s:autoscroll_dir = a:pos.screenrow <= top ? -1 : a:pos.screenrow >= top + winheight(0) - 1 ? 1 : 0
+  let s:autoscroll_dir = a:pos.screenrow <= top ? -1
+      \ : a:pos.screenrow >= top + winheight(0) - 1 ? 1 : 0
   if s:autoscroll_dir == 0
     call s:StopAutoScroll()
   elseif s:autoscroll_timer == -1
-    let s:autoscroll_timer = timer_start(s:autoscroll_ms, function('s:AutoScrollStep'), {'repeat': -1})
+    let s:autoscroll_timer = timer_start(s:autoscroll_ms, function('s:AutoScrollStep'),
+        \ {'repeat': -1})
   endif
 endfunction
 
@@ -236,7 +241,8 @@ endfunction
 for s:wheel in ['Up', 'Down', 'Left', 'Right']
   for s:mod in ['', 'S-', 'C-']
     for s:mapmode in ['x', 'i']
-      execute s:mapmode . 'noremap <' . s:mod . 'ScrollWheel' . s:wheel . '> <Cmd>call <SID>BeforeScroll()<CR><' .
+      execute s:mapmode . 'noremap <' . s:mod . 'ScrollWheel' . s:wheel
+          \ . '> <Cmd>call <SID>BeforeScroll()<CR><' .
             \ s:mod . 'ScrollWheel' . s:wheel . '><Cmd>call <SID>AfterScroll()<CR>'
     endfor
   endfor
@@ -278,7 +284,8 @@ endfunction
 function! s:ShowScrolledSelection()
   let anchor = getpos('v')[1:2]
   let end = s:scrolled_pos[1:2]
-  let [start, end] = anchor[0] < end[0] || anchor[0] == end[0] && anchor[1] <= end[1] ? [anchor, end] : [end, anchor]
+  let [start, end] = anchor[0] < end[0] || anchor[0] == end[0] && anchor[1] <= end[1]
+      \ ? [anchor, end] : [end, anchor]
   let [l1, c1, l2, c2] = start + end
   if mode() ==# 'V'
     let pattern = '\%>' . (l1 - 1) . 'l\%<' . (l2 + 1) . 'l\_.'
@@ -440,11 +447,13 @@ xnoremap <Esc>/ <Esc><C-r>
 " Cmd + c: copy visual selection to system clipboard and enter insert mode (leaves vim registers
 " untouched). In Ghostty / VS Code, I actually only send this sequence by pressing cmd+shift+c,
 " because cmd+c is already used by them to mean copy TERMINAL's selection.
-xnoremap <Esc>[99;9u <Cmd>call system('pbcopy', getregion(getpos('v'), getpos('.'), #{type: mode()}) + (mode() ==# 'V' ? [''] : []))<CR><Esc>i
+xnoremap <Esc>[99;9u <Cmd>call system('pbcopy', getregion(getpos('v'), getpos('.'), #{type: mode()})
+    \ + (mode() ==# 'V' ? [''] : []))<CR><Esc>i
 
 " Cmd + x: cut visual selection to system clipboard and enter insert mode (leaves vim registers
 " untouched).
-xnoremap <Esc>[120;9u <Cmd>call system('pbcopy', getregion(getpos('v'), getpos('.'), #{type: mode()}) + (mode() ==# 'V' ? [''] : []))<CR>"_c
+xnoremap <Esc>[120;9u <Cmd>call system('pbcopy', getregion(getpos('v'), getpos('.'), #{type: mode()})
+    \ + (mode() ==# 'V' ? [''] : []))<CR>"_c
 
 " Cmd + ]: indent right by one level (current line in NORMAL/INSERT mode, selected lines in VISUAL
 " mode, keeping the selection).

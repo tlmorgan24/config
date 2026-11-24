@@ -26,7 +26,8 @@ sub awk_next {
     if ($at == length $$s) { ($kind, $text) = ('eof', '') }
     elsif ($$s =~ /\G(\n|;)/gc) { ($kind, $text) = ('op', ';') }
     elsif ($$s =~ /\G"((?:[^"\\\n]|\\[^\n])*)"/gc) { ($kind, $text) = ('string', awk_decode($1)) }
-    elsif ($$s =~ /\G((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)/gc) { ($kind, $text) = ('number', $1) }
+    elsif ($$s =~ /\G((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)/gc)
+        { ($kind, $text) = ('number', $1) }
     elsif ($$s =~ /\G([A-Za-z_][A-Za-z_0-9]*)/gc) { ($kind, $text) = ('name', $1) }
     elsif ($$s =~ /\G(\+\+|--|\+=|-=|\*=|\/=|%=|\^=|==|!=|<=|>=|!~|&&|\|\||[{}()\$,=<>!~+*\/%^\-])/gc) {
         ($kind, $text) = ('op', $1);
@@ -97,13 +98,20 @@ my %AWK_BP = ('=' => 10, '+=' => 10, '-=' => 10, '*=' => 10, '/=' => 10, '%=' =>
     '||' => 20, '&&' => 30, '~' => 40, '!~' => 40,
     '==' => 50, '!=' => 50, '<' => 50, '<=' => 50, '>' => 50, '>=' => 50,
     '+' => 70, '-' => 70, '*' => 80, '/' => 80, '%' => 80, '^' => 100);
-my %AWK_RESERVED = map { $_ => 1 } qw(system if else while do for break continue next nextfile exit delete
-    function return getline printf print BEGIN END BEGINFILE ENDFILE in FS RS FNR FILENAME ARGC ARGV ENVIRON OFMT CONVFMT SUBSEP RSTART RLENGTH IGNORECASE FIELDWIDTHS FPAT RT BINMODE LINT TEXTDOMAIN PROCINFO
-    atan2 cos exp int log rand sin sqrt srand asort asorti gensub gsub index length match patsplit split
+my %AWK_RESERVED = map { $_ => 1 } qw(system if else while do for break continue next
+    nextfile exit delete
+    function return getline printf print BEGIN END BEGINFILE ENDFILE in FS RS FNR
+        FILENAME ARGC ARGV ENVIRON
+        OFMT CONVFMT SUBSEP RSTART RLENGTH
+        IGNORECASE FIELDWIDTHS FPAT RT BINMODE LINT
+        TEXTDOMAIN PROCINFO
+    atan2 cos exp int log rand sin sqrt srand asort asorti gensub gsub index length
+        match patsplit split
     sprintf sub substr tolower toupper close fflush strftime systime mktime);
 sub awk_lvalue {
     my $n = shift;
-    $n->[0] eq 'var' || $n->[0] eq 'field' or awk_error('assignment/increment needs a variable or field');
+    $n->[0] eq 'var' || $n->[0] eq 'field'
+        or awk_error('assignment/increment needs a variable or field');
     $n->[0] ne 'var' || $n->[1] ne 'NR' or awk_error('assigning NR is not supported');
 }
 sub awk_expr {
@@ -142,7 +150,8 @@ sub awk_expr {
     else { awk_error('expected an expression') }
     while (1) {
         my $op = $p->{token}[1];
-        awk_error('comparisons and boolean expressions in print need parentheses; redirection is not supported')
+        awk_error(
+            'comparisons and boolean expressions in print need parentheses; redirection is not supported')
             if $p->{print_expr} && $op =~ /^(?:==|!=|<|<=|>|>=|~|!~|&&|\|\|)$/;
         if (($op eq '++' || $op eq '--') && 110 >= $min) {
             awk_lvalue($left); awk_next($p); $left = ['inc', $left, $op, 1]; next;
@@ -181,7 +190,8 @@ sub awk_block {
         }
         else {
             my $expr = awk_expr($p);
-            $expr->[0] eq 'assign' || $expr->[0] eq 'inc' or awk_error('actions must be assignments, increments or print');
+            $expr->[0] eq 'assign' || $expr->[0] eq 'inc'
+                or awk_error('actions must be assignments, increments or print');
             push @actions, $expr;
         }
         awk_is($p, '}') || awk_is($p, ';') or awk_error('expected semicolon between actions');
@@ -246,10 +256,12 @@ sub awk_emit_expr {
     return '$awk_get->(' . awk_target($n) . ')' if $kind eq 'var' || $kind eq 'field';
     return '$awk_match->($awk_get->("f", 0), ' . dq($a[0]) . ')' if $kind eq 'regex';
     if ($kind eq 'assign') {
-        return '$awk_set->(' . awk_target($a[1]) . ', ' . dq($a[0]) . ', ' . awk_emit_expr($a[2]) . ')';
+        return '$awk_set->(' . awk_target($a[1])
+            . ', ' . dq($a[0]) . ', ' . awk_emit_expr($a[2]) . ')';
     }
     if ($kind eq 'inc') {
-        return '$awk_set->(' . awk_target($a[0]) . ', ' . dq($a[1] eq '++' ? '+=' : '-=') . ', [1, "n"], ' . $a[2] . ')';
+        return '$awk_set->(' . awk_target($a[0]) . ', ' . dq($a[1] eq '++' ? '+=' : '-=')
+            . ', [1, "n"], ' . $a[2] . ')';
     }
     if ($kind eq 'unary') {
         my $arg = awk_emit_expr($a[1]);
@@ -295,12 +307,14 @@ my @awk_fields;
 my $awk_record = ['', 's'];
 my $awk_input = sub {
     my ($s) = @_;
-    return [$s, $s =~ /\A[ \t\r\n]*[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[ \t\r\n]*\z/ ? 'd' : 's'];
+    return [$s, $s =~ /\A[ \t\r\n]*[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[ \t\r\n]*\z/
+        ? 'd' : 's'];
 };
 my $awk_num = sub {
     my ($v) = @_;
     return 0 if $v->[1] eq 'u';
-    return 0 + $1 if $v->[0] =~ /\A[ \t\r\n]*([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)/;
+    return 0 + $1
+        if $v->[0] =~ /\A[ \t\r\n]*([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)/;
     return 0;
 };
 my $awk_str = sub {
@@ -336,7 +350,8 @@ RUNTIME
     push @setup, split /\n/, <<'RUNTIME';
 my $awk_split = sub {
     my ($text) = @_;
-    @awk_fields = map { $awk_input->($_) } ($awk_fs eq ' ' ? split(/[ \t\n]+/, $text =~ s/\A[ \t\n]+//r) :
+    @awk_fields = map { $awk_input->($_) }
+        ($awk_fs eq ' ' ? split(/[ \t\n]+/, $text =~ s/\A[ \t\n]+//r) :
         length($text) ? split(/\Q$awk_fs\E/, $text, -1) : ());
     $awk_vars{NF} = [scalar @awk_fields, 'n'];
 };
@@ -363,7 +378,8 @@ my $awk_set = sub {
         else { $awk_fields[$key - 1] = $value }
         $_ //= ['', 's'] for @awk_fields;
         $awk_vars{NF} = [scalar @awk_fields, 'n'];
-        $awk_record = [join($awk_str->($awk_get->('v', 'OFS')), map { $awk_str->($_) } @awk_fields), 's'];
+        $awk_record = [join($awk_str->($awk_get->('v', 'OFS')),
+            map { $awk_str->($_) } @awk_fields), 's'];
     }
     return $post ? [$awk_num->($old), 'n'] : $awk_get->($kind, $key);
 };
@@ -376,7 +392,8 @@ RUNTIME
         push @record, '}' if $rule->[0];
     }
     return controlled_plan(setup => \@setup, begin => [awk_emit_actions($s->{begin}, $context)],
-        record => $s->{awk_reads} ? \@record : [], loop => $s->{awk_reads}, reads_input => $s->{awk_reads},
+        record => $s->{awk_reads} ? \@record : [],
+            loop => $s->{awk_reads}, reads_input => $s->{awk_reads},
         end => [awk_emit_actions($s->{end}, $context)]);
 }
 1;

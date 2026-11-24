@@ -6,7 +6,8 @@ const history = new WeakMap();
 
 function expand(editor) {
   const doc = editor.document;
-  const markupLangs = vscode.workspace.getConfiguration('wrapSelect', doc.uri).get('markupLanguages', []);
+  const markupLangs = vscode.workspace.getConfiguration('wrapSelect', doc.uri)
+    .get('markupLanguages', []);
   const pairs = findPairs(doc.getText(), doc.languageId, markupLangs.includes(doc.languageId));
   let stack = history.get(editor) || [];
   if (!stack.length || !same(stack[stack.length - 1], editor.selections)) {
@@ -42,7 +43,8 @@ function activate(context) {
       // Retain the initial cursor so Shrink can restore it, but discard the whole history as soon
       // as a later selection collapses or is moved.
       const stack = history.get(textEditor);
-      if (selections.every(s => s.isEmpty) || (stack && !same(stack[stack.length - 1], selections))) {
+      if (selections.every(s => s.isEmpty) ||
+        (stack && !same(stack[stack.length - 1], selections))) {
         history.delete(textEditor);
       }
     }),

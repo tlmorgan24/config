@@ -40,13 +40,18 @@ require 'perlify-sed.pl';
 
 my %STAGE_COMMANDS = (
     awk  => { parse => \&parse_awk_stage, emit => \&emit_awk_stage },
-    cat  => { parse => \&parse_cat_stage,  emit => \&emit_cat_stage, emit_filter => \&emit_cat_filter },
-    head => { parse => \&parse_head_stage, emit => \&emit_head_stage, emit_filter => \&emit_head_filter },
-    tail => { parse => \&parse_tail_stage, emit => \&emit_tail_stage, emit_filter => \&emit_tail_filter },
-    grep => { parse => \&parse_grep_stage, emit => \&emit_rg_stage, emit_filter => \&emit_rg_filter },
+    cat  => { parse => \&parse_cat_stage,  emit => \&emit_cat_stage,
+        emit_filter => \&emit_cat_filter },
+    head => { parse => \&parse_head_stage, emit => \&emit_head_stage,
+        emit_filter => \&emit_head_filter },
+    tail => { parse => \&parse_tail_stage, emit => \&emit_tail_stage,
+        emit_filter => \&emit_tail_filter },
+    grep => { parse => \&parse_grep_stage, emit => \&emit_rg_stage,
+        emit_filter => \&emit_rg_filter },
     sed  => { parse => \&parse_sed_stage, emit => \&emit_sed_stage },
     shuffle => { parse => \&parse_shuffle_stage, emit => \&emit_shuffle_stage },
-    rg   => { parse => \&parse_rg_stage,   emit => \&emit_rg_stage, emit_filter => \&emit_rg_filter },
+    rg   => { parse => \&parse_rg_stage,   emit => \&emit_rg_stage,
+        emit_filter => \&emit_rg_filter },
     perl => { parse => \&parse_perl_command, emit => \&emit_perl_stage,
               prepare => \&prepare_perl_stage, standalone => \&single_script },
 );
@@ -87,7 +92,8 @@ sub parse_cat_stage {
     shift @args if @args && $args[0] eq '--';
     stage_error('cat switches are not supported') if grep { /^-./ } @args;
     $s->{operands} = \@args;
-    $s->{capabilities} = { record_filter => 1, input_records => 'lf', output_records => 'lf', byte_identity => 1 };
+    $s->{capabilities} = { record_filter => 1,
+        input_records => 'lf', output_records => 'lf', byte_identity => 1 };
     return $s;
 }
 
@@ -106,7 +112,8 @@ sub parse_line_count {
         elsif ($arg =~ /^-./) { stage_error("unsupported $kind option $arg (use -n N)") }
         else { push @{$s->{operands}}, $arg }
     }
-    $count =~ /^([+-]?)(\d{1,9})$/ or stage_error("$kind count must be an integer of at most nine digits");
+    $count =~ /^([+-]?)(\d{1,9})$/
+        or stage_error("$kind count must be an integer of at most nine digits");
     @{$s}{qw(sign count)} = ($1, 0 + $2);
     $s->{capabilities} = { accepts_filters => 1, input_records => 'lf' };
     if ($kind eq 'head' || $s->{sign} eq '+') {
@@ -134,16 +141,20 @@ sub parse_search_stage {
             last;
         }
         if ($arg eq '-e' || $arg eq '--regexp' || $arg =~ /^--regexp=/) {
-            push @patterns, $arg =~ /^--regexp=(.*)$/s ? $1 : shift @args // stage_error("$kind -e needs a pattern");
+            push @patterns, $arg =~ /^--regexp=(.*)$/s ? $1
+                : shift @args // stage_error("$kind -e needs a pattern");
         }
         elsif ($arg =~ /^--/) {
-            if    (($arg eq '--pcre2' && $kind eq 'rg') || ($arg eq '--perl-regexp' && $kind eq 'grep'))       { $pcre = 1 }
+            if    (($arg eq '--pcre2' && $kind eq 'rg')
+                || ($arg eq '--perl-regexp' && $kind eq 'grep'))
+                { $pcre = 1 }
             elsif ($arg eq '--fixed-strings') { $literal = 1 }
             elsif ($arg eq '--invert-match') { $invert = 1 }
             elsif ($arg eq '--ignore-case') { $ignore_case = 1 }
             elsif ($arg eq '--word-regexp') { $word = 1 }
             elsif ($arg eq '--line-regexp') { $line = 1 }
-            elsif (($kind eq 'rg' && ($arg eq '--no-heading' || $arg eq '--no-line-number')) || $arg eq '--no-filename' ||
+            elsif (($kind eq 'rg' && ($arg eq '--no-heading' || $arg eq '--no-line-number'))
+                || $arg eq '--no-filename' ||
                    $arg eq '--color=never') { }
             else { stage_error("unsupported $kind option $arg") }
         }
@@ -157,9 +168,12 @@ sub parse_search_stage {
                 elsif ($flag eq 'i') { $ignore_case = 1 }
                 elsif ($flag eq 'w') { $word = 1 }
                 elsif ($flag eq 'x') { $line = 1 }
-                elsif (($kind eq 'rg' && ($flag eq 'N' || $flag eq 'I')) || ($flag eq 'h' && $kind eq 'grep')) { }
+                elsif (($kind eq 'rg' && ($flag eq 'N' || $flag eq 'I'))
+                    || ($flag eq 'h' && $kind eq 'grep'))
+                    { }
                 elsif ($flag eq 'e') {
-                    push @patterns, length $bundle ? $bundle : shift @args // stage_error("$kind -e needs a pattern");
+                    push @patterns, length $bundle ? $bundle
+                        : shift @args // stage_error("$kind -e needs a pattern");
                     $bundle = '';
                 }
                 else { stage_error("unsupported $kind option -$flag") }
@@ -170,7 +184,8 @@ sub parse_search_stage {
     push @patterns, shift @operands if !@patterns && @operands;
     @patterns or stage_error("$kind needs a pattern");
     $s->{operands} = \@operands;
-    $pcre || $literal or stage_error("$kind regex filtering requires -P (or -F for literal matching)");
+    $pcre || $literal
+        or stage_error("$kind regex filtering requires -P (or -F for literal matching)");
     stage_error('grep -P and -F are conflicting matchers') if $kind eq 'grep' && $pcre && $literal;
     stage_error('grep -P supports one pattern') if $kind eq 'grep' && $pcre && @patterns > 1;
     for my $pattern (@patterns) {
@@ -183,8 +198,10 @@ sub parse_search_stage {
                 my $token = $1;
                 if ($token eq '[') { $in_class = 1 }
                 if ($token eq ']') { $in_class = 0 }
-                stage_error('grep \\D inside a class is not supported') if $in_class && $token eq '\\D';
-                $token eq '\\d' ? ($in_class ? '0-9' : '[0-9]') : $token eq '\\D' ? '[^0-9]' : $token;
+                stage_error('grep \\D inside a class is not supported')
+                    if $in_class && $token eq '\\D';
+                $token eq '\\d' ? ($in_class ? '0-9' : '[0-9]') : $token eq '\\D' ? '[^0-9]'
+                    : $token;
             }gex;
         }
         $pattern = quotemeta($pattern) if $literal;
@@ -218,7 +235,8 @@ sub parse_shuffle_stage {
         push @setup, 'my $shuffle_' . lc(substr($name, 3)) . ' = ' . dq($settings{$name}) . ';';
     }
     $code =~ s/\$ENV\{(SH_[A-Z_]+)\}/'$shuffle_' . lc(substr($1, 3))/ge;
-    my $s = perl_stage('--p-record-sep', $rs, '--p-field-sep', '', '--p-chomp', '--', '-n', '-e', $code, @args);
+    my $s = perl_stage('--p-record-sep', $rs, '--p-field-sep', '', '--p-chomp', '--',
+        '-n', '-e', $code, @args);
     $s->{kind} = 'shuffle';
     extract_perl_lifecycle($s);
     $s->{shuffle_setup} = \@setup;
@@ -251,9 +269,11 @@ sub parse_perl_command {
 
 sub prepare_perl_stage {
     my $s = shift;
-    $s->{body} !~ /[\$\@%]_perlify_\w+/ or stage_error('variable names beginning _perlify_ are reserved in pipelines');
+    $s->{body} !~ /[\$\@%]_perlify_\w+/
+        or stage_error('variable names beginning _perlify_ are reserved in pipelines');
     defined $s->{inplace} and stage_error('in-place editing is not supported in pipelines');
-    @{$s->{use}} || @{$s->{lib}} and stage_error('module and library switches are not yet supported in pipelines');
+    @{$s->{use}} || @{$s->{lib}}
+        and stage_error('module and library switches are not yet supported in pipelines');
     my $doc = PPI::Document->new(\$s->{body}) or stage_error('could not parse Perl pipeline stage');
     # These restrictions apply only to composed stages. Ordinary variables live in a separate
     # package per stage.
@@ -261,18 +281,23 @@ sub prepare_perl_stage {
         my $text = $token->content;
         if ($token->isa('PPI::Token::Word')) {
             stage_error("$text is not supported in a Perl pipeline stage") if $text =~ /^(?:
-                exit|die|eval|require|use|no|package|sub|format|goto|return|redo|open|close|read|sysread|readline|
-                syswrite|sysopen|write|select|binmode|eof|seek|tell|fileno|system|exec|fork|wait|waitpid|kill|
-                unlink|rename|truncate|chdir|chroot|do|CORE|STDIN|STDOUT|STDERR|ARGV|DATA|__DATA__|__END__
+                exit|die|eval|require|use|no|package|sub|format|goto|return|redo|open|close|
+                    read|sysread|readline|
+                syswrite|sysopen|write|select|binmode|eof|seek|tell|fileno|system|exec|
+                    fork|wait|waitpid|kill|
+                unlink|rename|truncate|chdir|chroot|do|CORE|STDIN|STDOUT|
+                    STDERR|ARGV|DATA|__DATA__|__END__
             )$/x || $text =~ /::/;
         }
         stage_error('explicit input reads are not supported in Perl pipeline stages')
             if $token->isa('PPI::Token::QuoteLike::Readline');
         stage_error('backticks are not supported in Perl pipeline stages')
-            if $token->isa('PPI::Token::QuoteLike::Backtick') || $token->isa('PPI::Token::QuoteLike::Command');
+            if $token->isa('PPI::Token::QuoteLike::Backtick')
+                || $token->isa('PPI::Token::QuoteLike::Command');
         if ($token->isa('PPI::Token::Symbol')) {
             stage_error("$text is not supported in a Perl pipeline stage")
-                if $text =~ /::/ || $text =~ /^(?:\*[\w{]|[\$\@%](?:ARGV|ENV|SIG|INC|STDIN|STDOUT|STDERR)\b)/ ||
+                if $text =~ /::/
+                    || $text =~ /^(?:\*[\w{]|[\$\@%](?:ARGV|ENV|SIG|INC|STDIN|STDOUT|STDERR)\b)/ ||
                    ($text =~ /^\$\W/ && $text !~ /^\$(?:_|\.|[1-9]|&|'|`)$/);
             if ($text eq '$.') {
                 my $next = $token->snext_sibling;
@@ -285,7 +310,8 @@ sub prepare_perl_stage {
         # Dynamic symbols can bypass stage isolation, including through interpolated strings.
         if (!$token->isa('PPI::Token::Comment') && !$token->isa('PPI::Token::Quote::Single') &&
             !$token->isa('PPI::Token::Quote::Literal')) {
-            stage_error('dynamic symbols and explicit process globals are not supported in pipelines')
+            stage_error(
+                'dynamic symbols and explicit process globals are not supported in pipelines')
                 if $text =~ /(?:[\$\@%]\{["'\$]|[\$\@%](?:main::|ARGV\b|ENV\b|SIG\b)|\$(?:\{|\/|\\)\s*=)/;
         }
     }
@@ -300,12 +326,14 @@ sub extract_perl_lifecycle {
     my (@begin, @end);
     my $scheduled = $doc->find('PPI::Statement::Scheduled') || [];
     for my $statement (@$scheduled) {
-        $statement->parent == $doc or stage_error('BEGIN/END must be at the top level of a pipeline stage');
+        $statement->parent == $doc
+            or stage_error('BEGIN/END must be at the top level of a pipeline stage');
         my $kind = $statement->schild(0)->content;
         $kind eq 'BEGIN' || $kind eq 'END' or stage_error("$kind is not supported in pipelines");
         my $block = $statement->schild(1);
         $block && $block->isa('PPI::Structure::Block') or stage_error("invalid $kind block");
-        push @{ $kind eq 'BEGIN' ? \@begin : \@end }, "# $kind (stage lifecycle)\ndo " . $block->content . ';';
+        push @{ $kind eq 'BEGIN' ? \@begin : \@end }, "# $kind (stage lifecycle)\ndo "
+            . $block->content . ';';
         $statement->delete;
     }
     $s->{body} = $doc->serialize;
@@ -346,7 +374,8 @@ sub emit_head_filter {
         my $queue = '@_perlify_last_records' . $context->{suffix};
         return controlled_plan(
             setup => ["my $queue;"],
-            record => ["push $queue, \$_;", "next unless $queue > $s->{count};", "\$_ = shift $queue;"],
+            record => ["push $queue, \$_;",
+                "next unless $queue > $s->{count};", "\$_ = shift $queue;"],
         );
     }
     my $remaining = '$_perlify_remaining' . $context->{suffix};
@@ -404,7 +433,8 @@ sub rg_match {
     my $flags = $s->{ignore_case} ? 'i' : '';
     my $unescaped = $pattern;
     $unescaped =~ s/\\.//gs;
-    my $needs_variable = $unescaped =~ /\@|\$(?!\z)/ || $pattern =~ /[^\x00-\x7f]|\(\?(?:#|[a-z-]*x)/;
+    my $needs_variable = $unescaped =~ /\@|\$(?!\z)/
+        || $pattern =~ /[^\x00-\x7f]|\(\?(?:#|[a-z-]*x)/;
     # ASCII literals, anchors and grouping do not need character decoding. Dots, classes, escapes,
     # Unicode and embedded regex flags are conservatively matched as characters, then returned to
     # bytes for the next stage.
@@ -464,9 +494,11 @@ sub emit_perl_stage {
         push @setup, "use feature ':$1';";
     }
     push @setup, $s->{prelude} if defined $s->{prelude};
-    push @setup, '$PRS::FS = ' . sq($s->{fs}) . ';' if defined $s->{p_rs} && $s->{auto_a} && length $s->{fs};
+    push @setup, '$PRS::FS = ' . sq($s->{fs}) . ';'
+        if defined $s->{p_rs} && $s->{auto_a} && length $s->{fs};
     if ($s->{loop}) {
-        push @record, '{ my $original_record = $_; chomp; $\ = substr $original_record, length; }' if $s->{p_chomp};
+        push @record, '{ my $original_record = $_; chomp; $\ = substr $original_record, length; }'
+            if $s->{p_chomp};
         push @record, 'chomp;' if $s->{auto_l};
     }
     my $end_source = join '\n', @{$s->{end} || []};
@@ -490,11 +522,13 @@ sub emit_perl_stage {
             /(?:\$\s*(?:\{\s*)?(?!_\b)[A-Za-z_]|[\@%]\s*(?:\{\s*)?[A-Za-z_]|[^\x00-\x7f])/),
         # BEGIN may read the topic implicitly (print, length, etc.) before the loop initializes it.
         local_topic => !$s->{loop} || !!@{$s->{begin} || []},
-        local_line_number => !!(join('', @{$s->{begin} || []}, $s->{loop} ? '' : $source) =~ /\$(?:\.|\{\.\})/),
+        local_line_number => !!(join('', @{$s->{begin} || []},
+            $s->{loop} ? '' : $source) =~ /\$(?:\.|\{\.\})/),
         changes_ors => !!$s->{p_chomp},
         reads_input => !!$s->{loop},
         preserves_io_defaults => 1,
-        loop => !!$s->{loop}, setup => \@setup, begin => $s->{begin}, state => \@state, record => \@record,
+        loop => !!$s->{loop}, setup => \@setup, begin => $s->{begin},
+            state => \@state, record => \@record,
         continue => $s->{loop} eq 'p' ? ['print or die "-p destination: $!\n";'] : [],
         finish => \@finish, end => \@end,
     };

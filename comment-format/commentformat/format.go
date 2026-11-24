@@ -62,8 +62,16 @@ func formatEdits(comments []Comment, style Style, options Options, preceding ...
 					p := previous[len(previous)-1]
 					// Moving a trailing comment must not join it to a separate comment above.
 					if p.Standalone && p.Line+1 == c.Line && strings.TrimSpace(p.Content) != "" &&
-						lineIndent(p.LineContents, p.Column) == lineIndent(c.LineContents, c.Column) {
-						e.replacement = append([]string{lineIndent(c.LineContents, c.Column) + style.Prefix}, e.replacement...)
+						lineIndent(
+							p.LineContents,
+							p.Column,
+						) == lineIndent(
+							c.LineContents,
+							c.Column,
+						) {
+						e.replacement = append(
+							[]string{lineIndent(c.LineContents, c.Column) + style.Prefix},
+							e.replacement...)
 					}
 				}
 				edits = append(edits, e)
@@ -134,9 +142,8 @@ func wrapWithPrefix(content, prefix string, options Options) []string {
 	return lines
 }
 
-// ---------------------------------------------------------------------------
-// Parsing a run of comment lines
-// ---------------------------------------------------------------------------
+// --------------------------------------------------------------------------- Parsing a run of
+// comment lines ---------------------------------------------------------------------------
 
 type cline struct {
 	blank    bool
@@ -158,7 +165,15 @@ func parseLines(run []Comment, prefixCols int, options Options) []cline {
 		rest := content[len(lead):]
 		text := strings.TrimRight(rest, " \t")
 		indent := displayWidthAt(lead, prefixCols, options)
-		ln := cline{lead: lead, rest: rest, text: text, blank: text == "", verbatim: c.Verbatim, indent: indent, column: prefixCols + indent}
+		ln := cline{
+			lead:     lead,
+			rest:     rest,
+			text:     text,
+			blank:    text == "",
+			verbatim: c.Verbatim,
+			indent:   indent,
+			column:   prefixCols + indent,
+		}
 		if !ln.blank {
 			ln.items, ln.seps = splitItems(text)
 		}
@@ -319,9 +334,8 @@ func bannerTail(text string) int {
 	return end
 }
 
-// ---------------------------------------------------------------------------
-// Grouping lines into logical blocks
-// ---------------------------------------------------------------------------
+// --------------------------------------------------------------------------- Grouping lines into
+// logical blocks ---------------------------------------------------------------------------
 
 type blockKind int
 
@@ -454,7 +468,9 @@ func scan(cl []cline, options Options) []*block {
 	for i, ln := range cl {
 		currentLine = i
 		if ln.verbatim {
-			newBlock(&block{kind: kLiteral, lead: ln.lead, indent: ln.indent, words: []string{ln.rest}})
+			newBlock(
+				&block{kind: kLiteral, lead: ln.lead, indent: ln.indent, words: []string{ln.rest}},
+			)
 			cur = nil
 			continue
 		}
@@ -551,7 +567,8 @@ func scan(cl []cline, options Options) []*block {
 			t.addRow(ln)
 			newBlock(t)
 		case top != nil && top.style == "ws" && I == top.listIndent: // 4. whitespace bullets
-			if len(strings.Fields(ln.text)) == 1 && i+1 < len(cl) && !cl[i+1].blank && cl[i+1].indent > I {
+			if len(strings.Fields(ln.text)) == 1 && i+1 < len(cl) && !cl[i+1].blank &&
+				cl[i+1].indent > I {
 				// A single word with deeper content below is a marker on its own line.
 				newBlock(&block{
 					kind: kBullet, lead: ln.lead, indent: I, marker: ln.text,
@@ -595,7 +612,10 @@ func scan(cl []cline, options Options) []*block {
 				continuation := nxt == i+1 && cur.kind == kBullet &&
 					cur.contLevel(next.indent) && !nextStd
 				if style, ok := listStyleAt(cl, nxt); ok && !continuation {
-					lists = append(lists, &listCtx{introIndent: I, listIndent: next.indent, style: style})
+					lists = append(
+						lists,
+						&listCtx{introIndent: I, listIndent: next.indent, style: style},
+					)
 				}
 			}
 		}
@@ -635,8 +655,7 @@ func (b *block) addRow(ln cline) {
 	})
 }
 
-// ---------------------------------------------------------------------------
-// Rendering
+// --------------------------------------------------------------------------- Rendering
 // ---------------------------------------------------------------------------
 
 func formatRun(run []Comment, indentStr string, style Style, options Options) []string {
@@ -690,7 +709,11 @@ func (b *block) renderBullet(prefix string, prefixCols int, options Options) []s
 	if len(b.words) == 0 {
 		return []string{prefix + b.lead + strings.TrimRight(b.marker, " \t")}
 	}
-	firstAvail := options.Width - prefixCols - b.indent - displayWidthAt(b.marker, prefixCols+b.indent, options)
+	firstAvail := options.Width - prefixCols - b.indent - displayWidthAt(
+		b.marker,
+		prefixCols+b.indent,
+		options,
+	)
 	contAvail := options.Width - prefixCols - b.indent - b.contPad
 	contLead := b.lead + spaces(b.contPad)
 	var out []string
@@ -809,8 +832,7 @@ func looksLikeBullet(words []string, b int) bool {
 	return ok
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
+// --------------------------------------------------------------------------- Helpers
 // ---------------------------------------------------------------------------
 
 func spaces(n int) string {
@@ -915,7 +937,12 @@ func ReplaceLine(lines []string, line int, replacement []string, ending string) 
 	return ReplaceLines(lines, line, line, replacement, ending)
 }
 
-func ReplaceLines(lines []string, firstLine, lastLine int, replacement []string, ending string) []string {
+func ReplaceLines(
+	lines []string,
+	firstLine, lastLine int,
+	replacement []string,
+	ending string,
+) []string {
 	for i := range replacement {
 		replacement[i] += ending
 	}

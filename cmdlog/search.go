@@ -80,7 +80,16 @@ func search(args []string) error {
 			command = coloured
 		}
 		command = strings.NewReplacer("\r\n", " ↵ ", "\n", " ↵ ", "\t", " ").Replace(command)
-		fmt.Fprintf(out, "%d\t%s%s%s\t%s\t%s\n", id, dim, formatTime(started, "2006-01-02 15:04"), reset, statusSymbol(status), command)
+		fmt.Fprintf(
+			out,
+			"%d\t%s%s%s\t%s\t%s\n",
+			id,
+			dim,
+			formatTime(started, "2006-01-02 15:04"),
+			reset,
+			statusSymbol(status),
+			command,
+		)
 	}
 	return rows.Err()
 }
@@ -114,7 +123,8 @@ func show(args []string) error {
 	}
 	h.close()
 
-	if home, err := os.UserHomeDir(); err == nil && (dir == home || strings.HasPrefix(dir, home+"/")) {
+	if home, err := os.UserHomeDir(); err == nil &&
+		(dir == home || strings.HasPrefix(dir, home+"/")) {
 		dir = "~" + dir[len(home):]
 	}
 	details := []string{formatTime(started, "2006-01-02 15:04:05")}
@@ -122,7 +132,16 @@ func show(args []string) error {
 		details = append(details, formatDuration(ended.Float64-started))
 	}
 
-	fmt.Printf("%s%s%s%s · %s%s  %s\n\n", mauve, dir, reset, dim, strings.Join(details, " · "), reset, statusText(status, ended.Valid))
+	fmt.Printf(
+		"%s%s%s%s · %s%s  %s\n\n",
+		mauve,
+		dir,
+		reset,
+		dim,
+		strings.Join(details, " · "),
+		reset,
+		statusText(status, ended.Valid),
+	)
 	if interactive {
 		fmt.Printf("%s(interactive program: only output after it exited is kept)%s\n", dim, reset)
 	}

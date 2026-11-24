@@ -16,7 +16,9 @@ let g:colors_name = 'catppuccin_mocha'
 let s:t_Co = has('gui_running') ? 16777216 : str2nr(&t_Co)
 let s:tgc = has('termguicolors') && &termguicolors && !has('gui_running')
 
-let g:terminal_ansi_colors = ['#6c7086', '#f38ba8', '#a6e3a1', '#f9e2af', '#89b4fa', '#f5c2e7', '#89dceb', '#cdd6f4', '#7f849c', '#f38ba8', '#a6e3a1', '#f9e2af', '#89b4fa', '#f5c2e7', '#89dceb', '#cdd6f4']
+let g:terminal_ansi_colors = ['#6c7086', '#f38ba8', '#a6e3a1', '#f9e2af', '#89b4fa', '#f5c2e7',
+    \ '#89dceb', '#cdd6f4',
+    \ '#7f849c', '#f38ba8', '#a6e3a1', '#f9e2af', '#89b4fa', '#f5c2e7', '#89dceb', '#cdd6f4']
 
 hi! link ALEVirtualTextError LspDiagVirtualTextError
 hi! link ALEVirtualTextInfo LspDiagVirtualTextInfo
@@ -94,14 +96,22 @@ hi Italic guifg=NONE guibg=NONE guisp=NONE gui=italic ctermfg=NONE ctermbg=NONE 
 hi Keyword guifg=#cba6f7 guibg=NONE guisp=NONE gui=NONE ctermfg=183 ctermbg=NONE cterm=NONE
 hi Label guifg=#74c7ec guibg=NONE guisp=NONE gui=NONE ctermfg=117 ctermbg=NONE cterm=NONE
 hi LineNr guifg=#45475a guibg=NONE guisp=NONE gui=NONE ctermfg=240 ctermbg=NONE cterm=NONE
-hi LspDiagSignErrorText guifg=#f38ba8 guibg=NONE guisp=NONE gui=bold ctermfg=211 ctermbg=NONE cterm=bold
-hi LspDiagSignHintText guifg=#89b4fa guibg=NONE guisp=NONE gui=bold ctermfg=111 ctermbg=NONE cterm=bold
-hi LspDiagSignInfoText guifg=#a6e3a1 guibg=NONE guisp=NONE gui=bold ctermfg=114 ctermbg=NONE cterm=bold
-hi LspDiagSignWarningText guifg=#f9e2af guibg=NONE guisp=NONE gui=bold ctermfg=222 ctermbg=NONE cterm=bold
-hi LspDiagVirtualTextError guifg=#f38ba8 guibg=#181825 guisp=NONE gui=bold ctermfg=211 ctermbg=232 cterm=bold
-hi LspDiagVirtualTextHint guifg=#89b4fa guibg=#181825 guisp=NONE gui=bold ctermfg=111 ctermbg=232 cterm=bold
-hi LspDiagVirtualTextInfo guifg=#a6e3a1 guibg=#181825 guisp=NONE gui=bold ctermfg=114 ctermbg=232 cterm=bold
-hi LspDiagVirtualTextWarning guifg=#f9e2af guibg=#181825 guisp=NONE gui=bold ctermfg=222 ctermbg=232 cterm=bold
+hi LspDiagSignErrorText guifg=#f38ba8 guibg=NONE guisp=NONE gui=bold
+    \ ctermfg=211 ctermbg=NONE cterm=bold
+hi LspDiagSignHintText guifg=#89b4fa guibg=NONE guisp=NONE gui=bold
+    \ ctermfg=111 ctermbg=NONE cterm=bold
+hi LspDiagSignInfoText guifg=#a6e3a1 guibg=NONE guisp=NONE gui=bold
+    \ ctermfg=114 ctermbg=NONE cterm=bold
+hi LspDiagSignWarningText guifg=#f9e2af guibg=NONE guisp=NONE gui=bold
+    \ ctermfg=222 ctermbg=NONE cterm=bold
+hi LspDiagVirtualTextError guifg=#f38ba8 guibg=#181825 guisp=NONE gui=bold
+    \ ctermfg=211 ctermbg=232 cterm=bold
+hi LspDiagVirtualTextHint guifg=#89b4fa guibg=#181825 guisp=NONE gui=bold
+    \ ctermfg=111 ctermbg=232 cterm=bold
+hi LspDiagVirtualTextInfo guifg=#a6e3a1 guibg=#181825 guisp=NONE gui=bold
+    \ ctermfg=114 ctermbg=232 cterm=bold
+hi LspDiagVirtualTextWarning guifg=#f9e2af guibg=#181825 guisp=NONE gui=bold
+    \ ctermfg=222 ctermbg=232 cterm=bold
 hi Macro guifg=#cba6f7 guibg=NONE guisp=NONE gui=NONE ctermfg=183 ctermbg=NONE cterm=NONE
 hi MatchParen guifg=#fab387 guibg=NONE guisp=NONE gui=bold ctermfg=216 ctermbg=NONE cterm=bold
 hi ModeMsg guifg=#cdd6f4 guibg=NONE guisp=NONE gui=bold ctermfg=189 ctermbg=NONE cterm=bold
@@ -130,13 +140,19 @@ hi Repeat guifg=#cba6f7 guibg=NONE guisp=NONE gui=NONE ctermfg=183 ctermbg=NONE 
 hi Search guifg=#cdd6f4 guibg=#3e5767 guisp=NONE gui=NONE ctermfg=189 ctermbg=24 cterm=NONE
 hi SignColumn guifg=#45475a guibg=NONE guisp=NONE gui=NONE ctermfg=240 ctermbg=NONE cterm=NONE
 hi SignifySignAdd guifg=#a6e3a1 guibg=NONE guisp=NONE gui=NONE ctermfg=114 ctermbg=NONE cterm=NONE
-hi SignifySignChange guifg=#f9e2af guibg=NONE guisp=NONE gui=NONE ctermfg=222 ctermbg=NONE cterm=NONE
-hi SignifySignDelete guifg=#f38ba8 guibg=NONE guisp=NONE gui=NONE ctermfg=211 ctermbg=NONE cterm=NONE
+hi SignifySignChange guifg=#f9e2af guibg=NONE guisp=NONE gui=NONE
+    \ ctermfg=222 ctermbg=NONE cterm=NONE
+hi SignifySignDelete guifg=#f38ba8 guibg=NONE guisp=NONE gui=NONE
+    \ ctermfg=211 ctermbg=NONE cterm=NONE
 hi Special guifg=#f5c2e7 guibg=NONE guisp=NONE gui=NONE ctermfg=225 ctermbg=NONE cterm=NONE
-hi SpellBad guifg=NONE guibg=NONE guisp=#f38ba8 gui=undercurl ctermfg=211 ctermbg=NONE cterm=underline
-hi SpellCap guifg=NONE guibg=NONE guisp=#f9e2af gui=undercurl ctermfg=222 ctermbg=NONE cterm=underline
-hi SpellLocal guifg=NONE guibg=NONE guisp=#89b4fa gui=undercurl ctermfg=111 ctermbg=NONE cterm=underline
-hi SpellRare guifg=NONE guibg=NONE guisp=#a6e3a1 gui=undercurl ctermfg=114 ctermbg=NONE cterm=underline
+hi SpellBad guifg=NONE guibg=NONE guisp=#f38ba8 gui=undercurl
+    \ ctermfg=211 ctermbg=NONE cterm=underline
+hi SpellCap guifg=NONE guibg=NONE guisp=#f9e2af gui=undercurl
+    \ ctermfg=222 ctermbg=NONE cterm=underline
+hi SpellLocal guifg=NONE guibg=NONE guisp=#89b4fa gui=undercurl
+    \ ctermfg=111 ctermbg=NONE cterm=underline
+hi SpellRare guifg=NONE guibg=NONE guisp=#a6e3a1 gui=undercurl
+    \ ctermfg=114 ctermbg=NONE cterm=underline
 hi Statement guifg=#cba6f7 guibg=NONE guisp=NONE gui=NONE ctermfg=183 ctermbg=NONE cterm=NONE
 hi StatusLine guifg=#cdd6f4 guibg=#11111b guisp=NONE gui=bold ctermfg=189 ctermbg=16 cterm=bold
 hi StatusLineNC guifg=#6c7086 guibg=#181825 guisp=NONE gui=NONE ctermfg=59 ctermbg=232 cterm=NONE
@@ -154,7 +170,8 @@ hi Todo guifg=#f2cdcd guibg=NONE guisp=NONE gui=bold ctermfg=181 ctermbg=NONE ct
 hi ToolbarButton guifg=#f5e0dc guibg=NONE guisp=NONE gui=NONE ctermfg=224 ctermbg=NONE cterm=NONE
 hi ToolbarLine guifg=NONE guibg=NONE guisp=NONE gui=NONE ctermfg=NONE ctermbg=NONE cterm=NONE
 hi Type guifg=#f9e2af guibg=NONE guisp=NONE gui=NONE ctermfg=222 ctermbg=NONE cterm=NONE
-hi Underlined guifg=NONE guibg=NONE guisp=NONE gui=underline ctermfg=NONE ctermbg=NONE cterm=underline
+hi Underlined guifg=NONE guibg=NONE guisp=NONE gui=underline
+    \ ctermfg=NONE ctermbg=NONE cterm=underline
 hi VertSplit guifg=#b4befe guibg=NONE guisp=NONE gui=NONE ctermfg=147 ctermbg=NONE cterm=NONE
 hi VertSplitNC guifg=#11111b guibg=NONE guisp=NONE gui=NONE ctermfg=16 ctermbg=NONE cterm=NONE
 hi Visual guifg=NONE guibg=#45475a guisp=NONE gui=NONE ctermfg=240 ctermbg=189 cterm=reverse
@@ -182,15 +199,18 @@ hi diffOldFile guifg=#f9e2af guibg=NONE guisp=NONE gui=NONE ctermfg=222 ctermbg=
 hi diffRemoved guifg=#f38ba8 guibg=NONE guisp=NONE gui=NONE ctermfg=211 ctermbg=NONE cterm=NONE
 hi lCursor guifg=#1e1e2e guibg=#f38ba8 guisp=NONE gui=NONE ctermfg=233 ctermbg=211 cterm=NONE
 hi markdownCode guifg=#f2cdcd guibg=NONE guisp=NONE gui=NONE ctermfg=181 ctermbg=NONE cterm=NONE
-hi markdownCodeBlock guifg=#f2cdcd guibg=NONE guisp=NONE gui=NONE ctermfg=181 ctermbg=NONE cterm=NONE
+hi markdownCodeBlock guifg=#f2cdcd guibg=NONE guisp=NONE gui=NONE
+    \ ctermfg=181 ctermbg=NONE cterm=NONE
 hi markdownH1 guifg=#f38ba8 guibg=NONE guisp=NONE gui=NONE ctermfg=211 ctermbg=NONE cterm=NONE
 hi markdownH2 guifg=#fab387 guibg=NONE guisp=NONE gui=NONE ctermfg=216 ctermbg=NONE cterm=NONE
 hi markdownH3 guifg=#f9e2af guibg=NONE guisp=NONE gui=NONE ctermfg=222 ctermbg=NONE cterm=NONE
 hi markdownH4 guifg=#a6e3a1 guibg=NONE guisp=NONE gui=NONE ctermfg=114 ctermbg=NONE cterm=NONE
 hi markdownH5 guifg=#74c7ec guibg=NONE guisp=NONE gui=NONE ctermfg=117 ctermbg=NONE cterm=NONE
 hi markdownH6 guifg=#b4befe guibg=NONE guisp=NONE gui=NONE ctermfg=147 ctermbg=NONE cterm=NONE
-hi markdownHeadingDelimiter guifg=#fab387 guibg=NONE guisp=NONE gui=bold ctermfg=216 ctermbg=NONE cterm=bold
-hi markdownLinkText guifg=#89b4fa guibg=NONE guisp=NONE gui=underline ctermfg=111 ctermbg=NONE cterm=underline
+hi markdownHeadingDelimiter guifg=#fab387 guibg=NONE guisp=NONE gui=bold
+    \ ctermfg=216 ctermbg=NONE cterm=bold
+hi markdownLinkText guifg=#89b4fa guibg=NONE guisp=NONE gui=underline
+    \ ctermfg=111 ctermbg=NONE cterm=underline
 hi qfFileName guifg=#89b4fa guibg=NONE guisp=NONE gui=NONE ctermfg=111 ctermbg=NONE cterm=NONE
 hi qfLineNr guifg=#f9e2af guibg=NONE guisp=NONE gui=NONE ctermfg=222 ctermbg=NONE cterm=NONE
 

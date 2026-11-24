@@ -38,7 +38,12 @@ func Code(input []byte, options Options) []cf.Region {
 	if options.Transform != nil {
 		projection = options.Transform(original)
 	}
-	c := Scanner{Text: projection.Text, out: NewSource(original), options: options, projection: projection}
+	c := Scanner{
+		Text:       projection.Text,
+		out:        NewSource(original),
+		options:    options,
+		projection: projection,
+	}
 	c.Scan(0, false)
 	return c.out.Finish()
 }
@@ -68,7 +73,8 @@ func (c *Scanner) protected(start, end int) bool {
 // Scan for interpolation without exposing literal text to edits.
 func (c *Scanner) Scan(i int, expression bool) int {
 	text := c.Text
-	if i == 0 && c.options.Shebang && strings.HasPrefix(text, "#!") && !strings.HasPrefix(strings.TrimSpace(text[2:]), "[") {
+	if i == 0 && c.options.Shebang && strings.HasPrefix(text, "#!") &&
+		!strings.HasPrefix(strings.TrimSpace(text[2:]), "[") {
 		i = LineEnd(text, 0)
 	}
 	for i < len(text) {
@@ -92,14 +98,23 @@ func (c *Scanner) Scan(i int, expression bool) int {
 			if c.options.InnerDocumentation && strings.HasPrefix(text[i:], "/*!") {
 				opener = "/*!"
 			}
-			c.out.Block(c.offset(i), c.offset(end), closed, opener, "*/", true, nested || c.protected(i, end))
+			c.out.Block(
+				c.offset(i),
+				c.offset(end),
+				closed,
+				opener,
+				"*/",
+				true,
+				nested || c.protected(i, end),
+			)
 			i = end
 			continue
 		}
 		if c.options.LineComments && strings.HasPrefix(text[i:], "//") {
 			end := LineEnd(text, i)
 			prefix, doc := "//", false
-			if c.options.DocumentationLines && strings.HasPrefix(text[i:], "///") && !strings.HasPrefix(text[i:], "////") {
+			if c.options.DocumentationLines && strings.HasPrefix(text[i:], "///") &&
+				!strings.HasPrefix(text[i:], "////") {
 				prefix, doc = "///", true
 			}
 			if c.options.InnerDocumentation && strings.HasPrefix(text[i:], "//!") {

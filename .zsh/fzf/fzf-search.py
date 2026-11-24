@@ -175,7 +175,8 @@ def run(command, nth, scheme, options):
 
     # macOS limits Unix socket paths to 104 bytes; TMPDIR can already be long.
     with tempfile.TemporaryDirectory(prefix="fzf-search-", dir="/tmp") as state:
-        env = dict(os.environ, FZF_SEARCH_STATE=state, FZF_SEARCH_HELPER=str(HERE / "fzf-search.py"))
+        env = dict(os.environ, FZF_SEARCH_STATE=state,
+            FZF_SEARCH_HELPER=str(HERE / "fzf-search.py"))
         # Sources use the same environment as fzf's reload commands.
         os.environ.update(FZF_SEARCH_STATE=state, FZF_SEARCH_HELPER=env["FZF_SEARCH_HELPER"])
         with socketserver.ThreadingUnixStreamServer(str(Path(state) / "socket"), Handler) as server:

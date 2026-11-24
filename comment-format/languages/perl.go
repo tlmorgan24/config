@@ -24,7 +24,8 @@ func perlRegions(input []byte) []cf.Region {
 			end := scan.LineEnd(text, i)
 			line := text[i:end]
 			declaration := strings.TrimLeft(line, " \t")
-			if (strings.HasPrefix(declaration, "format ") || strings.HasPrefix(declaration, "format\t") || strings.HasPrefix(declaration, "format=")) && strings.HasSuffix(strings.TrimSpace(line), "=") {
+			if (strings.HasPrefix(declaration, "format ") || strings.HasPrefix(declaration, "format\t") || strings.HasPrefix(declaration, "format=")) &&
+				strings.HasSuffix(strings.TrimSpace(line), "=") {
 				i = end
 				if i < len(text) && text[i] == '\r' {
 					i++
@@ -62,7 +63,8 @@ func perlRegions(input []byte) []cf.Region {
 					if i < len(text) && text[i] == '\n' {
 						i++
 					}
-					if line == "=cut" || strings.HasPrefix(line, "=cut ") || strings.HasPrefix(line, "=cut\t") {
+					if line == "=cut" || strings.HasPrefix(line, "=cut ") ||
+						strings.HasPrefix(line, "=cut\t") {
 						break
 					}
 				}
@@ -175,7 +177,9 @@ func perlRegions(input []byte) []cf.Region {
 					j++
 				}
 				// A bare hash after whitespace is a comment, not a quote delimiter.
-				if j < len(text) && !scan.Word(text[j]) && !scan.Space(text[j]) && !(j > i && text[j] == '#') && !strings.HasPrefix(text[j:], "=>") {
+				if j < len(text) && !scan.Word(text[j]) && !scan.Space(text[j]) &&
+					!(j > i && text[j] == '#') &&
+					!strings.HasPrefix(text[j:], "=>") {
 					end, paired := perlDelimited(text, j, token != "q" && token != "qw")
 					if token == "s" || token == "tr" || token == "y" {
 						if paired {
@@ -230,7 +234,24 @@ func perlRegions(input []byte) []cf.Region {
 		switch text[i] {
 		case ')', ']', '}':
 			expected = false
-		case '(', '[', '{', '=', '~', '!', ',', ';', ':', '?', '+', '-', '*', '/', '|', '&', '<', '>':
+		case '(',
+			'[',
+			'{',
+			'=',
+			'~',
+			'!',
+			',',
+			';',
+			':',
+			'?',
+			'+',
+			'-',
+			'*',
+			'/',
+			'|',
+			'&',
+			'<',
+			'>':
 			expected = true
 		default:
 			if text[i] >= '0' && text[i] <= '9' {
@@ -300,7 +321,8 @@ func perlReplacement(text string, i int, close byte) int {
 
 func perlDataMarker(line string) bool {
 	for _, marker := range []string{"__DATA__", "__END__"} {
-		if strings.HasPrefix(line, marker) && (len(line) == len(marker) || !scan.Word(line[len(marker)])) {
+		if strings.HasPrefix(line, marker) &&
+			(len(line) == len(marker) || !scan.Word(line[len(marker)])) {
 			return true
 		}
 	}

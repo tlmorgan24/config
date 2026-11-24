@@ -20,7 +20,14 @@ func TestDisplayWidthTabStops(t *testing.T) {
 		{"e\u0301\tx", 1, 4, 4},
 	} {
 		if got := displayWidthAt(tc.text, tc.start, Options{TabWidth: tc.tabWidth}); got != tc.want {
-			t.Errorf("width of %q at column %d with tab size %d = %d, want %d", tc.text, tc.start, tc.tabWidth, got, tc.want)
+			t.Errorf(
+				"width of %q at column %d with tab size %d = %d, want %d",
+				tc.text,
+				tc.start,
+				tc.tabWidth,
+				got,
+				tc.want,
+			)
 		}
 	}
 }
@@ -55,12 +62,22 @@ func TestLiveAndAnalyzeTabStops(t *testing.T) {
 	lines := strings.Split(source, "\n")
 	var comments []Comment
 	for i, line := range lines {
-		comments = append(comments, Comment{Line: i, Content: line[1:], Standalone: true, LineContents: line})
+		comments = append(
+			comments,
+			Comment{Line: i, Content: line[1:], Standalone: true, LineContents: line},
+		)
 	}
 	style := Style{Prefix: "#"}
 	options := Options{Width: 17, TabWidth: 4, MinColWidth: 8}
 	want := "# -\tone two three\n#   four"
-	result := Live(source, comments, style, options, Position{Line: 1, Character: len(lines[1])}, nil)
+	result := Live(
+		source,
+		comments,
+		style,
+		options,
+		Position{Line: 1, Character: len(lines[1])},
+		nil,
+	)
 	if result == nil || result.Edit == nil || result.Edit.Text != want {
 		t.Fatalf("live reflow should produce %q, got %+v", want, result)
 	}

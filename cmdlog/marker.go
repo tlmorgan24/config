@@ -41,7 +41,7 @@ type event struct {
 }
 
 type markerParser struct {
-	secret  string
+	secret string
 	// Bytes held back because they might be the beginning of a marker split across reads
 	pending []byte
 }

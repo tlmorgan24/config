@@ -41,7 +41,13 @@ func BlockRegion(lines []string, first, last, start, end int, closed, allowAffix
 
 // DelimitedRegion builds a body independently of a language's lexer. Decoration is optional: HTML,
 // for example, has delimiters but no leading star convention.
-func DelimitedRegion(lines []string, first, last, start, end int, closed, allowAffixes bool, opener, closer string, stars bool) Region {
+func DelimitedRegion(
+	lines []string,
+	first, last, start, end int,
+	closed, allowAffixes bool,
+	opener, closer string,
+	stars bool,
+) Region {
 	lineAt := func(i int) string { return strings.TrimSuffix(strings.TrimSuffix(lines[i], "\n"), "\r") }
 	openingLine, closingLine := lineAt(first), lineAt(last)
 	if !closed {
@@ -54,13 +60,22 @@ func DelimitedRegion(lines []string, first, last, start, end int, closed, allowA
 	if closed && first == last && openEnd > end-len(closer) {
 		openEnd = start + len(opener)
 	}
-	opening := SourceRange{Position{first, utf16Length(openingLine[:start])}, Position{first, utf16Length(openingLine[:openEnd])}}
-	r := Region{Kind: "block", Start: opening.Start, End: Position{last, utf16Length(closingLine[:end])}, Opening: &opening}
+	opening := SourceRange{
+		Position{first, utf16Length(openingLine[:start])},
+		Position{first, utf16Length(openingLine[:openEnd])},
+	}
+	r := Region{
+		Kind:    "block",
+		Start:   opening.Start,
+		End:     Position{last, utf16Length(closingLine[:end])},
+		Opening: &opening,
+	}
 	if closed {
 		closing := SourceRange{Position{last, utf16Length(closingLine[:end-len(closer)])}, r.End}
 		r.Closing = &closing
 	}
-	if !allowAffixes && (strings.TrimSpace(openingLine[:start]) != "" || strings.TrimSpace(closingLine[end:]) != "") {
+	if !allowAffixes &&
+		(strings.TrimSpace(openingLine[:start]) != "" || strings.TrimSpace(closingLine[end:]) != "") {
 		return r
 	}
 	base := leadingSpace(openingLine[:start])
@@ -160,7 +175,16 @@ func (b *CommentBody) runs() []Region {
 	var current []Comment
 	flush := func() {
 		if len(current) > 0 {
-			runs = append(runs, Region{Kind: "line", Start: Position{Line: current[0].Line}, End: Position{Line: current[len(current)-1].Line}, Lines: current, Style: Style{Prefix: b.Prefix}})
+			runs = append(
+				runs,
+				Region{
+					Kind:  "line",
+					Start: Position{Line: current[0].Line},
+					End:   Position{Line: current[len(current)-1].Line},
+					Lines: current,
+					Style: Style{Prefix: b.Prefix},
+				},
+			)
 			current = nil
 		}
 	}
@@ -185,7 +209,16 @@ func (b *CommentBody) runs() []Region {
 			flush()
 			continue
 		}
-		current = append(current, Comment{Line: ln.Line, Column: len(b.Indent), Content: ln.Content, Standalone: true, LineContents: b.Indent + b.Prefix + ln.Content})
+		current = append(
+			current,
+			Comment{
+				Line:         ln.Line,
+				Column:       len(b.Indent),
+				Content:      ln.Content,
+				Standalone:   true,
+				LineContents: b.Indent + b.Prefix + ln.Content,
+			},
+		)
 	}
 	flush()
 	return runs
@@ -219,7 +252,10 @@ func (b *CommentBody) options(options Options) Options {
 		if strings.TrimSpace(ln.Content) == "" {
 			continue
 		}
-		before = max(before, displayWidth(ln.Before, options)-displayWidth(b.Indent+b.Prefix, options))
+		before = max(
+			before,
+			displayWidth(ln.Before, options)-displayWidth(b.Indent+b.Prefix, options),
+		)
 		after = max(after, displayWidth(ln.After, options))
 	}
 	options.Width = max(1, options.Width-before-after)
@@ -258,9 +294,15 @@ func (b *CommentBody) format(options Options) []edit {
 	return edits
 }
 
-func (b *CommentBody) live(source string, options Options, cursor Position, protected []int) *LiveResult {
+func (b *CommentBody) live(
+	source string,
+	options Options,
+	cursor Position,
+	protected []int,
+) *LiveResult {
 	ln := b.line(cursor.Line)
-	if ln == nil || cursor.Character < utf16Length(ln.Before) || cursor.Character > utf16Length(ln.Before+ln.Content) {
+	if ln == nil || cursor.Character < utf16Length(ln.Before) ||
+		cursor.Character > utf16Length(ln.Before+ln.Content) {
 		return nil
 	}
 	lines := strings.Split(source, "\n")
@@ -269,7 +311,13 @@ func (b *CommentBody) live(source string, options Options, cursor Position, prot
 	}
 	virtual := cursor
 	virtual.Character += utf16Length(b.Indent+b.Prefix) - utf16Length(ln.Before)
-	result := LiveRegions(strings.Join(lines, "\n"), b.runs(), b.options(options), virtual, protected)
+	result := LiveRegions(
+		strings.Join(lines, "\n"),
+		b.runs(),
+		b.options(options),
+		virtual,
+		protected,
+	)
 	if result == nil || result.Edit == nil {
 		return result
 	}
@@ -280,7 +328,11 @@ func (b *CommentBody) live(source string, options Options, cursor Position, prot
 		spans = append(spans, TextSpan{utf16Length(ln.Before), utf16Length(ln.Before + ln.Content)})
 	}
 	e.BeforeSpans = spans
-	rendered, afterSpans := b.render(e.First, e.Last, strings.Split(strings.ReplaceAll(e.Text, "\r\n", "\n"), "\n"))
+	rendered, afterSpans := b.render(
+		e.First,
+		e.Last,
+		strings.Split(strings.ReplaceAll(e.Text, "\r\n", "\n"), "\n"),
+	)
 	e.AfterSpans = afterSpans
 	eol := "\n"
 	if strings.Contains(source, "\r\n") {

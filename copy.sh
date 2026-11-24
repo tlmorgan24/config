@@ -50,14 +50,10 @@ fi
 
 # Build my cmdlog program (see README.md) from its source in this repo.
 (cd "$script_dir/cmdlog" && go build -o "$LOCAL_BIN/cmdlog" .)
-# Build my rebase program (see README.md) from its source in this repo.
-(cd "$script_dir/git-tools" && go build -o "$LOCAL_BIN/rebase" .)
-# Build my pick program (see README.md) from its source in this repo.
-(cd "$script_dir/git-tools" && go build -o "$LOCAL_BIN/pick" .)
-# Build my drop program (see README.md) from its source in this repo.
-(cd "$script_dir/git-tools" && go build -o "$LOCAL_BIN/drop" .)
-# Build my checkout program (see README.md) from its source in this repo.
-(cd "$script_dir/git-tools" && go build -o "$LOCAL_BIN/checkout" .)
+# Build each git tool from the shared source (the executable's name selects its command).
+for command_name in rebase pick drop checkout; do
+  (cd "$script_dir/git-tools" && go build -o "$LOCAL_BIN/$command_name" .)
+done
 # Build every comment tool (formatters and doc comment helpers). Each command directory becomes an
 # executable with the same name, so adding a tool only requires adding another entry under
 # comment-format/cmd/. Language mappings and shared defaults live in comment-format/config.jsonc.
@@ -83,12 +79,15 @@ if [[ ! " $* " =~ " --skip-safari " ]]; then
   if ! {
     defaults write com.apple.Safari IncludeDevelopMenu -bool true &&
     defaults write com.apple.Safari WebKitDeveloperExtrasEnabledPreferenceKey -bool true &&
-    defaults write com.apple.Safari "com.apple.Safari.ContentPageGroupIdentifier.WebKit2DeveloperExtrasEnabled" -bool true &&
+    defaults write com.apple.Safari \
+      "com.apple.Safari.ContentPageGroupIdentifier.WebKit2DeveloperExtrasEnabled" -bool true &&
     defaults write com.apple.Safari AllowJavaScriptFromAppleEvents -bool true
   } 2>/dev/null; then
-    echo "warning: couldn't write Safari's preferences (the terminal probably lacks Full Disk Access)." >&2
-    echo "Enable them manually: Safari > Settings > Advanced > 'Show features for web developers', then" >&2
-    echo "Settings > Developer > 'Allow JavaScript from Apple Events'." >&2
+    cat >&2 <<'EOF'
+warning: couldn't write Safari's preferences (the terminal probably lacks Full Disk Access).
+Enable them manually: Safari > Settings > Advanced > 'Show features for web developers', then
+Settings > Developer > 'Allow JavaScript from Apple Events'.
+EOF
   fi
 fi
 
@@ -128,7 +127,8 @@ if [ -d /Applications/Maccy.app ]; then
   #
   # Open with cmd+shift+v. The shortcut is a Carbon key code (9 = V) plus modifiers summed (cmd =
   # 256, shift = 512, alt = 2048, ctrl = 4096).
-  defaults write org.p0deje.Maccy KeyboardShortcuts_popup -string '{"carbonKeyCode":9,"carbonModifiers":768}'
+  defaults write org.p0deje.Maccy KeyboardShortcuts_popup -string \
+    '{"carbonKeyCode":9,"carbonModifiers":768}'
   defaults write org.p0deje.Maccy menuIcon -string paperclip
   # Choosing an item pastes it, not just copies it.
   defaults write org.p0deje.Maccy pasteByDefault -bool true
@@ -141,9 +141,12 @@ if [ -d /Applications/Maccy.app ]; then
 
   # Launch at login (not stored in Maccy's preferences, so can't be set with `defaults write`).
   # macOS will ask for permission for the terminal to control System Events the first time.
-  if ! osascript -e 'tell application "System Events" to get the name of every login item' | grep -q Maccy; then
-    osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/Maccy.app", hidden:true}' >/dev/null ||
-      echo "warning: couldn't add Maccy as a login item. Enable 'Launch at login' in Maccy's settings instead." >&2
+  if ! osascript -e 'tell application "System Events" to get the name of every login item' \
+    | grep -q Maccy; then
+    osascript -e \
+      'tell application "System Events" to make login item at end with properties {path:"/Applications/Maccy.app", hidden:true}' >/dev/null ||
+      echo \
+        "warning: couldn't add Maccy as a login item. Enable 'Launch at login' in Maccy's settings instead." >&2
   fi
 
   # Restart Maccy so it picks up the settings.
@@ -197,10 +200,17 @@ trackpad_setting TrackpadThreeFingerDrag com.apple.trackpad.threeFingerDragGestu
 # Swipe with four fingers rather than three (2 = on, 0 = off), as three fingers now drag. Up opens
 # Mission Control, down opens App Exposé, and left/right move between spaces and full-screen apps.
 # The Dock reads the up/down ones when it starts, so they also take effect at the next login.
-trackpad_setting TrackpadThreeFingerVertSwipeGesture com.apple.trackpad.threeFingerVertSwipeGesture -int 0
-trackpad_setting TrackpadFourFingerVertSwipeGesture com.apple.trackpad.fourFingerVertSwipeGesture -int 2
-trackpad_setting TrackpadThreeFingerHorizSwipeGesture com.apple.trackpad.threeFingerHorizSwipeGesture -int 0
-trackpad_setting TrackpadFourFingerHorizSwipeGesture com.apple.trackpad.fourFingerHorizSwipeGesture -int 2
+trackpad_setting TrackpadThreeFingerVertSwipeGesture \
+  com.apple.trackpad.threeFingerVertSwipeGesture \
+  -int 0
+trackpad_setting TrackpadFourFingerVertSwipeGesture com.apple.trackpad.fourFingerVertSwipeGesture \
+  -int 2
+trackpad_setting TrackpadThreeFingerHorizSwipeGesture \
+  com.apple.trackpad.threeFingerHorizSwipeGesture \
+  -int 0
+trackpad_setting TrackpadFourFingerHorizSwipeGesture \
+  com.apple.trackpad.fourFingerHorizSwipeGesture \
+  -int 2
 defaults write com.apple.dock showMissionControlGestureEnabled -bool true
 defaults write com.apple.dock showAppExposeGestureEnabled -bool true
 # Tap to click. It's a boolean for the trackpads but an integer globally, so it can't be set with

@@ -33,7 +33,8 @@ function spacingChanges(before, after, base, marker, beforeSpans, afterSpans) {
     return result;
   }
   const oldChars = characters(before, beforeSpans), newChars = characters(after, afterSpans);
-  if (oldChars.length !== newChars.length || oldChars.some((char, i) => char.text !== newChars[i].text)) {
+  if (oldChars.length !== newChars.length ||
+    oldChars.some((char, i) => char.text !== newChars[i].text)) {
     throw new Error("Live reflow must preserve comment text");
   }
   const changes = [];
@@ -43,14 +44,17 @@ function spacingChanges(before, after, base, marker, beforeSpans, afterSpans) {
     let newEnd = newChars[i]?.offset ?? after.length;
     // Preserve common whitespace as well, especially the active typing gap.
     let start = oldStart, replacementStart = newStart;
-    while (start < oldEnd && replacementStart < newEnd && before[start] === after[replacementStart]) {
+    while (start < oldEnd && replacementStart < newEnd &&
+      before[start] === after[replacementStart]) {
       start++; replacementStart++;
     }
-    while (oldEnd > start && newEnd > replacementStart && before[oldEnd - 1] === after[newEnd - 1]) {
+    while (oldEnd > start && newEnd > replacementStart &&
+      before[oldEnd - 1] === after[newEnd - 1]) {
       oldEnd--; newEnd--;
     }
     if (start !== oldEnd || replacementStart !== newEnd) {
-      changes.push({ rangeOffset: base + start, rangeLength: oldEnd - start, text: after.slice(replacementStart, newEnd) });
+      changes.push({ rangeOffset: base + start,
+        rangeLength: oldEnd - start, text: after.slice(replacementStart, newEnd) });
     }
     oldStart = (oldChars[i]?.offset ?? before.length) + 1;
     newStart = (newChars[i]?.offset ?? after.length) + 1;
@@ -62,7 +66,9 @@ function sameChanges(actual, expected) {
   if (!expected || actual.length !== expected.length) return false;
   const ordered = (changes) => [...changes].sort((a, b) => a.rangeOffset - b.rangeOffset);
   const a = ordered(actual), b = ordered(expected);
-  return a.every((change, i) => change.rangeOffset === b[i].rangeOffset && change.rangeLength === b[i].rangeLength && change.text === b[i].text);
+  return a.every((change, i) => change.rangeOffset === b[i].rangeOffset &&
+    change.rangeLength === b[i].rangeLength
+    && change.text === b[i].text);
 }
 
 class LiveReflow {
@@ -72,13 +78,15 @@ class LiveReflow {
 
   state(document) {
     if (!this.states.has(document)) {
-      this.states.set(document, { breaks: [], scope: null, affected: [], needsReflow: false, scheduledReflow: null, generation: 0, applying: false });
+      this.states.set(document, { breaks: [], scope: null, affected: [],
+        needsReflow: false, scheduledReflow: null, generation: 0, applying: false });
     }
     return this.states.get(document);
   }
 
   enabled(document) {
-    return Object.hasOwn(this.loadConfig(), document.languageId) && vscode.workspace.getConfiguration("commentFormat", document).get("liveReflow", false);
+    return Object.hasOwn(this.loadConfig(), document.languageId)
+      && vscode.workspace.getConfiguration("commentFormat", document).get("liveReflow", false);
   }
 
   // Cancel queued work and invalidate in-flight results; no idle-time delay.
@@ -115,10 +123,12 @@ class LiveReflow {
     const state = this.state(document);
     const ownEdit = state.applying && sameChanges(changes, state.expectedChanges);
     state.breaks = state.breaks.filter((at) => !changes.some((change) =>
-      change.rangeLength && (ownEdit ? at > change.rangeOffset : at >= change.rangeOffset) && at < change.rangeOffset + change.rangeLength,
+      change.rangeLength && (ownEdit ? at > change.rangeOffset : at >= change.rangeOffset)
+        && at < change.rangeOffset + change.rangeLength,
     )).map((at) => moveOffset(at, changes, !ownEdit));
     if (state.scope) {
-      state.scope = { start: moveOffset(state.scope.start, changes, false), end: moveOffset(state.scope.end, changes) };
+      state.scope = { start: moveOffset(state.scope.start, changes, false),
+        end: moveOffset(state.scope.end, changes) };
     }
     state.affected = state.affected.map((range) => ({
       start: moveOffset(range.start, changes, false), end: moveOffset(range.end, changes),
@@ -128,11 +138,13 @@ class LiveReflow {
     // An undo must stay undone, rather than immediately getting normalized.
     if (event.reason !== undefined) return this.reset(document);
     const editor = vscode.window.activeTextEditor;
-    if (!this.enabled(document) || editor?.document !== document || editor.selections.length !== 1) {
+    if (!this.enabled(document) || editor?.document !== document
+      || editor.selections.length !== 1) {
       return this.reset(document);
     }
     state.deleting = changes.every((change) => change.rangeLength > 0 && change.text === "");
-    const newline = changes.length === 1 && state.enterChange && sameChanges(changes, [state.enterChange])
+    const newline = changes.length === 1 && state.enterChange
+      && sameChanges(changes, [state.enterChange])
       && /^\r?\n[^\r\n]*$/.test(changes[0].text) ? changes[0] : null;
     if (!newline && changes.some((change) => /[\r\n]/.test(change.text))) {
       // Preserve multiline pastes and other bulk insertions exactly. Drop pending work and its
@@ -157,7 +169,8 @@ class LiveReflow {
       const eolLength = newline.text.startsWith("\r\n") ? 2 : 1;
       const boundary = moveOffset(newline.rangeOffset, changes, false) + eolLength;
       state.breaks.push(boundary);
-      this.schedule(editor, { inspect: true, target: document.positionAt(Math.max(0, boundary - eolLength)) });
+      this.schedule(editor, { inspect: true,
+        target: document.positionAt(Math.max(0, boundary - eolLength)) });
     } else {
       // Track every edit, including a zero-length point after deletion. The document event can
       // precede its selection event, so the current cursor may still point at a different paragraph
@@ -170,7 +183,8 @@ class LiveReflow {
       const merged = [];
       for (const range of state.affected.sort((a, b) => a.start - b.start)) {
         const previous = merged.at(-1);
-        if (previous && range.start <= previous.end) previous.end = Math.max(previous.end, range.end);
+        if (previous && range.start <= previous.end)
+          previous.end = Math.max(previous.end, range.end);
         else merged.push(range);
       }
       state.affected = merged;
@@ -188,7 +202,8 @@ class LiveReflow {
     }
     if (!state.scope) return;
     const offset = editor.document.offsetAt(editor.selection.active);
-    if (editor.selections.length !== 1 || offset < state.scope.start || offset > state.scope.end) this.leave(editor);
+    if (editor.selections.length !== 1 || offset < state.scope.start || offset > state.scope.end)
+      this.leave(editor);
   }
 
   leave(editor) {
@@ -204,7 +219,8 @@ class LiveReflow {
       this.schedule(editor, { flush: true });
       return;
     }
-    if (scope && protectedParagraph && this.enabled(editor.document) && editor.selections.length === 1 && editor.selection.isEmpty) {
+    if (scope && protectedParagraph && this.enabled(editor.document)
+      && editor.selections.length === 1 && editor.selection.isEmpty) {
       const document = editor.document;
       const caret = document.offsetAt(editor.selection.active);
       const line = document.positionAt(scope.start).line;
@@ -253,7 +269,8 @@ class LiveReflow {
       minColWidth: language.minColWidth,
       tableGap: language.tableGap ?? 2,
     });
-    const current = () => !document.isClosed && document.version === version && state.generation === generation;
+    const current = () => !document.isClosed && document.version === version
+      && state.generation === generation;
     const result = await request(target);
     if (!current()) return;
     if (!options.flush) {
@@ -314,7 +331,8 @@ class LiveReflow {
       }
     }
     // Do not apply a result after the user has moved the cursor.
-    if (editor.selections.length !== selections.length || editor.selections.some((selection, i) => !selection.isEqual(selections[i]))) return;
+    if (editor.selections.length !== selections.length
+      || editor.selections.some((selection, i) => !selection.isEqual(selections[i]))) return;
     const caret = document.offsetAt(editor.selection.active);
     let gapStart = caret, gapEnd = caret;
     while (gapStart > 0 && /[ \t]/.test(source[gapStart - 1])) gapStart--;
@@ -323,7 +341,8 @@ class LiveReflow {
     const changes = edits.flatMap((edit) => {
       const start = document.offsetAt(new vscode.Position(edit.first, 0));
       const end = document.offsetAt(document.lineAt(edit.last).range.end);
-      const changes = spacingChanges(source.slice(start, end), edit.text, start, edit.prefix, edit.beforeSpans, edit.afterSpans);
+      const changes = spacingChanges(source.slice(start, end), edit.text, start,
+        edit.prefix, edit.beforeSpans, edit.afterSpans);
       // A break inserted exactly after the active word would carry the caret into the new comment
       // prefix, splitting the next letters from that word. Leave this paragraph pending until
       // further typing allows a safe wrap or the user leaves. Native tracking can then follow the

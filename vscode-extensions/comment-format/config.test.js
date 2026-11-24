@@ -16,7 +16,8 @@ test("one registry supports new language aliases with validated scanner families
   const filename = path.join(directory, "config.jsonc");
   process.env.COMMENT_FORMAT_CONFIG = filename;
   const language = { scanner: "javascript", documentCommand: "comment-format" };
-  const config = { defaults: { width: 100, tabWidth: 4, minColWidth: 30 }, languages: { custom: language } };
+  const config = { defaults: { width: 100, tabWidth: 4, minColWidth: 30 },
+    languages: { custom: language } };
   fs.writeFileSync(filename, JSON.stringify(config));
   const languages = loadConfig(["javascript"]);
   assert.equal(languages.custom.scanner, "javascript");
@@ -30,7 +31,9 @@ test("one registry supports new language aliases with validated scanner families
   const inherited = loadConfig(["javascript"]);
   assert.equal(inherited.custom.blockComments, true);
   assert.equal(inherited.overridden.blockComments, false);
-  for (const invalid of [{ scanner: "missing" }, { scanner: "" }, { documentCommand: "" }, { documentCommand: 1 }, { tableGap: 1 }, { blockComments: "true" }, { args: [1] }]) {
+  for (const invalid of [{ scanner: "missing" }, { scanner: "" },
+    { documentCommand: "" }, { documentCommand: 1 },
+    { tableGap: 1 }, { blockComments: "true" }, { args: [1] }]) {
     config.languages.custom = { ...language, ...invalid };
     fs.writeFileSync(filename, JSON.stringify(config));
     assert.throws(() => loadConfig(["javascript"]));

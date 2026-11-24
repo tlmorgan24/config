@@ -61,7 +61,8 @@ _for_each_record() {
   local $_fr_name
   shift 3
   _record_code_stdin "$@" && _fr_in=4 _fr_tty=$REPLY
-  while IFS= read -r -d '' $_fr_name <&3 && IFS= read -r -d '' s <&3; do eval "$_fr_cmd" <&$_fr_in; done \
+  while IFS= read -r -d '' $_fr_name <&3 && IFS= read -r -d '' s <&3; \
+    do eval "$_fr_cmd" <&$_fr_in; done \
     3< <(p -l -R"$_fr_sep" 'printf "%s\0%s\0", $_, $\' "$@") 4<$_fr_tty
 }
 

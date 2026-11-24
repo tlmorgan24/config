@@ -6,7 +6,9 @@ class CommentEngine {
   async run(document, request) {
     const language = this.languageFor(document);
     if (!language) return null;
-    const result = await this.formatter.run(document, { ...request, scanner: language.scanner, blockComments: language.blockComments });
+    const result = await this.formatter.run(document, {
+      ...request, scanner: language.scanner, blockComments: language.blockComments,
+    });
     if (result?.error) throw new Error(result.error);
     return result;
   }
@@ -18,13 +20,21 @@ class CommentEngine {
     const blockComments = language.blockComments;
     const previous = this.analyses.get(document);
     const covered = previous && (previous.all || (lines.length && lines.every((line) =>
-      previous.lines.includes(line) || previous.ranges?.some((range) => line >= range.start.line && line <= range.end.line))));
-    if (covered && previous?.version === document.version && previous.language === language && previous.tabWidth === tabWidth) return previous.promise;
+      previous.lines.includes(line) || previous.ranges?.some((range) =>
+        line >= range.start.line && line <= range.end.line))));
+    if (covered && previous?.version === document.version && previous.language === language &&
+      previous.tabWidth === tabWidth) {
+      return previous.promise;
+    }
     const version = document.version;
-    const state = { version, language, tabWidth, lines, all: !lines.length, key: previous?.key || {} };
+    const state = {
+      version, language, tabWidth, lines, all: !lines.length, key: previous?.key || {},
+    };
     state.promise = this.formatter.run(state.key, {
-      operation: "analyze", lines, blockComments, scanner: language.scanner, source: document.getText(),
-      width: language.width, tabWidth, minColWidth: language.minColWidth, tableGap: language.tableGap,
+      operation: "analyze", lines, blockComments, scanner: language.scanner,
+      source: document.getText(),
+      width: language.width, tabWidth, minColWidth: language.minColWidth,
+      tableGap: language.tableGap,
     }).then((result) => {
       if (result?.error) throw new Error(result.error);
       const current = this.analyses.get(document) === state && document.version === version &&

@@ -44,7 +44,8 @@ function harness(lines, languageId = "python", columns = [lines[0].length], home
           const first = lines[line].search(/\S/);
           const column = homeTarget ?? (character === first || first === -1 ? 0 : first);
           const position = new Position(line, column);
-          return new Selection(command === "cursorHomeSelect" ? selection.anchor : position, position);
+          return new Selection(command === "cursorHomeSelect" ? selection.anchor :
+            position, position);
         });
       },
     },

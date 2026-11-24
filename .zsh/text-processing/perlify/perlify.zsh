@@ -147,7 +147,8 @@ _perlify_p() {
   PL_GEN=()
   # The prelude only goes into the script if the code uses it.
   [[ $code == *'once('* ]] &&
-    PL_GEN+=(--prelude $'# once(EXPR) is true only for the first flip-flop range (from p).\n'$_P_PRELUDE)
+    PL_GEN+=(--prelude \
+      $'# once(EXPR) is true only for the first flip-flop range (from p).\n'$_P_PRELUDE)
   if (( has_rs )); then
     (( has_0 )) && { _pl_err "p -R can't be combined with -0"; return 1 }
     PL_GEN+=(--p-record-sep "$rs" --p-field-sep "$fs")
@@ -170,7 +171,8 @@ perlify() {
     esac
     shift
   done
-  (( $# <= 2 )) || { print -u2 "usage: perlify [-f] [DEST ['PIPELINE']] (otherwise reads command from stdin)"; return 2 }
+  (( $# <= 2 )) || \
+    { print -u2 "usage: perlify [-f] [DEST ['PIPELINE']] (otherwise reads command from stdin)"; return 2 }
   local dest=${1:--} pipeline w s cmd
   if (( $# == 2 )); then
     pipeline=$2
@@ -193,7 +195,8 @@ perlify() {
         (( $#cur )) || { _pl_err "empty pipeline stage"; return 1 }
         stages+=("${(j: :)cur}"); cur=() ;;
       ';'|'&'|'&&'|'||'|'|&'|'('|')'|'<'*|'>'*|[0-9]##['<>']*)
-        _pl_err "shell syntax '$w' is not supported (drop redirections: the script reads its input at runtime)"
+        _pl_err \
+          "shell syntax '$w' is not supported (drop redirections: the script reads its input at runtime)"
         return 1 ;;
       *) cur+=($w) ;;
     esac

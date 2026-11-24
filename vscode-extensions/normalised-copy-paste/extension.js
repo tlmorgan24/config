@@ -108,7 +108,8 @@ function activate(context) {
           contentStart = m[0].length + line.slice(m[0].length).match(/^[ \t]*/)[0].length;
         }
       }
-      if (start.character === 0 || start.character === firstNonWhitespace || start.character <= contentStart) {
+      if (start.character === 0 || start.character === firstNonWhitespace
+        || start.character <= contentStart) {
         start = start.with({ character: 0 });
       }
       return new vscode.Range(start, selection.end);
@@ -138,40 +139,47 @@ function activate(context) {
       });
     }
   };
-  const copy = vscode.commands.registerTextEditorCommand('normalisedCopyPaste.copy', (editor) => copyOrCut(editor));
-  const cut = vscode.commands.registerTextEditorCommand('normalisedCopyPaste.cut', (editor) => copyOrCut(editor, true));
+  const copy = vscode.commands.registerTextEditorCommand('normalisedCopyPaste.copy',
+    (editor) => copyOrCut(editor));
+  const cut = vscode.commands.registerTextEditorCommand('normalisedCopyPaste.cut',
+    (editor) => copyOrCut(editor, true));
 
-  const paste = vscode.commands.registerTextEditorCommand('normalisedCopyPaste.paste', async (editor) => {
-    const text = await vscode.env.clipboard.readText();
-    const languageId = editor.document.languageId;
-    const commentOnlyRe = commentPrefixOnlyRegex(languageId);
-    const markerRe = markerRegex(languageId);
+  const paste = vscode.commands.registerTextEditorCommand(
+    'normalisedCopyPaste.paste',
+    async (editor) => {
+      const text = await vscode.env.clipboard.readText();
+      const languageId = editor.document.languageId;
+      const commentOnlyRe = commentPrefixOnlyRegex(languageId);
+      const markerRe = markerRegex(languageId);
 
-    const replacements = editor.selections.map((selection) => {
-      const position = selection.start;
-      const linePrefix = editor.document.lineAt(position.line).text.slice(0, position.character);
+      const replacements = editor.selections.map((selection) => {
+        const position = selection.start;
+        const linePrefix = editor.document.lineAt(position.line).text.slice(0, position.character);
 
-      if (/^[ \t]*$/.test(linePrefix)) {
-        return { range: selection, text: addIndentation(text, linePrefix, '') };
-      }
-      if (commentOnlyRe && commentOnlyRe.test(linePrefix)) {
-        // Already-commented clipboard text: drop its markers so they aren't duplicated.
-        const uncommented = markerRe ? stripCommentMarkers(text, markerRe) : null;
-        const body = uncommented !== null ? stripCommonIndent(uncommented) : text;
-        const lineSuffix = editor.document.lineAt(selection.end.line).text.slice(selection.end.character);
-        const trailingPrefix = /\S/.test(lineSuffix) ? linePrefix : '';
-        // Blank pasted lines keep the marker (minus trailing whitespace) so paragraphs survive.
-        return { range: selection, text: addIndentation(body, linePrefix, linePrefix.replace(/[ \t]+$/, ''), trailingPrefix) };
-      }
-      return { range: selection, text };
-    });
+        if (/^[ \t]*$/.test(linePrefix)) {
+          return { range: selection, text: addIndentation(text, linePrefix, '') };
+        }
+        if (commentOnlyRe && commentOnlyRe.test(linePrefix)) {
+          // Already-commented clipboard text: drop its markers so they aren't duplicated.
+          const uncommented = markerRe ? stripCommentMarkers(text, markerRe) : null;
+          const body = uncommented !== null ? stripCommonIndent(uncommented) : text;
+          const lineSuffix = editor.document.lineAt(selection.end.line).text
+            .slice(selection.end.character);
+          const trailingPrefix = /\S/.test(lineSuffix) ? linePrefix : '';
+          // Blank pasted lines keep the marker (minus trailing whitespace) so paragraphs survive.
+          return { range: selection, text:
+            addIndentation(body, linePrefix, linePrefix.replace(/[ \t]+$/, ''), trailingPrefix) };
+        }
+        return { range: selection, text };
+      });
 
-    await editor.edit((edit) => {
-      for (const replacement of replacements) {
-        edit.replace(replacement.range, replacement.text);
-      }
-    });
-  });
+      await editor.edit((edit) => {
+        for (const replacement of replacements) {
+          edit.replace(replacement.range, replacement.text);
+        }
+      });
+    }
+  );
 
   context.subscriptions.push(copy, cut, paste);
 }

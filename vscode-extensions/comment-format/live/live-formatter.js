@@ -5,7 +5,8 @@ const { spawn } = require("child_process");
 // results for obsolete document versions.
 class LiveFormatter {
   constructor(executable, { timeout = 2000 } = {}) {
-    Object.assign(this, { executable, timeout, pending: new Map(), child: null, active: null, disposed: false });
+    Object.assign(this, { executable, timeout, pending: new Map(),
+      child: null, active: null, disposed: false });
   }
 
   run(document, request) {
@@ -28,12 +29,14 @@ class LiveFormatter {
     child.on("error", (error) => { if (this.child === child) this.fail(error); });
     child.stdin.on("error", (error) => { if (this.child === child) this.fail(error); });
     child.on("exit", (code, signal) => {
-      if (this.child === child) this.fail(new Error(stderr || `Live formatter exited (${signal || code})`));
+      if (this.child === child)
+        this.fail(new Error(stderr || `Live formatter exited (${signal || code})`));
     });
     child.stdout.on("data", (chunk) => {
       if (this.child !== child) return;
       output += chunk;
-      if (output.length > 10 * 1024 * 1024) return this.fail(new Error("Live formatter response exceeds 10 MB"));
+      if (output.length > 10 * 1024 * 1024)
+        return this.fail(new Error("Live formatter response exceeds 10 MB"));
       let newline;
       while ((newline = output.indexOf("\n")) !== -1) {
         const line = output.slice(0, newline);
@@ -58,7 +61,8 @@ class LiveFormatter {
       this.pending.delete(document);
       this.active = active;
       // A hung-helper deadline, unrelated to when typing triggers reflow.
-      this.requestTimeout = setTimeout(() => this.fail(new Error("Live formatter timed out")), this.timeout);
+      this.requestTimeout = setTimeout(() => this.fail(new Error("Live formatter timed out")),
+        this.timeout);
       this.child.stdin.write(JSON.stringify(active.request) + "\n");
     } catch (error) {
       this.fail(error);

@@ -60,7 +60,10 @@ func (h *history) presetDrop(p *plan, revs []string) error {
 			// Otherwise it isn't one of HEAD's first parents, so isn't in the list (n is then where
 			// it was merged).
 			if n >= len(p.entries) || p.entries[n].hash != c.hash {
-				return fmt.Errorf("can't drop %s, as it isn't one of the current branch's commits", c.short)
+				return fmt.Errorf(
+					"can't drop %s, as it isn't one of the current branch's commits",
+					c.short,
+				)
 			}
 			p.entries[n].action = "drop"
 			if err := checkPreset(p, "drop", c); err != nil {
@@ -93,7 +96,12 @@ func revCommits(rev, verb string) (commit, []commit, error) {
 	}
 	commits, err := logCommits(c.hash, "--not", up.hash)
 	if err == nil && len(commits) == 0 {
-		err = fmt.Errorf("nothing to %s, as %s already has all of %s's commits", verb, up.short, c.short)
+		err = fmt.Errorf(
+			"nothing to %s, as %s already has all of %s's commits",
+			verb,
+			up.short,
+			c.short,
+		)
 	}
 	return c, commits, err
 }

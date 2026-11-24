@@ -104,7 +104,10 @@ func openDB() (*sql.DB, error) {
 
 	// WAL lets ctrl+r read while recorders (one per open terminal) write. busy_timeout makes
 	// concurrent writers wait for each other instead of failing.
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")
+	db, err := sql.Open(
+		"sqlite",
+		path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)",
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +125,11 @@ func openLog() {
 	if err != nil {
 		return
 	}
-	f, err := os.OpenFile(filepath.Join(dir, "errors.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	f, err := os.OpenFile(
+		filepath.Join(dir, "errors.log"),
+		os.O_CREATE|os.O_WRONLY|os.O_APPEND,
+		0o600,
+	)
 	if err != nil {
 		return
 	}

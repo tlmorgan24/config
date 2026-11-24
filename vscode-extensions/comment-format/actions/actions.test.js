@@ -27,17 +27,20 @@ function enter(input, languageId = "python", tabWidth = 4, planner = planEnter, 
   const plan = planner(analyzed(doc, tabWidth), position, freshItem);
   if (!plan) return null;
   const edits = plan.edits.map((edit) => {
-    const offsetAt = ([line, column]) => lines.slice(0, line).reduce((n, text) => n + text.length + 1, column);
+    const offsetAt = ([line, column]) =>
+      lines.slice(0, line).reduce((n, text) => n + text.length + 1, column);
     return { start: offsetAt(edit.start), end: offsetAt(edit.end), text: edit.text };
   }).sort((a, b) => b.start - a.start);
-  return edits.reduce((result, edit) => result.slice(0, edit.start) + edit.text + result.slice(edit.end), text);
+  return edits.reduce((result, edit) =>
+    result.slice(0, edit.start) + edit.text + result.slice(edit.end), text);
 }
 
 function freshEnter(input, languageId = "python") {
   return enter(input, languageId, 4, planEnter, true);
 }
 
-for (const language of ["go", "javascript", "typescript", "javascriptreact", "typescriptreact", "jsonc", "c", "cpp", "csharp", "java", "rust", "kotlin", "css", "sql"]) {
+for (const language of ["go", "javascript", "typescript", "javascriptreact", "typescriptreact",
+  "jsonc", "c", "cpp", "csharp", "java", "rust", "kotlin", "css", "sql"]) {
   test(`${language} block Enter and Backspace preserve delimiters and region boundaries`, () => {
     assert.equal(enter("/**|\n */", language), "/**\n * \n */");
     assert.equal(enter("/*|\n */", language), "/*\n   \n */");
@@ -46,7 +49,10 @@ for (const language of ["go", "javascript", "typescript", "javascriptreact", "ty
     assert.equal(enter("/**\n * - | */", language), "/**\n * */");
     assert.equal(enter("/**\n * - | */", language, 4, planBackspace), "/**\n *   */");
     assert.equal(enter("/*\ntext|\n*/", language), "/*\ntext\n\n*/");
-    assert.equal(enter("/** - first|\n * - second\n */", language), "/** - first\n * - \n * - second\n */");
+    assert.equal(
+      enter("/** - first|\n * - second\n */", language),
+      "/** - first\n * - \n * - second\n */"
+    );
     assert.equal(enter("/**\n * text */|", language), null);
     assert.equal(enter("/**\n * @param value unchanged|\n */", language), null);
   });
@@ -58,19 +64,30 @@ test("plain block bullets work without a repeated comment marker", () => {
 });
 
 test("block opener renumbering edits each body's physical prefix", () => {
-  assert.equal(enter("/** 1. first|\n * 2. second\n */", "go"), "/** 1. first\n * 2. \n * 3. second\n */");
+  assert.equal(
+    enter("/** 1. first|\n * 2. second\n */", "go"),
+    "/** 1. first\n * 2. \n * 3. second\n */"
+  );
 });
 
 for (const [name, input, expected] of [
-  ["numeric continuation stays at its tab stop", "# 9.\tone|\n#       wrapped", "# 9.\tone\n# 10.\t\n#       wrapped"],
-  ["renumbering retains tabbed sibling alignment", "# 8.\tone|\n# 9.\ttwo\n#       wrapped", "# 8.\tone\n# 9.\t\n# 10.\ttwo\n#       wrapped"],
+  ["numeric continuation stays at its tab stop",
+    "# 9.\tone|\n#       wrapped", "# 9.\tone\n# 10.\t\n#       wrapped"],
+  ["renumbering retains tabbed sibling alignment",
+    "# 8.\tone|\n# 9.\ttwo\n#       wrapped", "# 8.\tone\n# 9.\t\n# 10.\ttwo\n#       wrapped"],
   ["tabbed bullet colon indents from its text column", "# -\tchoices:|", "# -\tchoices:\n#     "],
-  ["colon reuses visually deeper indentation", "#\tintro:|\n#    content", "#\tintro:\n#    \n#    content"],
-  ["mixed indentation preserves the parent list", "#   1. outer\n#\t  - inner\n#\t  - |", "#   1. outer\n#\t  - inner\n#   2. "],
-  ["tabbed continuation survives a growing marker", "# 9.\tone|\n#\t\twrapped", "# 9.\tone\n# 10.\t\n#\t\twrapped"],
-  ["growing marker shifts a tabbed continuation", "# 9. one|\n#\t wrapped", "# 9. one\n# 10. \n#\t  wrapped"],
-  ["colon ignores indentation at the same visual column", "# \tintro:|\n#   content", "# \tintro:\n# \t  \n#   content"],
-  ["mixed indentation renumbers visually aligned siblings", "#   1. one|\n#\t2. two", "#   1. one\n#   2. \n#\t3. two"],
+  ["colon reuses visually deeper indentation",
+    "#\tintro:|\n#    content", "#\tintro:\n#    \n#    content"],
+  ["mixed indentation preserves the parent list",
+    "#   1. outer\n#\t  - inner\n#\t  - |", "#   1. outer\n#\t  - inner\n#   2. "],
+  ["tabbed continuation survives a growing marker",
+    "# 9.\tone|\n#\t\twrapped", "# 9.\tone\n# 10.\t\n#\t\twrapped"],
+  ["growing marker shifts a tabbed continuation",
+    "# 9. one|\n#\t wrapped", "# 9. one\n# 10. \n#\t  wrapped"],
+  ["colon ignores indentation at the same visual column",
+    "# \tintro:|\n#   content", "# \tintro:\n# \t  \n#   content"],
+  ["mixed indentation renumbers visually aligned siblings",
+    "#   1. one|\n#\t2. two", "#   1. one\n#   2. \n#\t3. two"],
 ]) test(name, () => assert.equal(enter(input), expected));
 
 test("tabbed slash bullet colon uses its visual text column", () => {
@@ -95,29 +112,44 @@ for (const [name, input, expected] of [
   ["word-dash continuation", "# intro:\n#   word1 - text\n#           wrapped|", "#   "],
   ["renamed word marker", "# intro:\n#   longerName: text\n#          wrapped|", "#   "],
   ["whitespace continuation", "# intro:\n#   whitespace bullet text\n#     wrapped|", "#   "],
-  ["deeper whitespace continuation", "# intro:\n#   whitespace bullet text\n#         wrapped|", "#   "],
+  ["deeper whitespace continuation",
+    "# intro:\n#   whitespace bullet text\n#         wrapped|", "#   "],
   ["word bullet first line", "# intro:\n#   word: text|", "#   "],
   ["whitespace bullet first line", "# intro:\n#   some text|", "#   "],
   ["second word sibling", "# intro:\n#   first: text\n#   second: text\n#      wrapped|", "#   "],
   ["blank before first item", "# intro:\n#\n#   word: text\n#      wrapped|", "#   "],
-  ["blank between siblings", "# intro:\n#   first: text\n#\n#   second: text\n#      wrapped|", "#   "],
+  ["blank between siblings",
+    "# intro:\n#   first: text\n#\n#   second: text\n#      wrapped|", "#   "],
   ["blank ends bullet ownership", "# intro:\n#   word: text\n#\n#      paragraph|", "#      "],
   ["word marker outside list", "# word: text\n#       wrapped|", "#       "],
   ["indented prose outside list", "# some text\n#   other text\n#     wrapped|", "#     "],
   ["shallower line ends list", "# intro:\n#   word: text\n# end\n#       paragraph|", "#       "],
-  ["changed style ends list", "# intro:\n#   word: text\n#   ordinary text\n#       paragraph|", "#       "],
-  ["word-dash is a different style", "# intro:\n#   word: text\n#   other - text\n#       paragraph|", "#       "],
+  ["changed style ends list",
+    "# intro:\n#   word: text\n#   ordinary text\n#       paragraph|", "#       "],
+  ["word-dash is a different style",
+    "# intro:\n#   word: text\n#   other - text\n#       paragraph|", "#       "],
   ["code ends list", "# intro:\n#   word: text\ncode()\n#       paragraph|", "#       "],
-  ["comment block indentation boundary", "# intro:\n#   word: text\n  #       paragraph|", "  #       "],
-  ["nested word list", "# intro:\n#   outer: choices:\n#            inner: text\n#                   wrapped|", "#            "],
-  ["return to outer list", "# intro:\n#   outer: choices:\n#            inner: text\n#   sibling: text\n#            wrapped|", "#   "],
-  ["standard nested item", "# intro:\n#   outer: choices:\n#            - text\n#              wrapped|", "#            - "],
-  ["whitespace bullets absorb marker-looking content", "# intro:\n#   some text\n#     - wrapped|", "#   "],
-  ["whitespace bullets do not introduce nested lists", "# intro:\n#   some text\n#     details:\n#       word: wrapped|", "#   "],
+  ["comment block indentation boundary",
+    "# intro:\n#   word: text\n  #       paragraph|", "  #       "],
+  ["nested word list",
+    "# intro:\n#   outer: choices:\n#            inner: text\n#                   wrapped|",
+      "#            "],
+  ["return to outer list",
+    "# intro:\n#   outer: choices:\n#            inner: text" +
+      "\n#   sibling: text\n#            wrapped|",
+      "#   "],
+  ["standard nested item",
+    "# intro:\n#   outer: choices:\n#            - text\n#              wrapped|",
+      "#            - "],
+  ["whitespace bullets absorb marker-looking content",
+    "# intro:\n#   some text\n#     - wrapped|", "#   "],
+  ["whitespace bullets do not introduce nested lists",
+    "# intro:\n#   some text\n#     details:\n#       word: wrapped|", "#   "],
   ["word own-line content", "# intro:\n#   word:\n#     content\n#     wrapped|", "#   "],
   ["dash own-line content", "# intro:\n#   word -\n#     content\n#     wrapped|", "#   "],
   ["single-word own-line content", "# intro:\n#   word\n#     content\n#     wrapped|", "#   "],
-  ["table rows are not whitespace bullets", "# intro:\n#   key  value\n#   foo  bar\n#        wrapped|", "#        "],
+  ["table rows are not whitespace bullets",
+    "# intro:\n#   key  value\n#   foo  bar\n#        wrapped|", "#        "],
   ["standard bullet still repeats", "# - text\n#   wrapped|", "# - "],
   ["colon indentation still works", "# intro:|", "#   "],
   ["colon on word bullet indents beyond its text", "# intro:\n#   word: options:|", "#           "],
@@ -127,14 +159,18 @@ for (const [name, input, expected] of [
 
 for (const [name, input, inserted] of [
   ["word bullet with continuation below", "# intro:\n#   word: text|\n#         wrapped", "#   "],
-  ["word continuation with more below", "# intro:\n#   word: text\n#         first|\n#         last", "#   "],
+  ["word continuation with more below",
+    "# intro:\n#   word: text\n#         first|\n#         last", "#   "],
   ["whitespace bullet with continuation below", "# intro:\n#   some text|\n#     wrapped", "#   "],
   ["bare word marker above content", "# intro:\n#   word:|\n#     content", "#     "],
   ["bare dash marker above content", "# intro:\n#   word -|\n#     content", "#     "],
   ["single-word marker above content", "# intro:\n#   Name|\n#     content", "#     "],
-  ["own-line word content with more below", "# intro:\n#   word:\n#     first|\n#     last", "#   "],
-  ["own-line dash content with more below", "# intro:\n#   word -\n#     first|\n#     last", "#   "],
-  ["own-line single-word content with more below", "# intro:\n#   Name\n#     first|\n#     last", "#   "],
+  ["own-line word content with more below",
+    "# intro:\n#   word:\n#     first|\n#     last", "#   "],
+  ["own-line dash content with more below",
+    "# intro:\n#   word -\n#     first|\n#     last", "#   "],
+  ["own-line single-word content with more below",
+    "# intro:\n#   Name\n#     first|\n#     last", "#   "],
   ["next sibling is not a continuation", "# intro:\n#   word: text|\n#   other: text", "#   "],
   ["mid-text split returns to marker column", "# intro:\n#   word: first| second", "#   "],
 ]) {
@@ -164,21 +200,31 @@ const bulletForms = [
 for (const [language, prefix] of Object.entries(languages)) {
   for (const suffix of ["", ":", " -"]) {
     for (const blankLines of [0, 1, 2]) {
-      test(`${language}: own-line ${JSON.stringify(suffix)} items preserve ${blankLines} blank separator lines`, () => {
+      test(`${language}: own-line ${JSON.stringify(suffix)} items preserve ` +
+        `${blankLines} blank separator lines`,
+        () => {
         const gap = `\n${prefix}`.repeat(blankLines);
-        const first = `${prefix} This is my list:\n${prefix}\n${prefix}   item1${suffix}\n${prefix}     description for item1`;
+        const first =
+          `${prefix} This is my list:\n${prefix}\n${prefix}   item1${suffix}` +
+            `\n${prefix}     description for item1`;
         const last = `${prefix}   item2${suffix}\n${prefix}     description for item2`;
         const initial = first + gap + "\n" + last;
         assert.equal(enter(initial + "|", language), initial + gap + `\n${prefix}   `);
         // The first item can infer spacing from a following sibling, too.
-        assert.equal(enter(first + "|" + gap + "\n" + last, language), first + gap + `\n${prefix}   ` + gap + "\n" + last);
+        assert.equal(
+          enter(first + "|" + gap + "\n" + last, language),
+          first + gap + `\n${prefix}   ` + gap + "\n" + last
+        );
       });
     }
   }
 }
 
 test("the reported spaced own-line list continues with a blank comment", () => {
-  const initial = "// This is my list:\n//\n//   item1\n//     description for item1\n//\n//   item2\n//     description for item2\n//\n//   item3\n//     description for item3";
+  const initial =
+    "// This is my list:\n//\n//   item1\n//     description for item1\n//" +
+      "\n//   item2\n//     description for item2\n//" +
+      "\n//   item3\n//     description for item3";
   assert.equal(enter(initial + "|", "javascript"), initial + "\n//\n//   ");
 });
 
@@ -200,7 +246,8 @@ for (const [input, continuation] of [
 test("own-line spacing preserves tabs and block comment decoration", () => {
   const tabbed = "# intro:\n#\titem1\n#\t\tdescription one\n#\n#\titem2\n#\t\tdescription two";
   assert.equal(enter(tabbed + "|"), tabbed + "\n#\n#\t");
-  const block = "/**\n * intro:\n *   item1\n *     description one\n *\n *   item2\n *     description two";
+  const block =
+    "/**\n * intro:\n *   item1\n *     description one\n *\n *   item2\n *     description two";
   assert.equal(enter(block + "|\n */", "javascript"), block + "\n *\n *   \n */");
 });
 
@@ -209,7 +256,10 @@ for (const [language, prefix] of Object.entries(languages)) {
     if (!standard) continue;
     test(`${language}: Tab indents ${JSON.stringify(marker)} at the marker's end`, () => {
       assert.equal(enter(`${prefix} ${marker}|`, language, 4, planTab), `${prefix}   ${marker}`);
-      assert.equal(enter(`${prefix} ${marker}|text`, language, 4, planTab), `${prefix}   ${marker}text`);
+      assert.equal(
+        enter(`${prefix} ${marker}|text`, language, 4, planTab),
+        `${prefix}   ${marker}text`
+      );
     });
   }
 }
@@ -253,9 +303,13 @@ for (const [language, prefix] of Object.entries(languages)) {
 
 for (const marker of ["-", "*", "9.", "9)", "(9)"]) {
   test(`standard own-line ${marker} owns deeper content`, () => {
-    const next = marker === "9." ? "10." : marker === "9)" ? "10)" : marker === "(9)" ? "(10)" : marker;
+    const next = marker === "9." ? "10."
+      : marker === "9)" ? "10)" : marker === "(9)" ? "(10)" : marker;
     const head = `# ${marker}`;
-    assert.equal(enter(`${head}\n#  content\n#  wrapped|`), `${head}\n#  content\n#  wrapped\n# ${next} `);
+    assert.equal(
+      enter(`${head}\n#  content\n#  wrapped|`),
+      `${head}\n#  content\n#  wrapped\n# ${next} `
+    );
     assert.equal(enter(`${head}|\n#  content`), `${head}\n#  \n#  content`);
     // Truly empty standard bullets still leave the list.
     assert.equal(enter(`${head}|`), "# ");
@@ -265,7 +319,8 @@ for (const marker of ["-", "*", "9.", "9)", "(9)"]) {
 for (const marker of ["-", "*", "9.", "9)", "(9)"]) {
   test(`Enter below bare ${marker} preserves both accepted continuation alignments`, () => {
     const canonical = " ".repeat(marker.length + 2);
-    const next = marker === "9." ? "10." : marker === "9)" ? "10)" : marker === "(9)" ? "(10)" : marker;
+    const next = marker === "9." ? "10."
+      : marker === "9)" ? "10)" : marker === "(9)" ? "(10)" : marker;
     for (const width of [2, 4, 7]) {
       const original = " ".repeat(width);
       const input = `# ${marker}|\n#${original}first\n#${canonical}second\n#${original}last`;
@@ -283,12 +338,17 @@ test("splitting own-line numeric content moves later continuation text with it",
     "# 9.\n#  partial\n# 10.  rest\n#     wrapped\n# 11. later");
 });
 
-for (const [current, next, later] of [["9.", "10.", "11."], ["9)", "10)", "11)"], ["(9)", "(10)", "(11)"]]) {
+for (const [current, next, later] of
+  [["9.", "10.", "11."], ["9)", "10)", "11)"], ["(9)", "(10)", "(11)"]]) {
   test(`Enter after ${current} continuation splits the item and renumbers siblings`, () => {
     const oldPad = " ".repeat(current.length + 2);
     const newPad = " ".repeat(next.length + 2);
-    const input = `# ${current} first\n#${oldPad}current|\n#${oldPad}remainder\n# ${next} later\n#${newPad}later wrap`;
-    const expected = `# ${current} first\n#${oldPad}current\n# ${next} \n#${newPad}remainder\n# ${later} later\n#${newPad}later wrap`;
+    const input =
+      `# ${current} first\n#${oldPad}current|\n#${oldPad}remainder` +
+        `\n# ${next} later\n#${newPad}later wrap`;
+    const expected =
+      `# ${current} first\n#${oldPad}current\n# ${next} ` +
+        `\n#${newPad}remainder\n# ${later} later\n#${newPad}later wrap`;
     assert.equal(enter(input), expected);
   });
 }
@@ -338,23 +398,29 @@ for (const [name, input, expected] of [
   ["exit one level at a time", "# 1. outer\n#    - middle\n#         1. inner\n#         2. |",
     "# 1. outer\n#    - middle\n#         1. inner\n#    - "],
   ["unordered parent", "# * outer\n#     1. inner\n#     2. |", "# * outer\n#     1. inner\n# * "],
-  ["parenthesized parent", "# (9) outer\n#       - inner\n#       - |", "# (9) outer\n#       - inner\n# (10) "],
-  ["closing-parenthesis parent", "# 9) outer\n#       - inner\n#       - |", "# 9) outer\n#       - inner\n# 10) "],
-  ["nonempty nested bullet still continues", "# 1. outer\n#     - inner|", "# 1. outer\n#     - inner\n#     - "],
+  ["parenthesized parent",
+    "# (9) outer\n#       - inner\n#       - |", "# (9) outer\n#       - inner\n# (10) "],
+  ["closing-parenthesis parent",
+    "# 9) outer\n#       - inner\n#       - |", "# 9) outer\n#       - inner\n# 10) "],
+  ["nonempty nested bullet still continues",
+    "# 1. outer\n#     - inner|", "# 1. outer\n#     - inner\n#     - "],
   ["top-level empty bullet still removes marker", "# 1. outer\n# 2. |", "# 1. outer\n# "],
   ["standalone indented list has no parent", "#     - inner\n#     - |", "#     - inner\n#     "],
   ["prose closes a previous outer list", "# 1. old\n# prose\n#     - inner\n#     - |",
     "# 1. old\n# prose\n#     - inner\n#     "],
-  ["code separates lists", "# 1. old\ncode()\n#     - inner\n#     - |", "# 1. old\ncode()\n#     - inner\n#     "],
+  ["code separates lists",
+    "# 1. old\ncode()\n#     - inner\n#     - |", "# 1. old\ncode()\n#     - inner\n#     "],
   ["comment indentation separates lists", "# 1. old\n  #     - inner\n  #     - |",
     "# 1. old\n  #     - inner\n  #     "],
   ["empty marker with child content starts content", "# 1. outer\n#     - |\n#         child",
     "# 1. outer\n#     - \n#         \n#         child"],
   ["resume enclosing word list", "# intro:\n#   name: outer\n#           - inner\n#           - |",
     "# intro:\n#   name: outer\n#           - inner\n#   "],
-  ["renumber outer siblings and align their wrapped text", "# 8. outer\n#      - inner\n#      - |\n# 9. later\n#    wrapped",
+  ["renumber outer siblings and align their wrapped text",
+    "# 8. outer\n#      - inner\n#      - |\n# 9. later\n#    wrapped",
     "# 8. outer\n#      - inner\n# 9. \n# 10. later\n#     wrapped"],
-  ["renumber remaining inner siblings too", "# 1. outer\n#     1. inner\n#     2. |\n#     3. later\n# 2. outer later",
+  ["renumber remaining inner siblings too",
+    "# 1. outer\n#     1. inner\n#     2. |\n#     3. later\n# 2. outer later",
     "# 1. outer\n#     1. inner\n# 2. \n#     2. later\n# 3. outer later"],
 ]) {
   test(name, () => assert.equal(enter(input), expected));
@@ -370,14 +436,17 @@ test("repeated Enter exits each enclosing list before removing the outermost mar
 });
 
 test("repeated Enter exits the reported whitespace list into its unordered parent", () => {
-  const initial = "// sdfkjhsdkf: \n//   * dg\n//   * dfgfdg\n//   * dsfkhfd:\n//       point1 ...\n//       point2 ...";
+  const initial =
+    "// sdfkjhsdkf: \n//   * dg\n//   * dfgfdg\n//   * dsfkhfd:" +
+      "\n//       point1 ...\n//       point2 ...";
   const next = enter(initial + "|", "javascript");
   assert.equal(next, initial + "\n//       ");
   assert.equal(freshEnter(next + "|", "javascript"), initial + "\n//   * ");
 });
 
 test("repeated Enter exits mixed manual and standard levels one at a time", () => {
-  const initial = "# intro:\n#   1. outer:\n#         name: choices:\n#                     last item";
+  const initial =
+    "# intro:\n#   1. outer:\n#         name: choices:\n#                     last item";
   const child = enter(initial + "|");
   assert.equal(child, initial + "\n#                     ");
   const middle = freshEnter(child + "|");
@@ -386,8 +455,10 @@ test("repeated Enter exits mixed manual and standard levels one at a time", () =
 });
 
 for (const [name, input, expected] of [
-  ["own-line word content", "# intro:\n#   - choices:\n#         name:\n#           last item|", "#         "],
-  ["single-word own-line content", "# intro:\n#   - choices:\n#         Name\n#           last item|", "#         "],
+  ["own-line word content",
+    "# intro:\n#   - choices:\n#         name:\n#           last item|", "#         "],
+  ["single-word own-line content",
+    "# intro:\n#   - choices:\n#         Name\n#           last item|", "#         "],
 ]) {
   test(`repeated Enter exits ${name}`, () => {
     const initial = input.replace("|", "");
@@ -408,7 +479,10 @@ test("manual blank exits preserve block comment delimiters", () => {
   const initial = "/**\n * - choices:\n *     name: last item";
   const next = enter(initial + "|\n */", "javascript");
   assert.equal(next, initial + "\n *     \n */");
-  assert.equal(freshEnter(next.replace(" *     \n", " *     |\n"), "javascript"), initial + "\n * - \n */");
+  assert.equal(
+    freshEnter(next.replace(" *     \n", " *     |\n"), "javascript"),
+    initial + "\n * - \n */"
+  );
 });
 
 for (const input of [
@@ -426,8 +500,13 @@ for (const [language, prefix] of Object.entries(languages)) {
     // Whitespace items cannot introduce child lists.
     if (!parent.marker) continue;
     for (const child of bulletForms) {
-      test(`${language}: repeated Enter exits ${JSON.stringify(child.marker)} into ${JSON.stringify(parent.marker)}`, () => {
-        const initial = `${prefix} intro:\n${prefix}   ${parent.marker}choices:\n${prefix}           ${child.marker}first item\n${prefix}           ${child.marker}last item`;
+      test(`${language}: repeated Enter exits ${JSON.stringify(child.marker)} ` +
+        `into ${JSON.stringify(parent.marker)}`,
+        () => {
+        const initial =
+          `${prefix} intro:\n${prefix}   ${parent.marker}choices:` +
+            `\n${prefix}           ${child.marker}first item` +
+            `\n${prefix}           ${child.marker}last item`;
         const next = enter(initial + "|", language);
         assert.equal(next, initial + `\n${prefix}           ${child.next}`);
         assert.equal(freshEnter(next + "|", language), initial + `\n${prefix}   ${parent.next}`);
@@ -457,20 +536,27 @@ for (const [language, input] of [
   ["go", "package example\nvar value = `\n// - this is string content|\n`"],
   ["go", "//go:generate some tool|"],
   ["python", "value = 1 # trailing comment|"],
-]) test(`${language}: actions respect lexical exclusions`, () => assert.equal(enter(input, language), null));
+]) test(`${language}: actions respect lexical exclusions`, () =>
+  assert.equal(enter(input, language), null));
 
-test("a registry alias receives the same editing behavior without action registration changes", () => {
+test("a registry alias receives the same editing behavior " +
+  "without action registration changes", () => {
   const { languages } = require("../test-support.test.cjs");
   languages.custom = languages.javascript;
   assert.equal(enter("// 1. hello|", "custom"), "// 1. hello\n// 2. ");
   delete languages.custom;
 });
 
-for (const [language, prefix] of [["c", "//"], ["cpp", "//"], ["csharp", "//"], ["java", "//"], ["rust", "//"], ["kotlin", "//"], ["sql", "--"], ["perl", "#"], ["rust", "///"], ["rust", "//!"], ["csharp", "///"]]) {
+for (const [language, prefix] of [["c", "//"], ["cpp", "//"], ["csharp", "//"],
+  ["java", "//"], ["rust", "//"], ["kotlin", "//"],
+  ["sql", "--"], ["perl", "#"], ["rust", "///"], ["rust", "//!"], ["csharp", "///"]]) {
   test(`${language} ${prefix} line actions continue and remove bullets`, () => {
     assert.equal(enter(`${prefix} - first|`, language), `${prefix} - first\n${prefix} - `);
     assert.equal(enter(`${prefix} - |`, language, 4, planBackspace), `${prefix} `);
-    assert.equal(enter(`${prefix} 1. first|\n${prefix} 2. second`, language), `${prefix} 1. first\n${prefix} 2. \n${prefix} 3. second`);
+    assert.equal(
+      enter(`${prefix} 1. first|\n${prefix} 2. second`, language),
+      `${prefix} 1. first\n${prefix} 2. \n${prefix} 3. second`
+    );
   });
 }
 
@@ -484,7 +570,8 @@ test("Rust inner documentation delimiters survive Enter", () => {
   assert.equal(enter("/*!\n * text|\n */", "rust"), "/*!\n * text\n * \n */");
 });
 
-for (const [tag, first, next] of [["script", "//", "//"], ["script", " *", " *"], ["style", " *", " *"]]) {
+for (const [tag, first, next] of
+  [["script", "//", "//"], ["script", " *", " *"], ["style", " *", " *"]]) {
   test(`HTML ${tag} ${first} actions use embedded comment positions`, () => {
     const open = first === " *" ? "/**\n" : "";
     const close = first === " *" ? "\n */" : "";
@@ -492,7 +579,10 @@ for (const [tag, first, next] of [["script", "//", "//"], ["script", " *", " *"]
     const after = `${close}\n</${tag}>\n</div>`;
     assert.equal(enter(`${before}${first} 1. first|\n${next} 2. second${after}`, "html"),
       `${before}${first} 1. first\n${next} 2. \n${next} 3. second${after}`);
-    assert.equal(enter(`${before}${first} - |${after}`, "html", 4, planBackspace), `${before}${first} ${after}`);
+    assert.equal(
+      enter(`${before}${first} - |${after}`, "html", 4, planBackspace),
+      `${before}${first} ${after}`
+    );
   });
 }
 

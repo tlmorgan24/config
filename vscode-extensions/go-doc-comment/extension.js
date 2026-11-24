@@ -8,13 +8,15 @@ function toRange(edit) {
 }
 
 function docCommentTarget(editor) {
-  if (!editor || editor.document.languageId !== "go" || editor.selections.length !== 1 || !editor.selection.isEmpty) {
+  if (!editor || editor.document.languageId !== "go" || editor.selections.length !== 1
+    || !editor.selection.isEmpty) {
     return null;
   }
   const position = editor.selection.active;
   const line = editor.document.lineAt(position.line).text;
   const match = line.match(/^(\s*)\/\/$/);
-  if (!match || position.character !== line.length || position.line + 1 >= editor.document.lineCount) {
+  if (!match || position.character !== line.length
+    || position.line + 1 >= editor.document.lineCount) {
     return null;
   }
   return { line: position.line, indentation: match[1] };
@@ -43,7 +45,8 @@ function readGoDeclaration(source, line) {
 
 function docCommentPlan(target, signature, eol) {
   const overview = `${target.indentation}// ${signature.name} `;
-  const text = [overview, ...signature.names.map((name) => `${target.indentation}//   - ${name}: `)].join(eol);
+  const text = [overview, ...signature.names.map((name) => `${target.indentation}//   - ${name}: `)]
+    .join(eol);
   return {
     edits: [{ start: [target.line, 0], end: [target.line, target.indentation.length + 3], text }],
     cursor: [target.line, overview.length],
@@ -61,7 +64,8 @@ async function slash() {
   const document = editor.document;
   const version = document.version;
   const selection = editor.selection;
-  if (selection.active.line !== target.line || selection.active.character !== target.indentation.length + 3 ||
+  if (selection.active.line !== target.line ||
+    selection.active.character !== target.indentation.length + 3 ||
       document.lineAt(target.line).text !== `${target.indentation}///`) {
     return;
   }
@@ -71,7 +75,8 @@ async function slash() {
         editor.selections.length !== 1 || !editor.selection.isEqual(selection)) {
       return;
     }
-    const plan = docCommentPlan(target, signature, document.eol === vscode.EndOfLine.CRLF ? "\r\n" : "\n");
+    const plan = docCommentPlan(target, signature,
+      document.eol === vscode.EndOfLine.CRLF ? "\r\n" : "\n");
     const applied = await editor.edit((builder) => {
       for (const edit of plan.edits) {
         builder.replace(toRange(edit), edit.text);
@@ -81,7 +86,8 @@ async function slash() {
       editor.selection = new vscode.Selection(...plan.cursor, ...plan.cursor);
     }
   } catch (error) {
-    vscode.window.showErrorMessage(`Go doc comment: ${error.message}. Run ./copy.sh to install go-doc-comment.`);
+    vscode.window.showErrorMessage(
+      `Go doc comment: ${error.message}. Run ./copy.sh to install go-doc-comment.`);
   }
 }
 

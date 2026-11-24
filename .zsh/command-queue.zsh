@@ -77,7 +77,8 @@ _queue_precmd() {
     elif (( cmd_status == 0 )); then
       _queue_autorun=1
     else
-      print -r -- "Queue dropped (exit status $cmd_status, \`requeue\` restores it): ${(j: → :)_queue}"
+      print -r -- \
+        "Queue dropped (exit status $cmd_status, \`requeue\` restores it): ${(j: → :)_queue}"
       _queue_dropped=("${_queue[@]}")
       _queue=()
     fi

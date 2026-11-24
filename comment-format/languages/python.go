@@ -40,7 +40,8 @@ func pythonComments(source []byte) []commentformat.Comment {
 			}
 			if char == '\'' || char == '"' {
 				quote = char
-				triple = column+2 < len(line) && line[column:column+3] == strings.Repeat(string(char), 3)
+				triple = column+2 < len(line) &&
+					line[column:column+3] == strings.Repeat(string(char), 3)
 				if triple {
 					column += 2
 				}

@@ -142,7 +142,11 @@ func pickBack(p *plan, hash, short string) error {
 		return err
 	}
 	if commits == nil {
-		return fmt.Errorf("can't pick %s back to %s, as neither is below the other", short, p.entries[last].short)
+		return fmt.Errorf(
+			"can't pick %s back to %s, as neither is below the other",
+			short,
+			p.entries[last].short,
+		)
 	}
 	p.insert(at, commits, "pick")
 	p.last = hash

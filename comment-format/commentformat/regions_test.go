@@ -12,8 +12,20 @@ func TestExplicitRegionBoundariesArePreserved(t *testing.T) {
 	}
 	style := Style{Prefix: "//"}
 	regions := []Region{
-		{Kind: "line", Start: Position{Line: 0}, End: Position{Line: 0}, Lines: comments[:1], Style: style},
-		{Kind: "line", Start: Position{Line: 1}, End: Position{Line: 1}, Lines: comments[1:], Style: style},
+		{
+			Kind:  "line",
+			Start: Position{Line: 0},
+			End:   Position{Line: 0},
+			Lines: comments[:1],
+			Style: style,
+		},
+		{
+			Kind:  "line",
+			Start: Position{Line: 1},
+			End:   Position{Line: 1},
+			Lines: comments[1:],
+			Style: style,
+		},
 	}
 	options := Options{Width: 40, TabWidth: 4, MinColWidth: 8, TableGap: 2}
 	if got := string(FormatRegions(source, regions, options)); got != string(source) {
@@ -30,7 +42,9 @@ func TestExplicitRegionBoundariesArePreserved(t *testing.T) {
 }
 
 func TestLineRegionRangesUseEditorCoordinates(t *testing.T) {
-	comments := []Comment{{Line: 2, Column: len("🙂 "), Content: " content", LineContents: "🙂 // content"}}
+	comments := []Comment{
+		{Line: 2, Column: len("🙂 "), Content: " content", LineContents: "🙂 // content"},
+	}
 	regions := LineRegions(comments, Style{Prefix: "//"})
 	if len(regions) != 1 || regions[0].Start.Character != 3 || regions[0].End.Character != 13 {
 		t.Fatalf("unexpected region coordinates: %+v", regions)
@@ -39,9 +53,23 @@ func TestLineRegionRangesUseEditorCoordinates(t *testing.T) {
 
 func TestUnimplementedRegionsRemainUntouched(t *testing.T) {
 	source := []byte("/* alpha beta gamma */")
-	regions := []Region{{Kind: "block", Start: Position{}, End: Position{}, Lines: []Comment{{Content: " alpha beta gamma "}}, Style: Style{Prefix: " *"}}}
+	regions := []Region{
+		{
+			Kind:  "block",
+			Start: Position{},
+			End:   Position{},
+			Lines: []Comment{{Content: " alpha beta gamma "}},
+			Style: Style{Prefix: " *"},
+		},
+	}
 	for _, enabled := range []bool{false, true} {
-		options := Options{Width: 10, TabWidth: 4, MinColWidth: 8, TableGap: 2, BlockComments: enabled}
+		options := Options{
+			Width:         10,
+			TabWidth:      4,
+			MinColWidth:   8,
+			TableGap:      2,
+			BlockComments: enabled,
+		}
 		if got := string(FormatRegions(source, regions, options)); got != string(source) {
 			t.Fatalf("unsupported region changed: %q", got)
 		}
@@ -57,7 +85,12 @@ func TestUnimplementedRegionsRemainUntouched(t *testing.T) {
 func BenchmarkLongCommentRegions(b *testing.B) {
 	comments := make([]Comment, 4000)
 	for i := range comments {
-		comments[i] = Comment{Line: i, Content: " alpha beta gamma delta epsilon", Standalone: true, LineContents: "// alpha beta gamma delta epsilon"}
+		comments[i] = Comment{
+			Line:         i,
+			Content:      " alpha beta gamma delta epsilon",
+			Standalone:   true,
+			LineContents: "// alpha beta gamma delta epsilon",
+		}
 	}
 	b.ReportAllocs()
 	for b.Loop() {

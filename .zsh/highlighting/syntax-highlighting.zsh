@@ -306,7 +306,8 @@ _zsh_highlight_main_highlighter_highlight_list() {
     ret=$? saved=$REPLY
     _zsh_highlight_code_words=()
     # Unless there can't be any, as is quick to rule out
-    [[ $BUFFER == *[fb][frlw]* ]] || (( ${#${(M)aliases:#*[fb][frlw]*}} )) && _zsh_highlight_code_expand
+    [[ $BUFFER == *[fb][frlw]* ]] || (( ${#${(M)aliases:#*[fb][frlw]*}} )) \
+      && _zsh_highlight_code_expand
     REPLY=$saved
   } always {
     _zsh_highlight_code_busy=0
@@ -336,7 +337,9 @@ _zsh_highlight_code_expand() {
   for word in ${(On)found}; do
     start=${word% *} end_=${word#* }
     first=${entries[(i)$start $end_ *]}
-    for (( after = first + 1; after <= $#entries; after++ )); do (( ${entries[after]%% *} < end_ )) || break; done
+    for (( after = first + 1; after <= $#entries; after++ )); do
+      (( ${entries[after]%% *} < end_ )) || break
+    done
     _zsh_highlight_regex_unquote $start $end_ || continue
     code=$REPLY positions=("${reply[@]}")
     (( $#code )) || continue
@@ -421,7 +424,8 @@ _zsh_highlight_highlighter_pathunderline_paint() {
         if [[ ${fields[3]%,} == ($ZSH_HIGHLIGHT_STYLES[path_pathseparator]|$ZSH_HIGHLIGHT_STYLES[path_prefix_pathseparator]) ]]; then
           separators+=("$fields[1] $fields[2] ${fields[3]%,}, memo=zsh-syntax-highlighting")
         elif [[ $fields[3] != *underline* ]]; then
-          region_highlight+=("$fields[1] $fields[2] ${fields[3]%,},underline, memo=zsh-syntax-highlighting")
+          region_highlight+=( \
+            "$fields[1] $fields[2] ${fields[3]%,},underline, memo=zsh-syntax-highlighting")
         fi
         break
       fi
@@ -516,7 +520,8 @@ _zsh_highlight_arithmetic_contents() {
         _zsh_highlight_add_highlight $(( i - 1 )) $j arithmetic-number
         i=j ;;
       ([[:alpha:]_$])
-        if [[ $BUFFER[i] == '$' && ( $BUFFER[i+1] == '{' || $BUFFER[i+1] == '(' && $BUFFER[i+2] != '(' ) ]]; then
+        if [[ $BUFFER[i] == '$' && ( $BUFFER[i+1] == '{' || $BUFFER[i+1] == '(' \
+          && $BUFFER[i+2] != '(' ) ]]; then
           # `${param}` or `$(command)`: skip to its end.
           for (( j = i + 1, depth = 0; j <= $2; j++ )); do
             [[ $BUFFER[j] == [\({] ]] && (( depth++ ))
@@ -540,7 +545,8 @@ _zsh_highlight_arithmetic_contents() {
       # The main highlighter colours a `!` as a history expansion unless it's followed by one of
       # these.
       ('!')
-        [[ $BUFFER[i+1] == ['=({'[:blank:]] ]] && _zsh_highlight_add_highlight $(( i - 1 )) $i arithmetic-operator ;;
+        [[ $BUFFER[i+1] == ['=({'[:blank:]] ]] \
+          && _zsh_highlight_add_highlight $(( i - 1 )) $i arithmetic-operator ;;
       ([-+*/%\<\>=~^\&\|?:,\;]) _zsh_highlight_add_highlight $(( i - 1 )) $i arithmetic-operator ;;
     esac
     (( i++ ))
@@ -568,12 +574,14 @@ _zsh_highlight_highlighter_parameter_paint() {
     # own style.
     if [[ ${fields[3]%,} == $ZSH_HIGHLIGHT_STYLES[dollar-double-quoted-argument] ]]; then
       _zsh_highlight_parameter_style $(( fields[1] + 1 )) $fields[2]
-      [[ $REPLY == positional-parameter ]] && _zsh_highlight_add_highlight $fields[1] $fields[2] $REPLY
+      [[ $REPLY == positional-parameter ]] \
+        && _zsh_highlight_add_highlight $fields[1] $fields[2] $REPLY
       continue
     fi
     # "..." shares its style with '...', so is told apart by its first character.
     [[ ${fields[3]%,} == $ZSH_HIGHLIGHT_STYLES[default] ||
-       ${fields[3]%,} == $ZSH_HIGHLIGHT_STYLES[double-quoted-argument] && $BUFFER[fields[1]+1] == '"' ]] || continue
+       ${fields[3]%,} == $ZSH_HIGHLIGHT_STYLES[double-quoted-argument] \
+         && $BUFFER[fields[1]+1] == '"' ]] || continue
     covered=()
     for inner in $_zsh_highlight__highlighter_main_cache; do
       [[ $inner == $entry ]] && continue
@@ -597,7 +605,8 @@ _zsh_highlight_highlighter_parameter_paint() {
             [[ $BUFFER[j] == '}' ]] && (( --depth == 0 )) && break
             (( j++ ))
           done ;;
-        ([[:alpha:]_]) while (( j < fields[2] )) && [[ $BUFFER[j+1] == [[:alnum:]_] ]]; do (( j++ )); done ;;
+        ([[:alpha:]_]) while (( j < fields[2] )) && [[ $BUFFER[j+1] == [[:alnum:]_] ]]; \
+          do (( j++ )); done ;;
         ([0-9]) while (( j < fields[2] )) && [[ $BUFFER[j+1] == [0-9] ]]; do (( j++ )); done ;;
         ([*@#?\$!-]) ;;  # Special parameters like `$?` and `$#`
         (*) continue ;;  # Not a variable, e.g. a `$` on its own
@@ -613,7 +622,8 @@ _zsh_highlight_highlighter_parameter_paint() {
 # `${1:-default}`, `$@` etc (as VS Code does), and parameter for any other.
 _zsh_highlight_parameter_style() {
   emulate -L zsh -o extended_glob
-  [[ $BUFFER[$1,$2] == ('$'([0-9]##|@)|'${'[[:space:]]#[0-9]*) ]] && REPLY=positional-parameter || REPLY=parameter
+  [[ $BUFFER[$1,$2] == ('$'([0-9]##|@)|'${'[[:space:]]#[0-9]*) ]] \
+    && REPLY=positional-parameter || REPLY=parameter
 }
 
 # Colour return, break and continue as keywords (as they are in other languages) rather than as
@@ -662,11 +672,14 @@ _zsh_highlight_highlighter_separators_paint() {
       # Including case's `;;` `;&` `;|`
       [[ $text == \;* ]] && _zsh_highlight_add_highlight $fields[1] $fields[2] statement-terminator
     elif [[ $style == $ZSH_HIGHLIGHT_STYLES[reserved-word] ]]; then
-      [[ $text == (export|local|typeset|declare|readonly|integer|float|private) ]] && declaring=1 || declaring=0
-    elif [[ $style == $ZSH_HIGHLIGHT_STYLES[assign] ]] || { (( declaring )) && [[ $style == $ZSH_HIGHLIGHT_STYLES[default] ]] }; then
+      [[ $text == (export|local|typeset|declare|readonly|integer|float|private) ]] \
+        && declaring=1 || declaring=0
+    elif [[ $style == $ZSH_HIGHLIGHT_STYLES[assign] ]] || \
+      { (( declaring )) && [[ $style == $ZSH_HIGHLIGHT_STYLES[default] ]] }; then
       # Match name, or `name[subscript]`, then `=` or `+=`.
       [[ $text == (#b)([[:IDENT:]]##(\[[^]]#\])#)(+|)=* ]] &&
-        _zsh_highlight_add_highlight $(( fields[1] + $#match[1] )) $(( fields[1] + $#match[1] + $#match[3] + 1 )) assign-operator
+        _zsh_highlight_add_highlight $(( fields[1] + $#match[1] )) \
+          $(( fields[1] + $#match[1] + $#match[3] + 1 )) assign-operator
     fi
   done
 }
@@ -700,8 +713,10 @@ _zsh_highlight_highlighter_rainbow_paint() {
       # Strings (which share one style) and comments, including unclosed strings (styled as errors,
       # so told apart by their first character)
       if (( ! code_entries )) &&
-         [[ $style == ($ZSH_HIGHLIGHT_STYLES[double-quoted-argument]|$ZSH_HIGHLIGHT_STYLES[comment]) ||
-            $style == $ZSH_HIGHLIGHT_STYLES[double-quoted-argument-unclosed] && $text == (\'|\"|\$\')* ]]; then
+         [[ $style == ($ZSH_HIGHLIGHT_STYLES[double-quoted-argument]|$ZSH_HIGHLIGHT_STYLES[comment]) \
+           ||
+            $style == $ZSH_HIGHLIGHT_STYLES[double-quoted-argument-unclosed] \
+              && $text == (\'|\"|\$\')* ]]; then
         quoted[i]=1
       fi
       last[i]=$style last_text[i]=$text
@@ -716,7 +731,8 @@ _zsh_highlight_highlighter_rainbow_paint() {
     char=$BUFFER[i]
     [[ $char == [\(\)\[\]\{\}] ]] || continue
     (( quoted[i] )) && continue
-    [[ $last[i] == $ZSH_HIGHLIGHT_STYLES[default] ]] && (( ! parameter[i] )) && [[ $last_text[i] != ']' ]] && continue
+    [[ $last[i] == $ZSH_HIGHLIGHT_STYLES[default] ]] && (( ! parameter[i] )) \
+      && [[ $last_text[i] != ']' ]] && continue
     if [[ $char == [\(\[\{] ]]; then
       stack+=($i)
       _zsh_highlight_add_highlight $(( i - 1 )) $i bracket-depth-$(( ($#stack - 1) % 6 + 1 ))
@@ -775,7 +791,8 @@ _zsh_highlight_commands() {
   # next word is a redirection's target rather than an argument, the end of the last word, so the
   # entries for parts of it (e.g. its quoted strings) are skipped, whether it's code, and the end of
   # the code it's in, if any (as a `$( )` in code ends with it if unclosed).
-  local -a command_words=('') precommand=(0) arguments=('') redirected=(0) ends=(0) in_code=(0) limits=(0)
+  local -a command_words=('') precommand=(0) arguments=('') redirected=(0) \
+    ends=(0) in_code=(0) limits=(0)
   local -i level=1 skip=0
   for entry in $entries; do
     (( skip )) && { (( skip-- )); continue }
@@ -786,14 +803,16 @@ _zsh_highlight_commands() {
     done
     text=$BUFFER[fields[1]+1,fields[2]] style=${fields[3]%,}
     # The `$(` `<(` etc and `)` of a command or process substitution
-    if [[ $style == $ZSH_HIGHLIGHT_STYLES[command-substitution-delimiter] && $text == ([\$\<\>=]\(|\)) ]]; then
+    if [[ $style == $ZSH_HIGHLIGHT_STYLES[command-substitution-delimiter] \
+      && $text == ([\$\<\>=]\(|\)) ]]; then
       if [[ $text == ')' ]]; then
         (( level > 1 && ! in_code[level] )) || continue
         _zsh_highlight_commands_end
         (( level-- ))
       else
         (( level++ ))
-        command_words[level]= precommand[level]=0 arguments[level]= redirected[level]=0 ends[level]=0
+        command_words[level]= precommand[level]=0 arguments[level]= \
+          redirected[level]=0 ends[level]=0
         in_code[level]=0 limits[level]=$limits[level-1]
       fi
       continue
@@ -821,7 +840,8 @@ _zsh_highlight_commands() {
       if [[ ${code%% *} == $fields[2] ]]; then
         skip=$(( ${code#* } - 1 ))
         (( level++ ))
-        command_words[level]= precommand[level]=0 arguments[level]= redirected[level]=0 ends[level]=0
+        command_words[level]= precommand[level]=0 arguments[level]= \
+          redirected[level]=0 ends[level]=0
         in_code[level]=1 limits[level]=$fields[2]
       fi
     fi
@@ -833,7 +853,8 @@ _zsh_highlight_commands() {
 # Run the function given to _zsh_highlight_commands for the command at the current level (in its
 # variables), if any, then clear the level for the next command.
 _zsh_highlight_commands_end() {
-  [[ -n $command_words[level] ]] && $callback ${(s: :)command_words[level]} $precommand[level] ${(s: :)arguments[level]}
+  [[ -n $command_words[level] ]] && $callback ${(s: :)command_words[level]} \
+    $precommand[level] ${(s: :)arguments[level]}
   command_words[level]= precommand[level]=0 arguments[level]= redirected[level]=0
 }
 
@@ -882,7 +903,8 @@ _zsh_highlight_regex_command() {
   # of an alias)
   local -a values starts ends found reply positions fields
   local -i i k
-  _zsh_highlight_command_args '(grep|ggrep|rg|fd|fdfind|ff|bf|perl|p|shuffle|fr|br|sed|gsed)' "$@" || return
+  _zsh_highlight_command_args '(grep|ggrep|rg|fd|fdfind|ff|bf|perl|p|shuffle|fr|br|sed|gsed)' \
+    "$@" || return
   # Which program it is, by its name, but for grep and sed, by whether it's GNU's (whose regexes
   # these follow), as ggrep and gsed are on macOS (where grep and sed are BSD's), and grep and sed
   # are on Linux. Any other grep or sed isn't coloured.
@@ -905,13 +927,17 @@ _zsh_highlight_regex_command() {
       # mix, e.g. -E with my alias's -P.
       if [[ $tool == gnu-grep ]]; then
         short=efmdDABC
-        long=(regexp file max-count directories devices before-context after-context context label binary-files include
+        long=(regexp file max-count directories devices before-context after-context
+          context label binary-files include
           exclude exclude-from exclude-dir group-separator)
       else
         short=efEmjgdtTABCMr
-        long=(regexp file encoding max-count threads glob max-depth type type-not after-context before-context context
-          max-columns replace pre pre-glob dfa-size-limit engine regex-size-limit iglob ignore-file max-filesize
-          type-add type-clear color colors context-separator field-context-separator field-match-separator hostname-bin
+        long=(regexp file encoding max-count threads glob max-depth type type-not after-context
+          before-context context
+          max-columns replace pre pre-glob dfa-size-limit engine regex-size-limit iglob
+          ignore-file max-filesize
+          type-add type-clear color colors context-separator field-context-separator
+          field-match-separator hostname-bin
           hyperlink-format path-separator sort sortr generate)
       fi
       local engine=rust
@@ -998,10 +1024,12 @@ _zsh_highlight_regex_command() {
         for (( k = 2; k <= $#value; k++ )); do
           case $value[k] in
             ([eE])
-              if (( k < $#value )); then found+=("$i $(( k + 1 )) code"); else (( i++ )); found+=("$i 1 code"); fi
+              if (( k < $#value )); then found+=("$i $(( k + 1 )) code"); \
+                else (( i++ )); found+=("$i 1 code"); fi
               break ;;
             (F) found+=("$i $(( k + 1 )) slashed"); break ;;
-            (0) if [[ $value[k+1] == x ]]; then (( k++ )); while [[ $value[k+1] == [[:xdigit:]] ]]; do (( k++ )); done
+            (0) if [[ $value[k+1] == x ]]; then (( k++ )); \
+              while [[ $value[k+1] == [[:xdigit:]] ]]; do (( k++ )); done
                 else while [[ $value[k+1] == [0-7] ]]; do (( k++ )); done; fi ;;
             (l) while [[ $value[k+1] == [0-7] ]]; do (( k++ )); done ;;
             ([acnpsStTuUvwWX]) ;;
@@ -1021,7 +1049,8 @@ _zsh_highlight_regex_command() {
         for (( k = 2; k <= $#value; k++ )); do
           case $value[k] in
             ([RF]) found+=("$i $(( k + 1 )) slashed"); break ;;
-            (0) if [[ $value[k+1] == x ]]; then (( k++ )); while [[ $value[k+1] == [[:xdigit:]] ]]; do (( k++ )); done
+            (0) if [[ $value[k+1] == x ]]; then (( k++ )); \
+              while [[ $value[k+1] == [[:xdigit:]] ]]; do (( k++ )); done
                 else while [[ $value[k+1] == [0-7] ]]; do (( k++ )); done; fi ;;
             (l) while [[ $value[k+1] == [0-7] ]]; do (( k++ )); done ;;
             ([anpscSTtUuWwX]) ;;
@@ -1077,8 +1106,10 @@ _zsh_highlight_regex_command() {
         (( last-- ))
       fi
       local short=dEtecSojC
-      local -a positional long=(and max-depth min-depth exact-depth exclude type extension size changed-within
-        changed-before newer older change-newer-than change-older-than owner format batch-size ignore-file color
+      local -a positional long=(and max-depth min-depth exact-depth exclude type extension
+        size changed-within
+        changed-before newer older change-newer-than change-older-than owner format
+        batch-size ignore-file color
         ignore-contain threads max-results base-directory path-separator search-path)
       for (( i = 1; i <= last; i++ )); do
         value=$values[i]
@@ -1259,7 +1290,8 @@ _zsh_highlight_regex_depth() {
     (( fields[2] < $1 )) || continue
     case $BUFFER[fields[2]] in
       ([\(\[\{]) (( REPLY++ )) ;;
-      ([\)\]\}]) [[ ${fields[3]%,} == $ZSH_HIGHLIGHT_STYLES[bracket-unexpected] ]] || (( REPLY-- )) ;;
+      ([\)\]\}]) [[ ${fields[3]%,} == $ZSH_HIGHLIGHT_STYLES[bracket-unexpected] ]] \
+        || (( REPLY-- )) ;;
     esac
   done
 }
@@ -1296,7 +1328,8 @@ _zsh_highlight_regex_pattern() {
     # An escape: `\[` `\d` `\x41` `\x{263A}` `\p{L}` `\k<name>` `\g-1` `\12` etc
     if [[ $s[i] == '\' ]]; then
       if (( gnu && class )) &&
-         { (( ! sed )) || [[ $s[i+1] != [ntfvarc] && $s[i+1,i+2] != (d[0-9]|o[0-7]|x[[:xdigit:]]) ]] }; then
+         { (( ! sed )) || [[ $s[i+1] != [ntfvarc] \
+           && $s[i+1,i+2] != (d[0-9]|o[0-7]|x[[:xdigit:]]) ]] }; then
         continue  # A literal `\`
       fi
       (( j++ ))
@@ -1383,10 +1416,13 @@ _zsh_highlight_regex_pattern() {
               ([:=!\>\|]) j=i+2 ;;
               ('<') if [[ $s[i+3] == [=!] ]]; then j=i+3
                     else while (( j < n )) && [[ $s[j] != '>' ]]; do (( j++ )); done; fi ;;
-              ("'") (( j++ )); while (( j < n )) && [[ $s[j+1] != "'" ]]; do (( j++ )); done; (( j++ )) ;;
-              (P) if [[ $s[i+3] == '<' ]]; then while (( j < n )) && [[ $s[j] != '>' ]]; do (( j++ )); done
+              ("'") (( j++ )); \
+                while (( j < n )) && [[ $s[j+1] != "'" ]]; do (( j++ )); done; (( j++ )) ;;
+              (P) if [[ $s[i+3] == '<' ]]; then \
+                while (( j < n )) && [[ $s[j] != '>' ]]; do (( j++ )); done
                   else while (( j < n )) && [[ $s[j+1] != ')' ]]; do (( j++ )); done; fi ;;
-              (*) while [[ $s[j+1] == [[:alnum:]_^\&+-] ]]; do (( j++ )); done; [[ $s[j+1] == : ]] && (( j++ )) ;;
+              (*) while [[ $s[j+1] == [[:alnum:]_^\&+-] ]]; do (( j++ )); done; \
+                [[ $s[j+1] == : ]] && (( j++ )) ;;
             esac
             style=regex-group
             # Keep lookaround prefixes the colour of their opening bracket: Ghostty shapes each
@@ -1396,7 +1432,8 @@ _zsh_highlight_regex_pattern() {
               style=bracket-depth-$(( (depth + $#groups - 1) % 6 + 1 ))
             # Rust only has these: `?:` `?<name>` `?P<name>` and flags (`R` being one, not a
             # recursion).
-            (( rust )) && [[ $s[i+1,j] != ('?:'|'?<'[^=!]*|'?P<'*|'?'[imsxRU-]##(|:)) ]] && style=syntax-error
+            (( rust )) && [[ $s[i+1,j] != ('?:'|'?<'[^=!]*|'?P<'*|'?'[imsxRU-]##(|:)) ]] \
+              && style=syntax-error
             (( gnu )) && style=syntax-error  # GNU's have none.
             _zsh_highlight_regex_add $(( i + 1 )) $j $style
           elif [[ $s[i+1] == '*' && $s[i+2] == [[:upper:]] ]]; then
@@ -1412,7 +1449,8 @@ _zsh_highlight_regex_pattern() {
             _zsh_highlight_regex_add $i $i bracket-unexpected
           fi ;;
         ([\$@])
-          if (( interpolate )) && [[ $s[i+1] == [[:alnum:]_:{] ]] && [[ $s[i] == '$' || $s[i+1] != [0-9] ]]; then
+          if (( interpolate )) && [[ $s[i+1] == [[:alnum:]_:{] ]] \
+            && [[ $s[i] == '$' || $s[i+1] != [0-9] ]]; then
             if [[ $s[i+1] == '{' ]]; then
               while (( j < n )) && [[ $s[j] != '}' ]]; do (( j++ )); done
             else
@@ -1449,7 +1487,8 @@ _zsh_highlight_regex_class() {
   (( class++ ))
   _zsh_highlight_regex_add $i $i bracket-depth-$(( (depth + $#groups + class - 1) % 6 + 1 ))
   first=i+1
-  [[ $s[i+1] == '^' ]] && { _zsh_highlight_regex_add $first $first regex-operator; (( first++, j++ )) }
+  [[ $s[i+1] == '^' ]] && \
+    { _zsh_highlight_regex_add $first $first regex-operator; (( first++, j++ )) }
 }
 
 # Usage: `_zsh_highlight_regex_code <depth> <code> <position>...`
@@ -1558,7 +1597,8 @@ _zsh_highlight_regex_code() {
         [[ -n $style ]] && _zsh_highlight_regex_add $i $j $style
         # After a keyword, an operator or some functions, a value is expected, so e.g. a `/` starts
         # a regex and a `%` starts a hash.
-        [[ $style == (perl-keyword|perl-operator) ]] || (( $_zsh_highlight_perl_before_value[(Ie)$word] )) &&
+        [[ $style == (perl-keyword|perl-operator) ]] || \
+          (( $_zsh_highlight_perl_before_value[(Ie)$word] )) &&
           regex=1 || regex=0
         i=j ;;
       ('/')
@@ -1600,14 +1640,21 @@ _zsh_highlight_regex_code() {
   done
 }
 
-typeset -ga _zsh_highlight_perl_keywords=(my our local state if elsif else unless while until for foreach do last next
+typeset -ga _zsh_highlight_perl_keywords=(my our local state if elsif else unless while until
+  for foreach do last next
   redo goto return sub package use no require BEGIN END)
 typeset -ga _zsh_highlight_perl_word_operators=(and or not xor eq ne lt gt le ge cmp x isa)
-typeset -ga _zsh_highlight_perl_functions=(print printf say split join push pop shift unshift splice grep map sort
-  reverse keys values each delete exists defined undef length substr index rindex sprintf lc uc lcfirst ucfirst fc chomp
-  chop chr ord abs int sqrt sin cos atan2 exp log hex oct rand srand exit die warn eval open close binmode eof readline
-  time localtime gmtime sleep system exec wantarray ref bless scalar wait waitpid unlink rename mkdir rmdir chdir
-  opendir readdir closedir stat lstat pack unpack quotemeta glob select seek tell read sysread syswrite getc fileno
+typeset -ga _zsh_highlight_perl_functions=(print printf say split join push pop shift unshift splice
+  grep map sort
+  reverse keys values each delete exists defined undef length substr index rindex sprintf lc uc
+  lcfirst ucfirst fc chomp
+  chop chr ord abs int sqrt sin cos atan2 exp log hex oct rand srand exit die warn eval open
+  close binmode
+  eof readline
+  time localtime gmtime sleep system exec wantarray ref bless scalar wait waitpid unlink rename
+  mkdir rmdir chdir
+  opendir readdir closedir stat lstat pack unpack quotemeta glob select seek tell read sysread
+  syswrite getc fileno
   utime chmod chown kill fork pipe caller lock)
 # The functions after which a value is expected (as after the keywords and word operators above)
 typeset -ga _zsh_highlight_perl_before_value=(split grep map join print say push unshift die warn)
@@ -1668,7 +1715,8 @@ _zsh_highlight_regex_quoted() {
     case $kind in
       (regex)
         (( interpolate )) && flavour=perl || flavour=pcre
-        _zsh_highlight_regex_pattern $flavour $(( depth + $#brackets )) "$s[k+1,j-1]" "${(@)pos[k+1,j-1]}" ;;
+        _zsh_highlight_regex_pattern $flavour $(( depth + $#brackets )) "$s[k+1,j-1]" \
+          "${(@)pos[k+1,j-1]}" ;;
       (interpolated) _zsh_highlight_regex_string $(( k + 1 )) $(( j - 1 )) 1 "$close" ;;
       (plain) _zsh_highlight_regex_string $(( k + 1 )) $(( j - 1 )) 0 "$close" ;;
     esac
@@ -1719,13 +1767,15 @@ _zsh_highlight_regex_string() {
       style=perl-escape
       # Perl warns of an escape of any other letter (but any other character can be escaped, e.g.
       # `\(` is just `(`).
-      (( $3 )) && [[ $s[k+1] == [[:alpha:]] && $s[k+1] != [tnrfbaexNocluLUFQE] ]] && style=syntax-error
+      (( $3 )) && [[ $s[k+1] == [[:alpha:]] && $s[k+1] != [tnrfbaexNocluLUFQE] ]] \
+        && style=syntax-error
       (( escape_end = j > $2 ? $2 : j ))
       # Escaped punctuation is literal (e.g. `\\`, `\"`, `\$`), so only its backslash is an escape.
       # Keep j past both characters so the literal one isn't read again as an escape or variable.
       [[ $s[k+1] != [[:alnum:]] ]] && (( j == k + 1 )) && escape_end=k
       _zsh_highlight_regex_add $k $escape_end $style
-    elif (( $3 )) && [[ $s[k] == [\$@] && $s[k+1] == [[:alpha:]_{:] || $s[k] == '$' && $s[k+1] == [0-9] ]]; then
+    elif (( $3 )) && [[ $s[k] == [\$@] && $s[k+1] == [[:alpha:]_{:] \
+      || $s[k] == '$' && $s[k+1] == [0-9] ]]; then
       if [[ $s[k+1] == '{' ]]; then
         while (( j < $2 )) && [[ $s[j] != '}' ]]; do (( j++ )); done
       else
@@ -1828,7 +1878,8 @@ _zsh_highlight_regex_sed_part() {
     (( j <= n )) && _zsh_highlight_regex_add $j $j sed-delimiter
   fi
   case $2 in
-    (regex) _zsh_highlight_regex_pattern sed $(( depth + $#brackets )) "$s[k+1,end]" "${(@)pos[k+1,end]}" ;;
+    (regex) _zsh_highlight_regex_pattern sed $(( depth + $#brackets )) "$s[k+1,end]" \
+      "${(@)pos[k+1,end]}" ;;
     # A replacement's `&` and `\1` etc are the match and its groups, and its `\L` `\U` `\l` `\u`
     # `\E` convert the case.
     (*)
@@ -1839,7 +1890,8 @@ _zsh_highlight_regex_sed_part() {
           # Escapes of other letters silently give the letter (e.g. `\q` is `q`), as do those of
           # other characters.
           if [[ $s[k+1] == [[:alpha:]] && $s[k+1] != [ntfvarc] ]]; then
-            [[ $2 == replacement && $s[k+1] == [LlUuE] ]] || [[ $s[k+1] == [dox] && $s[k+2] == [[:xdigit:]] ]] ||
+            [[ $2 == replacement && $s[k+1] == [LlUuE] ]] \
+              || [[ $s[k+1] == [dox] && $s[k+2] == [[:xdigit:]] ]] ||
               style=syntax-error
           fi
           escape_end=k+1
@@ -1968,7 +2020,8 @@ _zsh_highlight_output_command() {
   emulate -L zsh -o extended_glob
   local name value option s REPLY
   local -a values starts ends reply pos format_slots
-  local -i i=1 k escapes=1 bsd=0 bindkey=0 format=0 format_offset=1 want_prompt=0 pattern=0 repeat_format=1
+  local -i i=1 k escapes=1 bsd=0 bindkey=0 format=0 format_offset=1 \
+    want_prompt=0 pattern=0 repeat_format=1
   local -i base slot consumed=0 reordered=0
   _zsh_highlight_command_args '(print|echo|printf)' "$@" || return
   [[ $name == (print|echo|printf) ]] && (( ! $+functions[$name] )) || return
@@ -2096,7 +2149,9 @@ _zsh_highlight_output_dynamic() {
     fields=(${(s: :)entry})
     [[ ${fields[3]%,} == $ZSH_HIGHLIGHT_STYLES[dollar-double-quoted-argument] ]] || continue
     (( fields[1] >= $1 && fields[2] <= $2 )) || continue
-    for (( character = fields[1] + 1; character <= fields[2]; character++ )); do BUFFER[character]=$'\uE000'; done
+    for (( character = fields[1] + 1; character <= fields[2]; character++ )); do
+      BUFFER[character]=$'\uE000'
+    done
   done
   _zsh_highlight_regex_unquote "$@"
 }
@@ -2107,7 +2162,9 @@ _zsh_highlight_output_add() {
   while (( first <= $2 )); do
     [[ $s[first] == $'\uE000' ]] && { (( first++ )); continue }
     last=first
-    while (( last < $2 && pos[last+1] == pos[last] + 1 )) && [[ $s[last+1] != $'\uE000' ]]; do (( last++ )); done
+    while (( last < $2 && pos[last+1] == pos[last] + 1 )) && [[ $s[last+1] != $'\uE000' ]]; do
+      (( last++ ))
+    done
     (( pos[first] > 0 )) && _zsh_highlight_add_highlight $(( pos[first] - 1 )) $pos[last] $3
     first=last+1
   done
@@ -2153,7 +2210,8 @@ _zsh_highlight_output_escapes() {
         # echo/printf preserve unknown escapes; print strips the backslash. In either case, a
         # literal escaped character never receives the escape colour. Consume both characters even
         # when only colouring the slash.
-        [[ $char == '\' || $mode == (print|bindkey) ]] && _zsh_highlight_output_add $k $k output-escape
+        [[ $char == '\' || $mode == (print|bindkey) ]] \
+          && _zsh_highlight_output_add $k $k output-escape
         continue ;;
     esac
     (( j > $#s )) && j=$#s
@@ -2287,7 +2345,8 @@ _zsh_highlight_highlighter_selection_paint() {
     # Entries are "start end style ...".
     for entry in "${(@P)${:-_zsh_highlight__highlighter_${highlighter}_cache}}"; do
       fields=(${(s: :)entry})
-      for (( i = (fields[1] > lo ? fields[1] : lo) + 1; i <= (fields[2] < hi ? fields[2] : hi); i++ )); do
+      for (( i = (fields[1] > lo ? fields[1] : lo) + 1; i <= (fields[2] < hi ? fields[2] : hi); \
+        i++ )); do
         styles[i]=${fields[3]%,}
       done
     done
@@ -2297,7 +2356,8 @@ _zsh_highlight_highlighter_selection_paint() {
     for (( i = fields[1] + 1; i <= fields[2]; i++ )); do
       style=${styles[i]:-none}
       [[ $style == none ]] && style=${${zle_highlight[(r)default:*]#default:}:-none}
-      region_highlight+=("$(( i - 1 )) $i ${style/#none/},$ZSH_HIGHLIGHT_STYLES[$fields[3]], memo=zsh-syntax-highlighting")
+      region_highlight+=( \
+        "$(( i - 1 )) $i ${style/#none/},$ZSH_HIGHLIGHT_STYLES[$fields[3]], memo=zsh-syntax-highlighting")
     done
   done
 }
@@ -2305,5 +2365,6 @@ _zsh_highlight_highlighter_selection_paint() {
 # Run these after main, so they can override main's colours (and regex after rainbow, as it needs
 # rainbow's brackets, and selection last, as it needs everything else's colours).
 ZSH_HIGHLIGHT_HIGHLIGHTERS=(
-  main continuation pathunderline arithmetic parameter keywords separators rainbow regex output selection
+  main continuation pathunderline arithmetic parameter keywords separators rainbow
+  regex output selection
 )

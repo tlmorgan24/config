@@ -64,7 +64,8 @@ function untail<T extends { text: string; cursor: number }>(box: T, wasTailed: b
 }
 
 // Whether the selection runs rightward to the end of `text`, needing the tail.
-const needsTail = (text: string, cursor: number) => anchor !== null && anchor < cursor && cursor === text.length
+const needsTail = (text: string, cursor: number) =>
+  anchor !== null && anchor < cursor && cursor === text.length
 
 const range = (cursor: number): [number, number] =>
   anchor === null ? [cursor, cursor] : [Math.min(anchor, cursor), Math.max(anchor, cursor)]
@@ -188,7 +189,8 @@ export const register: Register = on => {
     const wasTailed = isTailed && e.text.endsWith(TAIL)
     isPadded = false
     isTailed = false
-    const done = <T extends { text: string; cursor: number }>(box: T): T => seen(untail(box, wasTailed))
+    const done = <T extends { text: string; cursor: number }>(box: T): T =>
+      seen(untail(box, wasTailed))
     // Drop the selection if the cursor moved without the mod seeing (e.g. a click), as it would
     // otherwise reach somewhere the person never saw highlighted.
     if (lastCursor !== null && e.cursor !== lastCursor) {
@@ -214,7 +216,8 @@ export const register: Register = on => {
     if (e.inputText !== '' || e.start !== e.end) {
       const [start, end] = range(e.cursor)
       anchor = null
-      const isPlainDelete = (k?.key === 'backspace' || k?.key === 'delete') && k.meta !== true && k.ctrl !== true
+      const isPlainDelete = (k?.key === 'backspace' || k?.key === 'delete')
+        && k.meta !== true && k.ctrl !== true
       const isReplacing = e.inputText !== '' || isPlainDelete || k === undefined
       if (isReplacing && start < end && e.start <= e.cursor && e.cursor <= e.end) {
         return done(await next({ ...e, start: removalStart(e.text, start, wasPadded), end }))
@@ -243,7 +246,8 @@ export const register: Register = on => {
     let cursor = isShiftOnly ? toLineEdge(moved.text, e.cursor, r.cursor, k.key) : r.cursor
     cursor = Math.min(Math.max(cursor - shift, 0), text.length)
     const isSelecting = k?.shift === true || (k === undefined && anchor !== null)
-    const isCollapsing = (k?.key === 'left' || k?.key === 'right') && !k.shift && !k.meta && !k.ctrl && anchor !== null
+    const isCollapsing = (k?.key === 'left' || k?.key === 'right') && !k.shift
+      && !k.meta && !k.ctrl && anchor !== null
     if (isCollapsing) {
       // Left/Right with a selection: collapse it to its left/right edge (as in my zsh), rather than
       // moving on from the cursor.
@@ -263,7 +267,9 @@ export const register: Register = on => {
     }
     // How far the box's text moved, for other plugins' decorations
     const offset = (isPadded ? 1 : 0) - shift
-    const others = (r.decorations ?? []).map(d => ({ ...d, start: d.start + offset, end: d.end + offset }))
+    const others = (r.decorations ?? []).map(d => ({
+      ...d, start: d.start + offset, end: d.end + offset,
+    }))
 
     return seen({ ...r, text, cursor, decorations: [...others, ...paint(cursor)] })
   })
@@ -311,11 +317,16 @@ export const register: Register = on => {
       <Box flexDirection="column">
         {below}
         <Box display="none">
-          <Button key="cut" label="Cut" action="app:cycleDiffBase" onPress={press => cut($, press.surface)} />
-          <Button key="copy" label="Copy" action="strip:jump9" onPress={press => copySelection($, press.surface)} />
-          <Button key="top" label="Top" action="strip:jump1" onPress={() => moveToEdge($, false, false)} />
-          <Button key="bottom" label="Bottom" action="strip:jump2" onPress={() => moveToEdge($, true, false)} />
-          <Button key="selectTop" label="Select top" action="strip:jump5" onPress={() => moveToEdge($, false, true)} />
+          <Button key="cut" label="Cut" action="app:cycleDiffBase"
+            onPress={press => cut($, press.surface)} />
+          <Button key="copy" label="Copy" action="strip:jump9"
+            onPress={press => copySelection($, press.surface)} />
+          <Button key="top" label="Top" action="strip:jump1"
+            onPress={() => moveToEdge($, false, false)} />
+          <Button key="bottom" label="Bottom" action="strip:jump2"
+            onPress={() => moveToEdge($, true, false)} />
+          <Button key="selectTop" label="Select top" action="strip:jump5"
+            onPress={() => moveToEdge($, false, true)} />
           <Button
             key="selectBottom"
             label="Select bottom"

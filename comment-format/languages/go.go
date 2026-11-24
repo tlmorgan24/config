@@ -26,7 +26,10 @@ func goCgoFollows(source []byte) bool {
 
 func goRegions(source []byte) []commentformat.Region {
 	comments, blocks := goScan(source)
-	return commentformat.MergeRegions(commentformat.LineRegions(comments, commentformat.Style{Prefix: "//"}), blocks)
+	return commentformat.MergeRegions(
+		commentformat.LineRegions(comments, commentformat.Style{Prefix: "//"}),
+		blocks,
+	)
 }
 
 func goScan(source []byte) ([]commentformat.Comment, []commentformat.Region) {
@@ -75,7 +78,15 @@ func goScan(source []byte) ([]commentformat.Comment, []commentformat.Region) {
 			if newline := bytes.LastIndexByte(span, '\n'); newline >= 0 {
 				endColumn = len(span) - newline - 1
 			}
-			r := commentformat.BlockRegion(lines, current.Line-1, lastLine, current.Column-1, endColumn, closed, false)
+			r := commentformat.BlockRegion(
+				lines,
+				current.Line-1,
+				lastLine,
+				current.Column-1,
+				endColumn,
+				closed,
+				false,
+			)
 			// Go line directives are compiler input, not prose.
 			if r.Body != nil && strings.HasPrefix(text, "/*line ") {
 				r.Body.Verbatim = true
@@ -109,5 +120,6 @@ func goScan(source []byte) ([]commentformat.Comment, []commentformat.Region) {
 
 func goIsDirective(comment string) bool {
 	text := strings.TrimSpace(strings.TrimPrefix(comment, "//"))
-	return strings.HasPrefix(text, "go:") || strings.HasPrefix(text, "nolint") || strings.HasPrefix(text, "lint:")
+	return strings.HasPrefix(text, "go:") || strings.HasPrefix(text, "nolint") ||
+		strings.HasPrefix(text, "lint:")
 }

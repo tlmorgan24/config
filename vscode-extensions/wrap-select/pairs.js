@@ -6,7 +6,8 @@ const HTML = new Set(['html', 'php', 'handlebars', 'razor', 'vue', 'svelte', 'as
 const COMPONENT_MARKUP = new Set(['vue', 'svelte', 'astro']);
 const C_STYLE = new Set(['go', 'javascript', 'javascriptreact', 'typescript', 'typescriptreact',
   'jsonc', 'c', 'cpp', 'csharp', 'java', 'rust', 'swift', 'kotlin', 'dart', 'php']);
-const HASH = new Set(['python', 'shellscript', 'ruby', 'perl', 'r', 'yaml', 'toml', 'dockerfile', 'powershell']);
+const HASH = new Set(['python', 'shellscript', 'ruby', 'perl', 'r', 'yaml', 'toml',
+  'dockerfile', 'powershell']);
 const JS = new Set(['javascript', 'javascriptreact', 'typescript', 'typescriptreact']);
 const commentRegions = new WeakMap();
 
@@ -142,7 +143,8 @@ function findPairs(text, language = 'plaintext', markup = false) {
   commentRegions.set(pairs, regions);
   const syntax = commentSyntax(language, markup);
 
-  const rawSyntax = { script: commentSyntax('javascript', false), style: commentSyntax('css', false) };
+  const rawSyntax = { script: commentSyntax('javascript', false),
+    style: commentSyntax('css', false) };
   function scan(source, from, to, comments, inComment = false, offset = 0, attributes = false) {
     const local = [];
     const stack = [];
@@ -159,7 +161,8 @@ function findPairs(text, language = 'plaintext', markup = false) {
       if (comments) {
         const block = currentSyntax.blocks.find(([start]) => source.startsWith(start, i));
         const line = !block && currentSyntax.lines.find((marker) => source.startsWith(marker, i) &&
-          !isEscaped(source, i) && !(language === 'shellscript' && i > 0 && !/[\s;(&|]/.test(source[i - 1])));
+          !isEscaped(source, i) &&
+            !(language === 'shellscript' && i > 0 && !/[\s;(&|]/.test(source[i - 1])));
         if (block || line) {
           // Skip comments in code while scanning their contents with fresh stacks. Remember their
           // bounds so expansion inside stays local.
@@ -174,7 +177,8 @@ function findPairs(text, language = 'plaintext', markup = false) {
           } else {
             const region = lineComment(source, i, to, line);
             regions.push({ start: i + offset, end: region.end + offset,
-              contentStart: region.start + offset, contentEnd: region.end + offset, includeEnd: true });
+              contentStart: region.start + offset,
+                contentEnd: region.end + offset, includeEnd: true });
             scan(region.body, 0, region.body.length, false, true, offset + region.start);
             i = region.end;
           }
@@ -212,20 +216,23 @@ function findPairs(text, language = 'plaintext', markup = false) {
       if ((ch === '"' || ch === "'" || ch === '`') && !isEscaped(source, i)) {
         const prose = inComment || language === 'markdown' || language === 'plaintext' ||
           (markup && !attributes && !JS.has(language) && !rawTag);
-        if (prose && ch === "'" && /\w/.test(source[i - 1] || '') && /\w/.test(source[i + 1] || '')) {
+        if (prose && ch === "'" && /\w/.test(source[i - 1] || '')
+          && /\w/.test(source[i + 1] || '')) {
           i++;
           continue;
         }
         // In markup text, a stray quote must not swallow the next actual tag.
         const nextTag = prose && !inComment && markup ? source.indexOf('<', i + 1) : -1;
-        i = quoted(source, i, nextTag >= 0 ? Math.min(to, nextTag) : to, language, inComment, local, prose);
+        i = quoted(source, i, nextTag >= 0 ? Math.min(to, nextTag) : to,
+          language, inComment, local, prose);
         continue;
       }
       // Avoid interpreting //, /*, quotes or brackets inside a JS regex as code. This is a lexical
       // heuristic, not a JavaScript grammar parser.
       if (!inComment && (JS.has(language) || rawTag === 'script') && ch === '/') {
         const before = source.slice(from, i).trimEnd();
-        if (!before || /[=(:,!&|?;{\[\n]$/.test(before) || /\b(return|throw|case|yield|typeof|void|delete)$/.test(before)) {
+        if (!before || /[=(:,!&|?;{\[\n]$/.test(before)
+          || /\b(return|throw|case|yield|typeof|void|delete)$/.test(before)) {
           const end = regexEnd(source, i, to);
           if (end) { i = end; continue; }
         }

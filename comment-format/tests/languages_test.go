@@ -15,8 +15,30 @@ func TestRegistryParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	samples := map[string]string{"go": "//", "javascript": "//", "jsx": "//", "python": "#", "shell": "#", "c": "//", "cpp": "//", "csharp": "//", "java": "//", "rust": "//", "kotlin": "//", "css": "/*", "html": "<!--", "sql": "--", "perl": "#"}
-	options := commentformat.Options{BlockComments: true, Width: 24, TabWidth: 4, MinColWidth: 8, TableGap: 2}
+	samples := map[string]string{
+		"go":         "//",
+		"javascript": "//",
+		"jsx":        "//",
+		"python":     "#",
+		"shell":      "#",
+		"c":          "//",
+		"cpp":        "//",
+		"csharp":     "//",
+		"java":       "//",
+		"rust":       "//",
+		"kotlin":     "//",
+		"css":        "/*",
+		"html":       "<!--",
+		"sql":        "--",
+		"perl":       "#",
+	}
+	options := commentformat.Options{
+		BlockComments: true,
+		Width:         24,
+		TabWidth:      4,
+		MinColWidth:   8,
+		TableGap:      2,
+	}
 	for id := range settings.Languages {
 		t.Run(id, func(t *testing.T) {
 			language, err := settings.Language(id)
@@ -43,12 +65,19 @@ func TestRegistryParity(t *testing.T) {
 			if bytes.Equal(formatted, source) {
 				t.Fatal("document formatting did not wrap")
 			}
-			live := commentformat.LiveRegions(string(source), regions, options, commentformat.Position{Line: 0, Character: cursor}, nil)
+			live := commentformat.LiveRegions(
+				string(source),
+				regions,
+				options,
+				commentformat.Position{Line: 0, Character: cursor},
+				nil,
+			)
 			if live == nil || live.Edit == nil || live.Edit.Text != string(formatted) {
 				t.Fatalf("live/document mismatch: %+v / %s", live, formatted)
 			}
 			line := commentformat.Analyze(regions, options).Lines[0]
-			if line == nil || line.Prefix != prefix || line.Context == nil || !line.Context.Standard {
+			if line == nil || line.Prefix != prefix || line.Context == nil ||
+				!line.Context.Standard {
 				t.Fatalf("actions lack shared bullet context: %+v", line)
 			}
 		})
@@ -56,7 +85,9 @@ func TestRegistryParity(t *testing.T) {
 }
 
 func TestRegionBoundaryAndLexicalExclusions(t *testing.T) {
-	source := []byte("package p\nvar s = `\n// fake comment\n`\n//go:generate tool\n// real comment\n")
+	source := []byte(
+		"package p\nvar s = `\n// fake comment\n`\n//go:generate tool\n// real comment\n",
+	)
 	regions, err := languages.Regions(source, "go")
 	if err != nil {
 		t.Fatal(err)

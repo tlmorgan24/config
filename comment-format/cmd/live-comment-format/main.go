@@ -30,7 +30,13 @@ type request struct {
 }
 
 func optionsFor(r request) commentformat.Options {
-	return commentformat.Options{BlockComments: r.BlockComments, Width: r.Width, TabWidth: r.TabWidth, MinColWidth: r.MinColWidth, TableGap: r.TableGap}
+	return commentformat.Options{
+		BlockComments: r.BlockComments,
+		Width:         r.Width,
+		TabWidth:      r.TabWidth,
+		MinColWidth:   r.MinColWidth,
+		TableGap:      r.TableGap,
+	}
 }
 
 func regionsFor(r request) ([]commentformat.Region, error) {

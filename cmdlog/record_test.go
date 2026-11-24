@@ -116,7 +116,11 @@ func TestRecordOutputWithoutNewline(t *testing.T) {
 				command, output string
 				status          int
 			}{
-				{`printf '%s' '\sum_{i}\left(\frac{Threat × Vulnerability × Impact}{Controls}\right)' | p -p 's/\\frac{(.*)}/ $a = $1 =~ s#\b(\w+)\b#\\text{$1}_i#rg; "\\frac{".$a."}" /e'`, latex, 0},
+				{
+					`printf '%s' '\sum_{i}\left(\frac{Threat × Vulnerability × Impact}{Controls}\right)' | p -p 's/\\frac{(.*)}/ $a = $1 =~ s#\b(\w+)\b#\\text{$1}_i#rg; "\\frac{".$a."}" /e'`,
+					latex,
+					0,
+				},
 				{`printf '%s' '` + latex + `'`, latex, 0},
 				{`printf 'first\nlast'`, "first\nlast", 0},
 				{`printf 'normal\n'`, "normal", 0},
@@ -152,9 +156,18 @@ func TestRecordOutputWithoutNewline(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: %v", tc.command, err)
 				}
-				if colored != tc.output || plain != tc.output || status != tc.status || interactive {
-					t.Errorf("%s: got colored=%q plain=%q status=%d interactive=%v; want output=%q status=%d",
-						tc.command, colored, plain, status, interactive, tc.output, tc.status)
+				if colored != tc.output || plain != tc.output || status != tc.status ||
+					interactive {
+					t.Errorf(
+						"%s: got colored=%q plain=%q status=%d interactive=%v; want output=%q status=%d",
+						tc.command,
+						colored,
+						plain,
+						status,
+						interactive,
+						tc.output,
+						tc.status,
+					)
 				}
 			}
 		})

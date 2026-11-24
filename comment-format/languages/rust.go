@@ -8,7 +8,17 @@ import (
 )
 
 func rustRegions(source []byte) []cf.Region {
-	return scan.Code(source, scan.Options{LineComments: true, DocumentationLines: true, InnerDocumentation: true, NestedBlocks: true, Shebang: true, Literal: rustLiteral})
+	return scan.Code(
+		source,
+		scan.Options{
+			LineComments:       true,
+			DocumentationLines: true,
+			InnerDocumentation: true,
+			NestedBlocks:       true,
+			Shebang:            true,
+			Literal:            rustLiteral,
+		},
+	)
 }
 func rustLiteral(c *scan.Scanner, i int) int {
 	text := c.Text

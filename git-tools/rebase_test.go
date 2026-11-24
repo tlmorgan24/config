@@ -144,7 +144,13 @@ func TestBaseAndCutoff(t *testing.T) {
 
 	// The base can't be one of the commits being rebased.
 	p.base = commit{hash: "hd", short: "d"}
-	expect(t, p, "base", "hd", "can't make d the base, as the base would be one of the commits being rebased")
+	expect(
+		t,
+		p,
+		"base",
+		"hd",
+		"can't make d the base, as the base would be one of the commits being rebased",
+	)
 	// But a base at the cutoff keeps the rebase where it is.
 	p.base = commit{hash: "hc", short: "c"}
 	if p.moves(p.size()) {
@@ -220,7 +226,12 @@ func TestSetBaseAndCutoff(t *testing.T) {
 	// cutoff.
 	p.setBase(commit{hash: "ha", short: "a"}, 4)
 	if size := p.size(); p.cutoff != "hb" || size != 3 || !p.moves(size) {
-		t.Fatalf("base below the cutoff left cutoff %q, size %d, moves %v", p.cutoff, size, p.moves(size))
+		t.Fatalf(
+			"base below the cutoff left cutoff %q, size %d, moves %v",
+			p.cutoff,
+			size,
+			p.moves(size),
+		)
 	}
 	p.setBase(commit{hash: "hx", short: "x"}, 3)
 	p.setCutoff("hc")
@@ -282,11 +293,23 @@ func TestMergeErrors(t *testing.T) {
 	expect(t, p, "move", "hb", "can't move b, as it's a merge commit")
 	p.swap(1, 2)
 	p.setBase(commit{hash: "hx", short: "x"}, 2)
-	expect(t, p, "base", "hx", "can't make x the base, as merge commit b would then be in the rebase")
+	expect(
+		t,
+		p,
+		"base",
+		"hx",
+		"can't make x the base, as merge commit b would then be in the rebase",
+	)
 	p.setBase(commit{hash: "hb", short: "b"}, 1)
 	expect(t, p, "base", "hb", "")
 	p.setCutoff("ha")
-	expect(t, p, "cutoff", "ha", "can't make a the cutoff, as merge commit b would then be in the rebase")
+	expect(
+		t,
+		p,
+		"cutoff",
+		"ha",
+		"can't make a the cutoff, as merge commit b would then be in the rebase",
+	)
 
 	// Commits above the merge commit can still be rebased.
 	p = newPlan(false, "c", "b", "a")
@@ -350,8 +373,16 @@ func TestParseArgs(t *testing.T) {
 	} {
 		onto, upstream, ok := parseArgs(c.args)
 		if ok != c.ok || (ok && (onto != c.onto || upstream != c.upstream)) {
-			t.Errorf("parseArgs(%q) = %q, %q, %v, want %q, %q, %v", c.args, onto, upstream, ok, c.onto, c.upstream,
-				c.ok)
+			t.Errorf(
+				"parseArgs(%q) = %q, %q, %v, want %q, %q, %v",
+				c.args,
+				onto,
+				upstream,
+				ok,
+				c.onto,
+				c.upstream,
+				c.ok,
+			)
 		}
 	}
 }
@@ -408,8 +439,16 @@ func TestPreset(t *testing.T) {
 			cutoff = p.entries[i].subject
 		}
 		if p.base.subject != c.base || cutoff != c.cutoff || p.size() != c.size {
-			t.Errorf("%s gave base %q, cutoff %q, size %d, want %q, %q, %d", name, p.base.subject, cutoff, p.size(),
-				c.base, c.cutoff, c.size)
+			t.Errorf(
+				"%s gave base %q, cutoff %q, size %d, want %q, %q, %d",
+				name,
+				p.base.subject,
+				cutoff,
+				p.size(),
+				c.base,
+				c.cutoff,
+				c.size,
+			)
 		}
 	}
 }
@@ -457,9 +496,12 @@ func TestPreview(t *testing.T) {
 		}
 		return strings.Join(got, "\n")
 	}
-	want := strings.Join([]string{"copy use parser in cli (HEAD -> topic)", "copy add cli flag", "bump deps (main)",
-		"refactor", "lost ghost use parser in cli", "lost ghost add cli flag", "add tests (feature)", "add parser", "",
-		"init"}, "\n")
+	want := strings.Join(
+		[]string{"copy use parser in cli (HEAD -> topic)", "copy add cli flag", "bump deps (main)",
+			"refactor", "lost ghost use parser in cli", "lost ghost add cli flag", "add tests (feature)", "add parser", "",
+			"init"},
+		"\n",
+	)
 	if got := describe(rows); more || got != want {
 		t.Errorf("rows (more %v)\n%s\nwant\n%s", more, got, want)
 	}
@@ -480,9 +522,12 @@ func TestPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = strings.Join([]string{"copy use parser in cli (HEAD -> topic)", "copy add cli flag", "copy add tests",
-		"bump deps (main)", "refactor", "lost ghost use parser in cli", "ghost add cli flag (keep)",
-		"ghost add tests (feature)", "add parser", "", "init"}, "\n")
+	want = strings.Join(
+		[]string{"copy use parser in cli (HEAD -> topic)", "copy add cli flag", "copy add tests",
+			"bump deps (main)", "refactor", "lost ghost use parser in cli", "ghost add cli flag (keep)",
+			"ghost add tests (feature)", "add parser", "", "init"},
+		"\n",
+	)
 	if got := describe(rows); got != want {
 		t.Errorf("rows with another branch\n%s\nwant\n%s", got, want)
 	}
@@ -500,9 +545,12 @@ func TestPreview(t *testing.T) {
 	lines := strings.Split(describe(rows), "\n")
 	slices.Sort(lines)
 	got := strings.TrimLeft(strings.Join(lines, "\n"), "\n")
-	want = strings.Join([]string{"add parser", "bump deps (main)", "copy add cli flag", "copy add tests",
-		"copy use parser in cli (HEAD -> topic)", "ghost add cli flag (keep)", "ghost add tests (feature)", "init",
-		"refactor"}, "\n")
+	want = strings.Join(
+		[]string{"add parser", "bump deps (main)", "copy add cli flag", "copy add tests",
+			"copy use parser in cli (HEAD -> topic)", "ghost add cli flag (keep)", "ghost add tests (feature)", "init",
+			"refactor"},
+		"\n",
+	)
 	if got != want {
 		t.Errorf("rows in place with another branch\n%s\nwant\n%s", got, want)
 	}
@@ -543,7 +591,12 @@ func TestPreview(t *testing.T) {
 			t.Errorf("kept HEAD has refs %q", r.refs)
 		}
 		if r.hash != before[i].hash || r.graph != before[i].graph {
-			t.Errorf("picking without changes drew row %d as %q, was %q", i, r.subject, before[i].subject)
+			t.Errorf(
+				"picking without changes drew row %d as %q, was %q",
+				i,
+				r.subject,
+				before[i].subject,
+			)
 		}
 	}
 	if after, _ := git("count-objects"); after != objects {
@@ -653,12 +706,22 @@ func TestMarkOutside(t *testing.T) {
 // enter chooses the cursor's commit.
 func TestCheckoutKeys(t *testing.T) {
 	u := &ui{p: &plan{complete: true}, checkout: true, width: 80, height: 24,
-		rows: []row{{hash: "ha", short: "a", entry: -1}, {graph: "|", entry: -1}, {hash: "hb", short: "b", entry: -1}},
+		rows: []row{
+			{hash: "ha", short: "a", entry: -1},
+			{graph: "|", entry: -1},
+			{hash: "hb", short: "b", entry: -1},
+		},
 		// As if their previews are already loading, so moving the cursor doesn't run git
 		preview: map[string][]string{"ha": nil, "hb": nil}}
 	for _, key := range []string{"p", "d", "u", "b", "c", "P", "alt-down"} {
-		if done, _ := u.handle(key); done || u.status != "" || u.p.base.hash != "" || u.p.cutoff != "" {
-			t.Errorf("%s when checking out finished (%v) or changed something (status %q)", key, done, u.status)
+		if done, _ := u.handle(key); done || u.status != "" || u.p.base.hash != "" ||
+			u.p.cutoff != "" {
+			t.Errorf(
+				"%s when checking out finished (%v) or changed something (status %q)",
+				key,
+				done,
+				u.status,
+			)
 		}
 	}
 	u.handle("down") // Skipping the row without a commit

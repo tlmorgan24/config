@@ -60,12 +60,24 @@ func TestRefinedFenceClosingAndBoundaries(t *testing.T) {
 	}
 	for _, boundary := range []string{"\n", "value=1\n", "x=1 # end\n"} {
 		protected := "# ```sh\n# preserve    all   spaces and the original long line\n"
-		assertRefinedFormat(t, protected+boundary+"# "+prose+"\n", protected+boundary+wrapped, "shell", 25)
+		assertRefinedFormat(
+			t,
+			protected+boundary+"# "+prose+"\n",
+			protected+boundary+wrapped,
+			"shell",
+			25,
+		)
 	}
 	// Changes in comment-marker indentation are still comments, so cannot end a fence.
 	protected := "# ```sh\n  # preserve    all   spaces and the original long line\n    # ```close\n"
 	assertRefinedFormat(t, protected+"# "+prose+"\n", protected+wrapped, "shell", 25)
-	assertRefinedFormat(t, "# ```\n# preserve    all   spaces", "# ```\n# preserve    all   spaces", "shell", 10)
+	assertRefinedFormat(
+		t,
+		"# ```\n# preserve    all   spaces",
+		"# ```\n# preserve    all   spaces",
+		"shell",
+		10,
+	)
 	// Tildes are separators, but do not introduce fenced examples.
 	assertRefinedFormat(t, "# ~~~\n# "+prose+"\n# ~~~\n", "# ~~~\n"+wrapped+"# ~~~\n", "shell", 25)
 }
@@ -86,12 +98,24 @@ func TestRefinedFencesPreserveLiveReflowAcrossIndentation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for line := 0; line <= 2; line++ {
-		live := commentformat.LiveRegions(source, regions, opts, commentformat.Position{Line: line, Character: 12}, nil)
+		live := commentformat.LiveRegions(
+			source,
+			regions,
+			opts,
+			commentformat.Position{Line: line, Character: 12},
+			nil,
+		)
 		if live != nil && live.Edit != nil {
 			t.Fatalf("fenced line %d received live edits: %+v", line, live.Edit)
 		}
 	}
-	live := commentformat.LiveRegions(source, regions, opts, commentformat.Position{Line: 3, Character: 20}, nil)
+	live := commentformat.LiveRegions(
+		source,
+		regions,
+		opts,
+		commentformat.Position{Line: 3, Character: 20},
+		nil,
+	)
 	if live == nil || live.Edit == nil {
 		t.Fatal("live reflow did not resume after the closing fence")
 	}

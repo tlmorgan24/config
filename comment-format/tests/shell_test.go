@@ -9,7 +9,11 @@ import (
 
 func TestShellFormatWrapsHashCommentsWithoutTouchingStrings(t *testing.T) {
 	source := "command --message '# this is not a comment'\n# this comment is long enough to wrap\n"
-	formatted, err := languages.Format([]byte(source), "shell", commentformat.Options{Width: 30, TabWidth: 4, MinColWidth: 30})
+	formatted, err := languages.Format(
+		[]byte(source),
+		"shell",
+		commentformat.Options{Width: 30, TabWidth: 4, MinColWidth: 30},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +26,11 @@ func TestShellFormatWrapsHashCommentsWithoutTouchingStrings(t *testing.T) {
 
 func TestShellFormatPromotesLongTrailingComments(t *testing.T) {
 	source := "value=1 # this trailing explanation is long enough to move above the code\n"
-	formatted, err := languages.Format([]byte(source), "shell", commentformat.Options{Width: 40, TabWidth: 4, MinColWidth: 30})
+	formatted, err := languages.Format(
+		[]byte(source),
+		"shell",
+		commentformat.Options{Width: 40, TabWidth: 4, MinColWidth: 30},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +43,11 @@ func TestShellFormatPromotesLongTrailingComments(t *testing.T) {
 
 func TestShellFormatRecognizesCommentsAfterShellOperators(t *testing.T) {
 	source := "first;# this comment is long enough to wrap after an operator\n"
-	formatted, err := languages.Format([]byte(source), "shell", commentformat.Options{Width: 30, TabWidth: 4, MinColWidth: 30})
+	formatted, err := languages.Format(
+		[]byte(source),
+		"shell",
+		commentformat.Options{Width: 30, TabWidth: 4, MinColWidth: 30},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -41,7 +41,13 @@ func LineRegions(comments []Comment, style Style) []Region {
 	boundary := func(i int) bool {
 		return i == 0 || !comments[i].Standalone || !comments[i-1].Standalone ||
 			comments[i].Line != comments[i-1].Line+1 ||
-			lineIndent(comments[i].LineContents, comments[i].Column) != lineIndent(comments[i-1].LineContents, comments[i-1].Column)
+			lineIndent(
+				comments[i].LineContents,
+				comments[i].Column,
+			) != lineIndent(
+				comments[i-1].LineContents,
+				comments[i-1].Column,
+			)
 	}
 	count := 0
 	for i := range comments {
@@ -57,8 +63,14 @@ func LineRegions(comments []Comment, style Style) []Region {
 			last.End = Position{c.Line, utf16Length(c.LineContents)}
 			continue
 		}
-		regions = append(regions, Region{Kind: "line", Start: Position{c.Line, utf16Length(c.LineContents[:c.Column])},
-			End: Position{c.Line, utf16Length(c.LineContents)}, Lines: comments[i : i+1], Style: style})
+		regions = append(
+			regions,
+			Region{Kind: "line", Start: Position{c.Line, utf16Length(c.LineContents[:c.Column])},
+				End: Position{
+					c.Line,
+					utf16Length(c.LineContents),
+				}, Lines: comments[i : i+1], Style: style},
+		)
 	}
 	return regions
 }
@@ -96,9 +108,17 @@ func FormatRegions(source []byte, regions []Region, options Options) []byte {
 	return []byte(output.String())
 }
 
-func LiveRegions(source string, regions []Region, options Options, cursor Position, protected []int) *LiveResult {
+func LiveRegions(
+	source string,
+	regions []Region,
+	options Options,
+	cursor Position,
+	protected []int,
+) *LiveResult {
 	for _, r := range regions {
-		if r.Body != nil && (r.Kind == "line" || options.BlockComments) && cursor.Line >= r.Start.Line && cursor.Line <= r.End.Line {
+		if r.Body != nil && (r.Kind == "line" || options.BlockComments) &&
+			cursor.Line >= r.Start.Line &&
+			cursor.Line <= r.End.Line {
 			return r.Body.live(source, options, cursor, protected)
 		}
 		if r.Kind != "line" || cursor.Line < r.Start.Line || cursor.Line > r.End.Line {

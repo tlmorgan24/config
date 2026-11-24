@@ -39,7 +39,10 @@ func (s *Source) Flush() {
 			for _, c := range r.Lines {
 				before := c.LineContents[:c.Column+len(s.prefix)]
 				b.Indent = c.LineContents[:c.Column]
-				b.Lines = append(b.Lines, cf.BodyLine{Line: c.Line, Before: before, Content: c.Content})
+				b.Lines = append(
+					b.Lines,
+					cf.BodyLine{Line: c.Line, Before: before, Content: c.Content},
+				)
 			}
 			r.Body = b
 		}
@@ -85,14 +88,34 @@ func (s *Source) Line(start, end int, prefix string, doc bool) {
 		s.Flush()
 	}
 	s.prefix, s.doc = prefix, doc
-	s.pending = append(s.pending, cf.Comment{Line: first, Column: column, Content: s.text[start+len(prefix) : end], Standalone: strings.TrimSpace(line[:column]) == "", LineContents: line})
+	s.pending = append(
+		s.pending,
+		cf.Comment{
+			Line:         first,
+			Column:       column,
+			Content:      s.text[start+len(prefix) : end],
+			Standalone:   strings.TrimSpace(line[:column]) == "",
+			LineContents: line,
+		},
+	)
 }
 
 func (s *Source) Block(start, end int, closed bool, opener, closer string, stars, protected bool) {
 	s.Flush()
 	first, column := s.Position(start)
 	last, finish := s.Position(end)
-	r := cf.DelimitedRegion(s.lines, first, last, column, finish, closed, false, opener, closer, stars)
+	r := cf.DelimitedRegion(
+		s.lines,
+		first,
+		last,
+		column,
+		finish,
+		closed,
+		false,
+		opener,
+		closer,
+		stars,
+	)
 	if protected && r.Body != nil {
 		r.Body.Verbatim = true
 	}

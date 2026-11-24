@@ -88,7 +88,10 @@ func (c Config) Language(languageID string) (Language, error) {
 		language.TabWidth = width
 	}
 	if language.Width < 1 || language.TabWidth < 1 || language.MinColWidth < 1 {
-		return Language{}, fmt.Errorf("width, tabWidth and minColWidth for %s must be positive", languageID)
+		return Language{}, fmt.Errorf(
+			"width, tabWidth and minColWidth for %s must be positive",
+			languageID,
+		)
 	}
 	if language.TableGap < 2 {
 		return Language{}, fmt.Errorf("tableGap for %s must be at least 2", languageID)

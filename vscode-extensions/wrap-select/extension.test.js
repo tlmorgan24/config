@@ -23,8 +23,14 @@ function setup(text, selections = [new Selection(3, 3)], languageId = 'javascrip
     Selection,
     TextEditorRevealType: { Default: 0 },
     workspace: { getConfiguration: () => ({ get: () => ['html', 'xml', 'typescriptreact'] }) },
-    commands: { registerTextEditorCommand: (name, callback) => { commands[name] = callback; return {}; } },
-    window: { onDidChangeTextEditorSelection: (callback) => { onSelection = callback; return {}; } },
+    commands: { registerTextEditorCommand: (name, callback) => {
+      commands[name] = callback;
+      return {};
+    } },
+    window: { onDidChangeTextEditorSelection: (callback) => {
+      onSelection = callback;
+      return {};
+    } },
   };
   const context = {
     module: { exports: {} },
@@ -100,7 +106,8 @@ test('expansion and shrink preserve reversed selections', () => {
 });
 
 test('multiple selections expand and shrink together, including an unmatched cursor', () => {
-  const app = setup('(abc) [def] end', [new Selection(2, 2), new Selection(8, 8), new Selection(14, 14)]);
+  const app = setup('(abc) [def] end',
+    [new Selection(2, 2), new Selection(8, 8), new Selection(14, 14)]);
   app.expand();
   assert.deepEqual(app.ranges(), [[1, 4], [7, 10], [14, 14]]);
   app.shrink();
@@ -114,7 +121,9 @@ test('configured markup language is passed through to the pair scanner', () => {
 });
 
 test('JSONC expands from string to object to document array across comments', () => {
-  const text = '// Keybindings\n[\n  // Shortcut\n  { "command": "wrapSelect.expand" },\n  // Other shortcuts\n]\n';
+  const text =
+    '// Keybindings\n[\n  // Shortcut\n  { "command": "wrapSelect.expand" },' +
+      '\n  // Other shortcuts\n]\n';
   const cursor = text.indexOf('wrapSelect.expand') + 4;
   const app = setup(text, [new Selection(cursor, cursor)], 'jsonc');
   const selected = () => text.slice(app.editor.selections[0].start, app.editor.selections[0].end);

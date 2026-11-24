@@ -32,7 +32,8 @@ class OutputHighlighting(unittest.TestCase):
         ]
         for command, expected in cases:
             with self.subTest(command=command):
-                result = subprocess.run(["zsh", "-f", "-c", command], capture_output=True, check=True)
+                result = subprocess.run(["zsh", "-f", "-c", command],
+                    capture_output=True, check=True)
                 self.assertEqual(result.stdout, expected)
                 self.assertEqual(result.stderr, b"")
 
@@ -134,7 +135,8 @@ class OutputHighlighting(unittest.TestCase):
             (r"print -m '\n' text", r"\n", [GREEN, GREEN]),
         ], "alias e='echo -e'\nalias raw='print -r'\nalias fmt=\"printf '%b'\"\n")
         self.check_cases([(r"echo '\n'", r"\n", [GREEN, GREEN])],
-                         "typeset -A zsyh_user_options=(\"${(kv)options[@]}\")\nzsyh_user_options[bsdecho]=on\n")
+
+                             "typeset -A zsyh_user_options=(\"${(kv)options[@]}\")\nzsyh_user_options[bsdecho]=on\n")
 
 
 if __name__ == "__main__":

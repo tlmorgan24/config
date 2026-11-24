@@ -36,7 +36,9 @@ class Selection {
   isEqual(other) { return this.anchor.isEqual(other.anchor) && this.active.isEqual(other.active); }
 }
 class Document {
-  constructor(text, languageId) { Object.assign(this, { text, languageId, version: 1, isClosed: false }); }
+  constructor(text, languageId) {
+    Object.assign(this, { text, languageId, version: 1, isClosed: false });
+  }
   getText() { return this.text; }
   get lineCount() { return this.lines.length; }
   get eol() { return this.text.includes("\r\n") ? 2 : 1; }
@@ -62,7 +64,8 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
   const document = new Document(marked.replace("|", ""), language);
   const at = document.positionAt(marked.indexOf("|"));
   const editor = {
-    document, options: { tabSize: 4 }, selections: [new Selection(at, at)], edits: [], selectionWrites: 0,
+    document, options: { tabSize: 4 }, selections: [new Selection(at, at)],
+    edits: [], selectionWrites: 0,
     get selection() { return this.selections[0]; },
     set selection(value) {
       this.selectionWrites++; this.selections = [value];
@@ -70,15 +73,24 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
     },
     async edit(build, options) {
       const edits = [];
-      build({ replace: (range, text) => edits.push({ range, text, rangeOffset: document.offsetAt(range.start), rangeLength: document.offsetAt(range.end) - document.offsetAt(range.start) }) });
+      build({
+        replace: (range, text) => edits.push({
+          range, text, rangeOffset: document.offsetAt(range.start),
+          rangeLength: document.offsetAt(range.end) - document.offsetAt(range.start),
+        }),
+      });
       if (options) this.edits.push(options);
-      const offsets = this.selections.map((selection) => ({ anchor: document.offsetAt(selection.anchor), active: document.offsetAt(selection.active) }));
+      const offsets = this.selections.map((selection) => ({
+        anchor: document.offsetAt(selection.anchor),
+        active: document.offsetAt(selection.active)
+      }));
       change(edits);
       // Model the UI tracking selections as part of the same edit, before any later keystroke or
       // extension-host selection command can run.
       const moveOffset = context.module.exports.moveOffset;
       this.selections = offsets.map((selection) => new Selection(
-        document.positionAt(moveOffset(selection.anchor, edits)), document.positionAt(moveOffset(selection.active, edits)),
+        document.positionAt(moveOffset(selection.anchor, edits)),
+        document.positionAt(moveOffset(selection.active, edits)),
       ));
       actionHandlers.selection?.({ textEditor: this, selections: this.selections });
       return true;
@@ -88,7 +100,8 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
   const vscode = {
     Position, Range, Selection, window: {
       activeTextEditor: editor,
-      onDidChangeTextEditorSelection: event("selection"), onDidChangeActiveTextEditor: event("editor"),
+      onDidChangeTextEditorSelection: event("selection"),
+      onDidChangeActiveTextEditor: event("editor"),
     },
     workspace: { getConfiguration: () => ({ get: () => enabled }) },
   };
@@ -97,7 +110,11 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
   let nextTimer = 0;
   const context = {
     module: { exports: {} }, require: () => vscode,
-    setTimeout: (callback, delay) => { delays.push(delay); timers.set(++nextTimer, callback); return nextTimer; },
+    setTimeout: (callback, delay) => {
+      delays.push(delay);
+      timers.set(++nextTimer, callback);
+      return nextTimer;
+    },
     clearTimeout: (id) => timers.delete(id),
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "live.js"), "utf8"), context);
@@ -105,14 +122,22 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
   let delayed = null;
   const controller = new context.module.exports.LiveReflow(async (_document, request) => {
     calls.push(request);
-    const result = JSON.parse(execFileSync(binary, [], { input: JSON.stringify(request), encoding: "utf8", env: { ...process.env, COMMENT_FORMAT_CONFIG: path.resolve(__dirname, "../../../comment-format/config.jsonc") } }));
+    const result = JSON.parse(execFileSync(binary, [], {
+      input: JSON.stringify(request), encoding: "utf8",
+      env: {
+        ...process.env,
+        COMMENT_FORMAT_CONFIG: path.resolve(__dirname, "../../../comment-format/config.jsonc"),
+      },
+    }));
     if (delayed) await delayed;
     return result;
-  }, () => ({ [language]: { width, tabWidth: 4, minColWidth: 8, tableGap, blockComments: true } }), (error) => { throw error; });
+  }, () => ({ [language]: { width, tabWidth: 4, minColWidth: 8, tableGap, blockComments: true } }),
+    (error) => { throw error; });
 
   function change(changes, reason) {
     for (const edit of [...changes].sort((a, b) => b.rangeOffset - a.rangeOffset)) {
-      document.text = document.text.slice(0, edit.rangeOffset) + edit.text + document.text.slice(edit.rangeOffset + edit.rangeLength);
+      document.text = document.text.slice(0, edit.rangeOffset) + edit.text
+        + document.text.slice(edit.rangeOffset + edit.rangeLength);
     }
     document.version++;
     actionHandlers.change?.({ document });
@@ -121,7 +146,8 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
   function type(text, length = 0) {
     const start = editor.selection.active;
     const offset = document.offsetAt(start);
-    change([{ range: new Range(start, document.positionAt(offset + length)), rangeOffset: offset, rangeLength: length, text }]);
+    change([{ range: new Range(start, document.positionAt(offset + length)),
+      rangeOffset: offset, rangeLength: length, text }]);
     const end = document.positionAt(offset + text.length);
     editor.selection = new Selection(end, end);
     controller.selected({ textEditor: editor });
@@ -144,10 +170,21 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
           } },
         }),
       };
-      vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, "../actions/actions.js"), "utf8"), continuationContext);
+      vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, "../actions/actions.js"), "utf8"),
+        continuationContext);
       continuationContext.module.exports.configure({
         enabled: () => true,
-        analyze: (doc) => JSON.parse(execFileSync(binary, [], { input: JSON.stringify({ operation: "analyze", source: doc.getText(), language: doc.languageId, width, tabWidth: 4, minColWidth: 8, tableGap, blockComments: true }), encoding: "utf8", env: { ...process.env, COMMENT_FORMAT_CONFIG: path.resolve(__dirname, "../../../comment-format/config.jsonc") } })),
+        analyze: (doc) => JSON.parse(execFileSync(binary, [], {
+          input: JSON.stringify({
+            operation: "analyze", source: doc.getText(), language: doc.languageId,
+            width, tabWidth: 4, minColWidth: 8, tableGap, blockComments: true,
+          }),
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            COMMENT_FORMAT_CONFIG: path.resolve(__dirname, "../../../comment-format/config.jsonc"),
+          },
+        })),
         protectEnter: (doc, edit) => controller.protectEnter(doc, edit),
       });
       continuationContext.module.exports.activate({ subscriptions: [] });
@@ -176,7 +213,8 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
     const at = document.offsetAt(editor.selection.active);
     return document.text.slice(0, at) + "|" + document.text.slice(at);
   }
-  return { controller, document, editor, calls, delays, change, type, enter, backspace, tab, select, drain, output, vscode,
+  return { controller, document, editor, calls, delays, change, type, enter, backspace, tab,
+    select, drain, output, vscode,
     disable: () => { enabled = false; },
     delay: () => { let resolve; delayed = new Promise((r) => { resolve = r; }); return resolve; },
   };
@@ -192,8 +230,10 @@ test("typing overflow and deleting underflow preserve the caret and group undo",
   assert.equal(h.output(), "// |beta gamma delta");
 });
 
-for (const language of ["go", "javascript", "typescript", "jsonc", "c", "cpp", "csharp", "java", "rust", "kotlin", "css", "sql"]) {
-  test(`${language} live block wrapping preserves body decoration and closing delimiter`, async () => {
+for (const language of ["go", "javascript", "typescript", "jsonc", "c", "cpp",
+  "csharp", "java", "rust", "kotlin", "css", "sql"]) {
+  test(`${language} live block wrapping preserves body decoration ` +
+    `and closing delimiter`, async () => {
     const h = harness("/**\n * alpha beta gamma delt|\n */", language, 24);
     h.type("a"); await h.drain();
     assert.equal(h.output(), "/**\n * alpha beta gamma\n * delta|\n */");
@@ -203,7 +243,8 @@ for (const language of ["go", "javascript", "typescript", "jsonc", "c", "cpp", "
   });
 }
 
-test("live wrapping maps different opener and body prefixes without moving the delimiter", async () => {
+test("live wrapping maps different opener and body prefixes " +
+  "without moving the delimiter", async () => {
   const h = harness("/** alpha beta gamma delt| */", "go", 24);
   h.type("a"); await h.drain();
   assert.equal(h.output(), "/** alpha beta gamma\n * delta| */");
@@ -234,8 +275,10 @@ test("Tab keeps an Enter-created bullet indented with live reflow enabled", asyn
 
 for (const eol of ["\n", "\r\n"]) {
   for (const block of [false, true]) {
-    test(`Backspace cancels colon indentation with live reflow (${JSON.stringify(eol)}, block: ${block})`, async () => {
-      const intro = block ? "/**" + eol + " * * choices:" : "// * first item" + eol + "// * choices:";
+    test(`Backspace cancels colon indentation with live reflow ` +
+      `(${JSON.stringify(eol)}, block: ${block})`, async () => {
+      const intro = block ? "/**" + eol + " * * choices:"
+        : "// * first item" + eol + "// * choices:";
       const ending = block ? eol + " */" : "";
       const indented = block ? " *     " : "//     ";
       const restored = block ? " *   " : "//   ";
@@ -247,9 +290,14 @@ for (const eol of ["\n", "\r\n"]) {
       await h.backspace(); await h.drain();
       assert.equal(h.output(), intro + eol + indented + eol + restored + "|" + ending);
       await h.backspace(); await h.drain();
-      assert.equal(h.output(), intro + eol + indented + eol + (block ? " * " : "// ") + "|" + ending);
+      assert.equal(
+        h.output(),
+        intro + eol + indented + eol + (block ? " * " : "// ") + "|" + ending
+      );
     });
-    test(`repeated Backspace exits mixed lists with live reflow (${JSON.stringify(eol)}, block: ${block})`, async () => {
+    test(`repeated Backspace exits mixed lists with live reflow ` +
+      `(${JSON.stringify(eol)}, block: ${block})`,
+      async () => {
       const prefix = block ? " *" : "//";
       const lines = [prefix + " intro:", prefix + "   * outer:", prefix + "         name: choices:",
         prefix + "                     last item"];
@@ -264,7 +312,8 @@ for (const eol of ["\n", "\r\n"]) {
     });
   }
   test(`own-line item spacing survives live reflow (${JSON.stringify(eol)})`, async () => {
-    const initial = ["// intro:", "//", "//   item1", "//     description one", "//", "//   item2", "//     description two"].join(eol);
+    const initial = ["// intro:", "//", "//   item1", "//     description one", "//",
+      "//   item2", "//     description two"].join(eol);
     const h = harness(initial + "|", "go", 80);
     await h.enter(); await h.drain();
     assert.equal(h.output(), initial + eol + "//" + eol + "//   |");
@@ -293,9 +342,14 @@ test("live block reflow preserves an unfinished comment and emoji caret", async 
 });
 
 test("TSX live comments preserve their container and surrounding JSX text", async () => {
-  const h = harness("const element = <div>it's literal text\n{/* alpha beta gamma delt| */}\n</div>;", "typescriptreact", 24);
+  const h = harness("const element = <div>it's literal text" +
+    "\n{/* alpha beta gamma delt| */}\n</div>;",
+    "typescriptreact", 24);
   h.type("a"); await h.drain();
-  assert.equal(h.output(), "const element = <div>it's literal text\n{/* alpha beta gamma\n   delta| */}\n</div>;");
+  assert.equal(
+    h.output(),
+    "const element = <div>it's literal text\n{/* alpha beta gamma\n   delta| */}\n</div>;"
+  );
 });
 
 test("Enter protection survives repeated lower-segment reflow until leaving", async () => {
@@ -346,7 +400,8 @@ test("undo and redo never trigger another reflow", async () => {
     const h = harness("// alpha beta gamma delt|", "go", 24);
     h.type("a");
     const at = h.editor.selection.active;
-    h.change([{ range: new Range(at, at), rangeOffset: h.document.offsetAt(at), rangeLength: 0, text: "x" }], reason);
+    h.change([{ range: new Range(at, at),
+      rangeOffset: h.document.offsetAt(at), rangeLength: 0, text: "x" }], reason);
     await h.drain();
     assert.equal(h.calls.length, 0);
   }
@@ -405,9 +460,15 @@ test("CRLF documents keep their line endings", async () => {
 
 for (const [name, input, expectedPrefix, typed = "new "] of [
   ["standard", "// - alpha|\n//   beta gamma", "// - alpha\n// - new beta gamma"],
-  ["numeric renumbering", "// 9. alpha|\n//    beta gamma\n// 10. later", "// 9. alpha\n// 10. new beta gamma\n// 11. later"],
-  ["word", "// Args:\n//   name: alpha|\n//         beta gamma", "// Args:\n//   name: alpha\n//   new: \n//         beta gamma", "new: "],
-  ["whitespace", "// Args:\n//   alpha beta|\n//     gamma delta", "// Args:\n//   alpha beta\n//   new item gamma delta", "new item "],
+  ["numeric renumbering",
+    "// 9. alpha|\n//    beta gamma\n// 10. later",
+      "// 9. alpha\n// 10. new beta gamma\n// 11. later"],
+  ["word",
+    "// Args:\n//   name: alpha|\n//         beta gamma",
+      "// Args:\n//   name: alpha\n//   new: \n//         beta gamma", "new: "],
+  ["whitespace",
+    "// Args:\n//   alpha beta|\n//     gamma delta",
+      "// Args:\n//   alpha beta\n//   new item gamma delta", "new item "],
   ["colon", "// Args:|", "// Args:\n//   new "],
 ]) {
   test(`current continuation tool cooperates with live reflow: ${name}`, async () => {
@@ -427,7 +488,9 @@ test("undo arriving before an edit promise resolves cannot restore a stale caret
   h.editor.edit = async (...args) => {
     await apply(...args);
     const end = h.document.positionAt(h.document.text.length);
-    h.change([{ range: new Range(new Position(0, 0), end), rangeOffset: 0, rangeLength: h.document.text.length, text: "// restored" }], 1);
+    h.change([{ range: new Range(new Position(0, 0), end),
+      rangeOffset: 0, rangeLength: h.document.text.length,
+      text: "// restored" }], 1);
     const at = new Position(0, 5);
     h.editor.selection = new Selection(at, at);
     return true;
@@ -458,7 +521,8 @@ test("successive keystrokes reflow on the next turn without a typing pause", asy
 
 const { LiveFormatter } = require("./live-formatter");
 function workerRequest(source) {
-  return { source, scanner: "go", cursor: { line: 0, character: source.length }, protected: [], width: 24, tabWidth: 4, minColWidth: 8 };
+  return { source, scanner: "go", cursor: { line: 0, character: source.length },
+    protected: [], width: 24, tabWidth: 4, minColWidth: 8 };
 }
 
 test("a persistent helper keeps only the newest pending state per document", async (t) => {
@@ -488,7 +552,8 @@ test("pending work for another document survives rapid updates", async (t) => {
   const first = worker.run(a, workerRequest("// first"));
   const other = worker.run(b, workerRequest("// second"));
   const updates = [];
-  for (let n = 0; n < 30; n++) updates.push(worker.run(a, workerRequest(`// alpha beta gamma delta${n}`)));
+  for (let n = 0; n < 30; n++)
+    updates.push(worker.run(a, workerRequest(`// alpha beta gamma delta${n}`)));
   assert.equal(worker.pending.size, 2);
   const results = await Promise.all([first, other, ...updates]);
   assert.equal(results[1].first, 0);
@@ -525,7 +590,9 @@ test("disposal settles pending requests and stops the helper", async () => {
 });
 
 test("reported fast-typing sequence keeps every letter before the caret", async () => {
-  const input = "# wdfkj sdkf dsk fhdsj fhdjskf hkjsd fdshfjksd hfkdjsfh kjsd dsf hdskjf hdskjfhdskj sdf jksh fkjsdhfjkds jkfdsjkdhh";
+  const input =
+    "# wdfkj sdkf dsk fhdsj fhdjskf hkjsd fdshfjksd hfkdjsfh kjsd dsf " +
+      "hdskjf hdskjfhdskj sdf jksh fkjsdhfjkds jkfdsjkdhh";
   const h = harness("|", "shellscript", 100);
   for (const character of input) {
     h.type(character);
@@ -534,12 +601,21 @@ test("reported fast-typing sequence keeps every letter before the caret", async 
     assert.equal(h.editor.selectionWrites, writes, "reflow must not send a separate cursor update");
     assert.equal(h.document.offsetAt(h.editor.selection.active), h.document.text.length);
   }
-  assert.equal(h.output(), "# wdfkj sdkf dsk fhdsj fhdjskf hkjsd fdshfjksd hfkdjsfh kjsd dsf hdskjf hdskjfhdskj sdf jksh\n# fkjsdhfjkds jkfdsjkdhh|");
+  assert.equal(
+    h.output(),
+    "# wdfkj sdkf dsk fhdsj fhdjskf hkjsd fdshfjksd hfkdjsfh kjsd dsf " +
+      "hdskjf hdskjfhdskj sdf jksh\n# fkjsdhfjkds jkfdsjkdhh|"
+  );
 });
 
-test("inserting a word before a wrap keeps every letter together and preserves comment spacing", async () => {
-  const before = "# is always a perl regex, optionally written `/like this/`, so e.g. a literal ( is `-R'\\('`. If";
-  const after = " `-R''` (or bare `-R`) slurps each file as one record, like -0777.It must not be able to match the";
+test("inserting a word before a wrap keeps every letter together and " +
+  "preserves comment spacing", async () => {
+  const before =
+    "# is always a perl regex, optionally written `/like this/`, " +
+      "so e.g. a literal ( is `-R'\\('`. If";
+  const after =
+    " `-R''` (or bare `-R`) slurps each file as one record, " +
+      "like -0777.It must not be able to match the";
   const h = harness(`${before}|${after}`, "shellscript", 100);
   let typed = "";
   for (const character of " separator") {
@@ -551,10 +627,15 @@ test("inserting a word before a wrap keeps every letter together and preserves c
     assert.ok(h.output().includes(`${typed.trimStart()}|`), h.output());
     assert.ok(h.document.lines.every((line) => line.startsWith("# ")), h.output());
   }
-  assert.equal(h.output(), `${before}\n# separator| \`-R''\` (or bare \`-R\`) slurps each file as one record, like -0777.It must not be able to\n# match the`);
+  assert.equal(
+    h.output(),
+    `${before}\n# separator| \`-R''\` (or bare \`-R\`) ` +
+      `slurps each file as one record, like -0777.It must not be able to\n# match the`
+  );
 });
 
-test("a key accepted by the UI before its document event cannot be overtaken by a cursor update", async () => {
+test("a key accepted by the UI before its document event cannot be overtaken " +
+  "by a cursor update", async () => {
   const h = harness("# alpha beta gamma delt|", "shellscript", 22);
   const apply = h.editor.edit.bind(h.editor);
   let unreported;
@@ -605,7 +686,9 @@ for (const [name, input, expected, width = 22] of [
   ["trailing typing gap", "# alpha beta gamma delta |", "# alpha beta gamma\n# delta |"],
   ["underfull line end", "# alpha|\n# beta gamma", "# alpha| beta gamma", 30],
   ["Unicode", "# 🙂 alpha beta gam|ma delta", "# 🙂 alpha beta\n# gam|ma delta", 19],
-  ["rewrap before and after the caret", "# alpha beta\n# gam|ma delta epsilon zeta", "# alpha beta gamma\n# delta epsilon zeta".replace("gamma", "gam|ma"), 22],
+  ["rewrap before and after the caret",
+    "# alpha beta\n# gam|ma delta epsilon zeta",
+      "# alpha beta gamma\n# delta epsilon zeta".replace("gamma", "gam|ma"), 22],
 ]) {
   test(`native cursor tracking: ${name}`, async () => {
     const h = harness(input, "shellscript", width);
@@ -613,18 +696,26 @@ for (const [name, input, expected, width = 22] of [
     await h.drain();
     assert.equal(h.output(), expected);
     assert.equal(h.editor.selectionWrites, 0);
-    assert.equal(h.controller.state(h.document).breaks.length, 0, "reflow edits must not create Enter protection");
+    assert.equal(
+      h.controller.state(h.document).breaks.length, 0,
+      "reflow edits must not create Enter protection"
+    );
   });
 }
 
 for (const eol of ["\n", "\r\n"]) {
   for (const finish of ["type", "leave", "format"]) {
-    test(`a deleted wrap stays open for correction (${JSON.stringify(eol)}, ${finish})`, async () => {
+    test(`a deleted wrap stays open for correction ` +
+      `(${JSON.stringify(eol)}, ${finish})`, async () => {
       const lines = [
-        "# The inputted perl code can wrap a flip-flop operator with once() to only activate the first range",
-        "# rather than all ranges. E.g. once(/START/ .. /END/) is true from first record containing START to",
-        "# next record containing END (inclusive), and stays false thereafter even if START is seen agai",
-        "#| allow the end on the starting record too. Calls on the same source line share a latch; range",
+        "# The inputted perl code can wrap a flip-flop operator with once() to " +
+          "only activate the first range",
+        "# rather than all ranges. E.g. once(/START/ .. /END/) is true from first record " +
+          "containing START to",
+        "# next record containing END (inclusive), and stays false thereafter even " +
+          "if START is seen agai",
+        "#| allow the end on the starting record too. Calls on the same source line " +
+          "share a latch; range",
         "# conditions still run after it closes.",
         "code()",
       ];
@@ -652,7 +743,10 @@ for (const eol of ["\n", "\r\n"]) {
         assert.ok(h.controller.state(h.document).affected.length,
           "a wrap immediately after the corrected word must wait until the caret leaves");
         h.select(h.document.text.length); await h.drain();
-        assert.equal(h.document.text, lines.join(eol).replace("seen agai", "seen again").replace("|", ""));
+        assert.equal(
+          h.document.text,
+          lines.join(eol).replace("seen agai", "seen again").replace("|", "")
+        );
         assert.equal(h.controller.state(h.document).affected.length, 0);
       } else if (finish === "leave") {
         h.select(h.document.text.length); await h.drain();
@@ -666,8 +760,11 @@ for (const eol of ["\n", "\r\n"]) {
   }
 }
 
-test("deleting a trailing space after joining comments does not restore a wrap at the caret", async () => {
-  const first = "# My regex highlighter (in syntax-highlighting.zsh) parses these options too, to colour the in them";
+test("deleting a trailing space after joining comments does not restore " +
+  "a wrap at the caret", async () => {
+  const first =
+    "# My regex highlighter (in syntax-highlighting.zsh) parses these options too, " +
+      "to colour the in them";
   const rest = " and the code, so update it to match if they change.";
   const h = harness(`${first} \n#|${rest}`, "shellscript", 100);
   const backspace = async () => {
@@ -705,11 +802,13 @@ test("deleting a wrap invalidates an earlier in-flight reflow", async () => {
   assert.equal(h.editor.edits.length, 0);
 });
 
-test("deleting a comment prefix then backspacing the newline immediately reflows the joined bullet", async () => {
+test("deleting a comment prefix then backspacing the newline immediately " +
+  "reflows the joined bullet", async () => {
   const intro = '# <new-order> contains comma-separated fields, where each field can be:';
   const first = '#   an integer i, to mean the original field i (0-based).';
   const prefix = '#   a range i-j, ';
-  const rest = 'as shorthand for i,i+1,etc,j-1,j (if i < j) or i,i-1,etc,j+1,j (if i > j) or i (if i == j).';
+  const rest = 'as shorthand for i,i+1,etc,j-1,j (if i < j) ' +
+    'or i,i-1,etc,j+1,j (if i > j) or i (if i == j).';
   const last = '#   -i, to mean "ignore field i" for the `...` syntax below.';
   const h = harness(`${intro}\n${first}\n|${prefix}${rest}\n${last}`, "shellscript", 100);
   h.type("", prefix.length); await h.drain();
@@ -717,13 +816,19 @@ test("deleting a comment prefix then backspacing the newline immediately reflows
   const at = h.document.offsetAt(h.editor.selection.active);
   h.select(at - 1);
   h.type("", 1); await h.drain();
-  assert.equal(h.output(), `${intro}\n#   an integer i, to mean the original field i (0-based).|as shorthand for i,i+1,etc,j-1,j (if i < j)\n#     or i,i-1,etc,j+1,j (if i > j) or i (if i == j).\n${last}`);
+  assert.equal(
+    h.output(),
+    `${intro}\n#   an integer i, to mean the original field i (0-based).|` +
+      `as shorthand for i,i+1,etc,j-1,j (if i < j)` +
+      `\n#     or i,i-1,etc,j+1,j (if i > j) or i (if i == j).\n${last}`
+  );
   assert.equal(h.controller.state(h.document).breaks.length, 0);
 });
 
 for (const eol of ["\n", "\r\n"]) {
   for (const direction of ["backspace", "delete"]) {
-    test(`${direction} across ${JSON.stringify(eol)} immediately wraps the merged comment`, async () => {
+    test(`${direction} across ${JSON.stringify(eol)} immediately wraps the merged comment`,
+      async () => {
       const marker = direction === "delete" ? `|${eol}` : `${eol}|`;
       const h = harness(`// alpha beta gamma delta${marker} epsilon${eol}code()`, "go", 24);
       if (direction === "backspace") {
@@ -737,12 +842,14 @@ for (const eol of ["\n", "\r\n"]) {
 }
 
 for (const [name, pasted, language] of [
-  ["paragraphs", "// alpha beta gamma delta epsilon\n//\n// one two three four five six seven", "go"],
+  ["paragraphs",
+    "// alpha beta gamma delta epsilon\n//\n// one two three four five six seven", "go"],
   ["one newline", "\n// beta", "go"],
   ["just a newline", "\n", "go"],
   ["comments ending on code", "// alpha beta gamma delta epsilon\ncode()", "go"],
   ["comments ending on a blank line", "// alpha beta gamma delta epsilon\n", "go"],
-  ["bullets", "# - alpha beta gamma delta epsilon\n# - one two three four five six seven", "shellscript"],
+  ["bullets",
+    "# - alpha beta gamma delta epsilon\n# - one two three four five six seven", "shellscript"],
   ["tables", "// a  alpha beta gamma delta\n// bb  epsilon zeta\n", "go"],
   ["CRLF", "// alpha beta gamma delta epsilon\r\n//\r\n// one two three four five six seven", "go"],
 ]) {
@@ -787,12 +894,16 @@ test("a multiline paste cancels queued formatting of an earlier edit", async () 
   h.type("a");
   assert.ok(h.controller.state(h.document).affected.length);
   h.type("\n// pasted paragraph deliberately left overfull"); await h.drain();
-  assert.equal(h.output(), "// alpha beta gamma delta\n// pasted paragraph deliberately left overfull|");
+  assert.equal(
+    h.output(),
+    "// alpha beta gamma delta\n// pasted paragraph deliberately left overfull|"
+  );
   assert.equal(h.calls.length, 0);
   assert.equal(h.controller.state(h.document).affected.length, 0);
 });
 
-test("a multiline paste invalidates in-flight formatting and clears its pending ranges", async () => {
+test("a multiline paste invalidates in-flight formatting and clears " +
+  "its pending ranges", async () => {
   const h = harness("// alpha beta gamma delt|", "go", 24);
   const release = h.delay();
   h.type("a"); await h.drain();
@@ -803,10 +914,14 @@ test("a multiline paste invalidates in-flight formatting and clears its pending 
   assert.equal(h.editor.edits.length, 0);
   assert.equal(h.controller.state(h.document).affected.length, 0);
   h.type(" seven"); await h.drain();
-  assert.equal(h.output(), "// alpha beta gamma delta\n//\n// one two three four\n// five six seven|");
+  assert.equal(
+    h.output(),
+    "// alpha beta gamma delta\n//\n// one two three four\n// five six seven|"
+  );
 });
 
-test("pasting into an Enter-protected paragraph keeps its boundary without scheduling a later flush", async () => {
+test("pasting into an Enter-protected paragraph keeps its boundary without " +
+  "scheduling a later flush", async () => {
   const h = harness("// alpha|", "go", 24);
   await h.enter(); await h.drain();
   const calls = h.calls.length;
@@ -820,14 +935,19 @@ test("pasting into an Enter-protected paragraph keeps its boundary without sched
   assert.equal(h.document.text, "// alpha\n// " + pasted);
 });
 
-test("spaces after the bullet in the reported example never wrap or rearrange its text", async () => {
+test("spaces after the bullet in the reported example never wrap or rearrange " +
+  "its text", async () => {
   const intro = '# <new-order> contains comma-separated fields, where each field can be:';
   const first = '#   * an integer i, to mean the original field i (0-based).';
-  const content = 'a range i-j, as shorthand for i,i+1,etc,j-1,j (if i < j) or i,i-1,etc,j+1,j (if i > j)';
+  const content =
+    'a range i-j, as shorthand for i,i+1,etc,j-1,j (if i < j) or i,i-1,etc,j+1,j (if i > j)';
   const h = harness(`${intro}\n${first}\n#   * |${content}`, "shellscript", 100);
   for (let n = 1; n <= 60; n++) {
     h.type(" "); await h.drain();
-    assert.equal(h.output(), `${intro}\n${first}\n#   * ${" ".repeat(n)}|${content}`, `after ${n} inserted spaces`);
+    assert.equal(
+      h.output(),
+      `${intro}\n${first}\n#   * ${" ".repeat(n)}|${content}`, `after ${n} inserted spaces`
+    );
   }
   assert.equal(h.editor.edits.length, 0);
 });
@@ -883,16 +1003,23 @@ test("spacing after a skipped paste does not defer its formatting to later typin
   assert.equal(h.calls.length, 0);
   assert.equal(h.editor.edits.length, 0);
   h.type("seven"); await h.drain();
-  assert.equal(h.output(), "// alpha beta gamma delta epsilon\n//\n// one two three four\n// five six seven|");
+  assert.equal(
+    h.output(),
+    "// alpha beta gamma delta epsilon\n//\n// one two three four\n// five six seven|"
+  );
   assert.equal(h.controller.state(h.document).affected.length, 0);
 });
 
 for (const laterSibling of [false, true]) {
-  test(`selection deletion then Backspace reflows when cursor notifications arrive late (later sibling: ${laterSibling})`, async () => {
+  test(`selection deletion then Backspace reflows when cursor notifications arrive late ` +
+    `(later sibling: ${laterSibling})`,
+    async () => {
     const intro = '# <new-order> contains comma-separated fields, where each field can be:';
     const first = '#   * an integer i, to mean the original field i (0-based).';
     const prefix = '#   * ';
-    const rest = 'a range i-j, as shorthand for i,i+1,etc,j-1,j (if i < j) or i,i-1,etc,j+1,j (if i > j) or i (if i == j).';
+    const rest =
+      'a range i-j, as shorthand for i,i+1,etc,j-1,j (if i < j) ' +
+        'or i,i-1,etc,j+1,j (if i > j) or i (if i == j).';
     const suffix = laterSibling ? '\n#   * next item' : '';
     const h = harness(`${intro}\n${first}\n${prefix}|${rest}${suffix}`, 'shellscript', 100);
     // Cmd+Backspace performs cursorHomeSelect then deleteLeft. A manual selection followed by
@@ -900,27 +1027,40 @@ for (const laterSibling of [false, true]) {
     const anchor = new Position(2, prefix.length), start = new Position(2, 0);
     h.editor.selection = new Selection(anchor, start);
     h.controller.selected({ textEditor: h.editor });
-    h.change([{ range: new Range(start, anchor), rangeOffset: h.document.offsetAt(start), rangeLength: prefix.length, text: '' }]);
+    h.change([{ range: new Range(start, anchor),
+      rangeOffset: h.document.offsetAt(start),
+      rangeLength: prefix.length, text: '' }]);
     await h.drain(); // The document is updated; the selection still is not.
     h.editor.selection = new Selection(start, start);
     h.controller.selected({ textEditor: h.editor });
     await h.drain();
     assert.equal(h.output(), `${intro}\n${first}\n|${rest}${suffix}`);
     const previousEnd = new Position(1, first.length);
-    h.change([{ range: new Range(previousEnd, start), rangeOffset: h.document.offsetAt(previousEnd), rangeLength: 1, text: '' }]);
+    h.change([{ range: new Range(previousEnd, start),
+      rangeOffset: h.document.offsetAt(previousEnd),
+      rangeLength: 1, text: '' }]);
     await h.drain(); // The old cursor now names another line, or past EOF.
     h.editor.selection = new Selection(previousEnd, previousEnd);
     h.controller.selected({ textEditor: h.editor });
     await h.drain();
-    assert.equal(h.output(), `${intro}\n#   * an integer i, to mean the original field i (0-based).|a range i-j, as shorthand for\n#     i,i+1,etc,j-1,j (if i < j) or i,i-1,etc,j+1,j (if i > j) or i (if i == j).${suffix}`);
+    assert.equal(
+      h.output(),
+      `${intro}\n#   * an integer i, to mean the original field i (0-based).` +
+        `|a range i-j, as shorthand for` +
+        `\n#     i,i+1,etc,j-1,j (if i < j) or i,i-1,etc,j+1,j (if i > j)` +
+          ` or i (if i == j).${suffix}`
+    );
   });
 }
 
-test('a deletion skipped while the old selection is nonempty retries when it collapses', async () => {
+test('a deletion skipped while the old selection is nonempty retries when ' +
+  'it collapses', async () => {
   const h = harness('// alpha |remove this\n// beta gamma delta epsilon', 'go', 24);
   const start = new Position(0, 9), end = new Position(0, 20);
   h.editor.selection = new Selection(end, start);
-  h.change([{ range: new Range(start, end), rangeOffset: h.document.offsetAt(start), rangeLength: 11, text: '' }]);
+  h.change([{ range: new Range(start, end),
+    rangeOffset: h.document.offsetAt(start),
+    rangeLength: 11, text: '' }]);
   await h.drain();
   assert.equal(h.editor.edits.length, 0);
   h.editor.selection = new Selection(start, start);
@@ -929,7 +1069,8 @@ test('a deletion skipped while the old selection is nonempty retries when it col
   assert.equal(h.output(), '// alpha |beta gamma\n// delta epsilon');
 });
 
-test('a cursor notification during helper execution retries a joined line without another keystroke', async () => {
+test('a cursor notification during helper execution retries a joined line ' +
+  'without another keystroke', async () => {
   const h = harness('// alpha beta gamma delta\n| epsilon', 'go', 24);
   const release = h.delay();
   const start = new Position(0, 25), end = new Position(1, 0);
@@ -951,7 +1092,8 @@ test('a settled edit inspects its paragraph only once', async () => {
   assert.equal(h.controller.state(h.document).needsReflow, false);
 });
 
-test('retrying after a cursor move formats the edited paragraph without touching the destination paragraph', async () => {
+test('retrying after a cursor move formats the edited paragraph ' +
+  'without touching the destination paragraph', async () => {
   const untouched = '// untouched paragraph deliberately remains overfull';
   const h = harness(`// alpha beta gamma delt|\n//\n${untouched}`, 'go', 24);
   const release = h.delay();
@@ -959,14 +1101,21 @@ test('retrying after a cursor move formats the edited paragraph without touching
   h.select(h.document.offsetAt(new Position(2, 3)));
   release(); await new Promise((resolve) => setImmediate(resolve));
   await h.drain();
-  assert.equal(h.output(), '// alpha beta gamma\n// delta\n//\n// |untouched paragraph deliberately remains overfull');
-  assert.equal(h.editor.selectionWrites, 2, 'only the two simulated user actions move the cursor explicitly');
+  assert.equal(
+    h.output(),
+    '// alpha beta gamma\n// delta\n//\n// |untouched paragraph deliberately remains overfull'
+  );
+  assert.equal(
+    h.editor.selectionWrites, 2,
+    'only the two simulated user actions move the cursor explicitly'
+  );
 });
 
 
 test("deleting the widest table row collapses padding", async () => {
   const lastRow = "\n// a much longer option  removed";
-  const h = harness("// a                     alpha\n// bb                    beta|" + lastRow, "go", 80);
+  const h = harness("// a                     alpha\n// bb                    beta|" + lastRow,
+    "go", 80);
   h.type("", lastRow.length); await h.drain();
   assert.equal(h.output(), "// a   alpha\n// bb  beta|");
 });
@@ -1018,7 +1167,9 @@ test("deletion creating an extra table item does not restructure the row", async
   assert.equal(h.output(), "// a  alpha beta\n// bb  gamma | delta\n// c  epsilon zeta");
 });
 
-for (const [language, prefix] of [["c", "//"], ["cpp", "//"], ["csharp", "//"], ["java", "//"], ["rust", "//"], ["kotlin", "//"], ["sql", "--"], ["perl", "#"], ["rust", "///"], ["rust", "//!"], ["csharp", "///"]]) {
+for (const [language, prefix] of [["c", "//"], ["cpp", "//"], ["csharp", "//"],
+  ["java", "//"], ["rust", "//"], ["kotlin", "//"],
+  ["sql", "--"], ["perl", "#"], ["rust", "///"], ["rust", "//!"], ["csharp", "///"]]) {
   test(`${language} ${prefix} live wrapping preserves caret and marker`, async () => {
     const h = harness(`${prefix} alpha beta gamma delt|`, language, prefix === "#" ? 23 : 24);
     h.type("a"); await h.drain();
@@ -1036,9 +1187,12 @@ test("HTML live wrapping preserves delimiters and plain body", async () => {
 });
 
 for (const eol of ["\n", "\r\n"]) {
-  test(`HTML script live wrapping maps lines and preserves Enter boundaries (${JSON.stringify(eol)})`, async () => {
+  test(`HTML script live wrapping maps lines and preserves Enter boundaries ` +
+    `(${JSON.stringify(eol)})`,
+    async () => {
     const before = `<div title="🙂">${eol}<script type="module">${eol}`;
-    const after = `${eol}</script>${eol}<script>${eol}// another block stays as written${eol}</script>`;
+    const after =
+      `${eol}</script>${eol}<script>${eol}// another block stays as written${eol}</script>`;
     const h = harness(before + "// alpha beta gamma delt|" + after, "html", 24);
     h.type("a"); await h.drain();
     assert.equal(h.output(), before + `// alpha beta gamma${eol}// delta|` + after);
@@ -1047,7 +1201,8 @@ for (const eol of ["\n", "\r\n"]) {
     assert.equal(h.output(), before + `// alpha beta gamma${eol}// delta${eol}// new|` + after);
   });
   for (const tag of ["script", "style"]) {
-    test(`HTML ${tag} block live wrapping preserves decoration (${JSON.stringify(eol)})`, async () => {
+    test(`HTML ${tag} block live wrapping preserves decoration (${JSON.stringify(eol)})`,
+      async () => {
       const before = `<${tag}>${eol}/**${eol}`;
       const after = `${eol} */${eol}</${tag}>`;
       const h = harness(before + " * alpha beta gamma delt|" + after, "html", 24);
@@ -1060,8 +1215,12 @@ for (const eol of ["\n", "\r\n"]) {
 }
 
 test("HTML non-code script data receives no live edits", async () => {
-  const h = harness("<script type=application/ld+json>\n// alpha beta gamma delt|\n</script>", "html", 24);
+  const h = harness("<script type=application/ld+json>\n// alpha beta gamma delt|\n</script>",
+    "html", 24);
   h.type("a"); await h.drain();
-  assert.equal(h.output(), "<script type=application/ld+json>\n// alpha beta gamma delta|\n</script>");
+  assert.equal(
+    h.output(),
+    "<script type=application/ld+json>\n// alpha beta gamma delta|\n</script>"
+  );
   assert.equal(h.editor.edits.length, 0);
 });

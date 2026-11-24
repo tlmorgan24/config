@@ -21,9 +21,12 @@ class InverseMatching(unittest.TestCase):
         self.work = self.home / "work"
         self.work.mkdir()
         self.env = dict(os.environ, HOME=str(self.home), LC_ALL="en_US.UTF-8")
-        source = "\n".join((ROOT / path).read_text() for path in (".zshrc", ".zsh/text-processing/loops.zsh"))
-        self.functions = "\n".join(re.search(r"^" + name + r"\(\) \{\n.*?^\}", source, re.M | re.S).group()
-                                   for name in ["fd", "ff", "bf"])
+        source = "\n".join((ROOT / path).read_text()
+            for path in (".zshrc", ".zsh/text-processing/loops.zsh"))
+        self.functions = "\n".join(
+            re.search(r"^" + name + r"\(\) \{\n.*?^\}", source, re.M | re.S).group()
+            for name in ["fd", "ff", "bf"]
+        )
         for name in [b"keep", b"KEEP", b"skip", b"a\nb", b"space name", b"tab\tname",
                      b"-v", b"end\n", b"[literal]", b"quote'\\name"]:
             self.touch(name)
@@ -67,7 +70,8 @@ class InverseMatching(unittest.TestCase):
                                  (["-g", "--regex"], "^keep"), ([], ""), ([], "nomatch"),
                                  (["-a"], "skip"), (["-H"], "skip"), (["-d1"], "skip")]:
             with self.subTest(options=options, pattern=pattern):
-                candidate_options = ["-e", "md"] if "-e" in options else [o for o in options if o in {"-a", "-H", "-d1"}]
+                candidate_options = (["-e", "md"]
+                    if "-e" in options else [o for o in options if o in {"-a", "-H", "-d1"}])
                 self.assertEqual(self.paths("-v", *options, pattern),
                                  self.paths(*candidate_options, "") - self.paths(*options, pattern))
 
@@ -84,9 +88,11 @@ class InverseMatching(unittest.TestCase):
         self.assertIn(b"./skip-dir/keep-child", expected)
 
     def test_bundles_roots_and_option_values(self):
-        self.assertEqual(self.paths("-vtf", "skip"), self.paths("-tf", "") - self.paths("-tf", "skip"))
+        self.assertEqual(self.paths("-vtf", "skip"),
+            self.paths("-tf", "") - self.paths("-tf", "skip"))
         for root in ["keep-dir", "./keep-dir", str(self.work / "keep-dir")]:
-            self.assertEqual(self.paths("-v", "skip", root), self.paths("", root) - self.paths("skip", root))
+            self.assertEqual(self.paths("-v", "skip", root),
+                self.paths("", root) - self.paths("skip", root))
         self.assertEqual(self.paths("-v", "--search-path", "keep-dir", "skip"),
                          self.paths("", "keep-dir") - self.paths("skip", "keep-dir"))
         self.assertEqual(self.paths("-v", "-C", "keep-dir", "skip"),

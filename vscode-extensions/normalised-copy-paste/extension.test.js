@@ -13,13 +13,16 @@ async function copyOrCut(input, languageId, command, failClipboard = false) {
   }
   class Range {
     constructor(start, end) { Object.assign(this, { start, end }); }
-    union(other) { return new Range(this.start, this.end.compareTo(other.end) >= 0 ? this.end : other.end); }
+    union(other) {
+      return new Range(this.start, this.end.compareTo(other.end) >= 0 ? this.end : other.end);
+    }
   }
   const positionAt = (offset) => {
     const lines = text.slice(0, offset).split('\n');
     return new Position(lines.length - 1, lines.at(-1).length);
   };
-  const offsetAt = (position) => text.split('\n').slice(0, position.line).reduce((n, line) => n + line.length + 1, 0) + position.character;
+  const offsetAt = (position) => text.split('\n').slice(0, position.line)
+    .reduce((n, line) => n + line.length + 1, 0) + position.character;
   const marks = [...input.matchAll(/\|/g)].map((match, i) => match.index - i);
   const selections = [];
   for (let i = 0; i < marks.length; i += 2) {
@@ -64,7 +67,8 @@ async function copyOrCut(input, languageId, command, failClipboard = false) {
     },
   };
   if (failClipboard) {
-    await assert.rejects(commands[`normalisedCopyPaste.${command}`](editor), /clipboard unavailable/);
+    await assert.rejects(commands[`normalisedCopyPaste.${command}`](editor),
+      /clipboard unavailable/);
   } else {
     await commands[`normalisedCopyPaste.${command}`](editor);
   }
@@ -134,7 +138,8 @@ async function paste(input, clipboard, languageId) {
     document: { languageId, lineAt: (i) => ({ text: text.split('\n')[i] }) },
     selections: [selection],
     edit: async (fn) => fn({ replace: (_range, replacement) => {
-      result = text.slice(0, offset) + replacement + text.slice(endOffset < 0 ? offset : endOffset - 1);
+      result = text.slice(0, offset) + replacement
+        + text.slice(endOffset < 0 ? offset : endOffset - 1);
     } }),
   });
   return result;
@@ -157,7 +162,8 @@ for (const [languageId, marker] of [['javascript', '//'], ['python', '#']]) {
 
   test(`${languageId}: multiline selection uses text after the selection end`, async () => {
     assert.equal(
-      await paste(`${marker} |remove\n${marker} remove|existing explanation`, `${marker} replacement\n`, languageId),
+      await paste(`${marker} |remove\n${marker} remove|existing explanation`,
+        `${marker} replacement\n`, languageId),
       `${marker} replacement\n${marker} existing explanation`,
     );
   });
@@ -174,10 +180,16 @@ for (const [languageId, marker] of [['javascript', '//'], ['python', '#']]) {
   });
 
   test(`${languageId}: paste without trailing newline adds no extra prefix`, async () => {
-    assert.equal(await paste(`${marker} |existing`, `${marker} first `, languageId), `${marker} first existing`);
+    assert.equal(
+      await paste(`${marker} |existing`, `${marker} first `, languageId),
+      `${marker} first existing`
+    );
   });
 }
 
 test('paste into code preserves indentation without adding comment markers', async () => {
-  assert.equal(await paste('  |existing', 'first\nsecond\n', 'javascript'), '  first\n  second\nexisting');
+  assert.equal(
+    await paste('  |existing', 'first\nsecond\n', 'javascript'),
+    '  first\n  second\nexisting'
+  );
 });

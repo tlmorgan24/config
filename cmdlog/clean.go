@@ -60,7 +60,8 @@ func cleanOutput(raw []byte, keysPressed bool) (colored, plain string, interacti
 				line = append(line, token{s: seq})
 			case strings.HasPrefix(seq, "\x1b[?") && (strings.HasSuffix(seq, "h") || strings.HasSuffix(seq, "l")):
 				for mode := range strings.SplitSeq(seq[3:len(seq)-1], ";") {
-					if slices.Contains(interactiveModes, mode) || (mode == cursorKeysMode && keysPressed) {
+					if slices.Contains(interactiveModes, mode) ||
+						(mode == cursorKeysMode && keysPressed) {
 						interactive = true
 						// Program exiting, so discard everything it (or anything before it) drew.
 						if strings.HasSuffix(seq, "l") {

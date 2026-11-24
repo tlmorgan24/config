@@ -50,7 +50,8 @@ class Matching(unittest.TestCase):
         cache = search.Cache("2..", "history")
         with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
             calls = Path(tmp) / "calls"
-            cache.source(f"echo run >> {calls}; printf 'id\\tfirst\\n'; sleep 0.2; printf 'id\\tsecond\\n'")
+            cache.source(
+                f"echo run >> {calls}; printf 'id\\tfirst\\n'; sleep 0.2; printf 'id\\tsecond\\n'")
             try:
                 request = dict(action="query", query="", prompt="regex", sensitive=False)
                 deadline = time.monotonic() + 3
@@ -100,7 +101,8 @@ _fzf_search "printf 'id\\tAlpha\\nid\\talpha\\n'" 2.. history "${opts[@]}" \
             os.setsid()
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
         env = dict(os.environ, HOME=str(self.home), TERM="xterm-256color",
-                   COLORTERM="truecolor", FZF_DEFAULT_OPTS=f"--border --listen={self.ui} --preview-window=hidden",
+                   COLORTERM="truecolor",
+                   FZF_DEFAULT_OPTS=f"--border --listen={self.ui} --preview-window=hidden",
                    PATH=str(ROOT / ".local/bin") + os.pathsep + os.environ["PATH"])
         env.pop("NO_COLOR", None)
         self.process = subprocess.Popen(
@@ -188,8 +190,9 @@ _fzf_search "printf 'id\\tAlpha\\nid\\talpha\\n'" 2.. history "${opts[@]}" \
                 self.wait_for(1)
         self.request("trigger(ctrl-i)")
         self.wait_for(2)
-        self.request("execute-silent(python3 \"$FZF_SEARCH_HELPER\" set-source \"printf 'new\\tALPHA\\n'\")"
-                     "+reload(python3 \"$FZF_SEARCH_HELPER\" query)")
+        self.request(
+            "execute-silent(python3 \"$FZF_SEARCH_HELPER\" set-source \"printf 'new\\tALPHA\\n'\")"
+            "+reload(python3 \"$FZF_SEARCH_HELPER\" query)")
         self.wait_for(1)
 
 
@@ -285,8 +288,9 @@ class Claude(Interactive):
         for name, directory in [("here", str(ROOT)), ("elsewhere", "/elsewhere")]:
             transcript = self.home / "transcripts" / name / "session.md"
             transcript.parent.mkdir(parents=True)
-            transcript.write_text(f"# Session\n\n2026-11-18 12:00 · {directory} · session-{name}\n\n"
-                                  f"## Me · 12:00\n\nGit {name}\n")
+            transcript.write_text(
+                f"# Session\n\n2026-11-18 12:00 · {directory} · session-{name}\n\n"
+                f"## Me · 12:00\n\nGit {name}\n")
         return '''
 claude-transcripts() { print -r -- "$HOME/transcripts" }
 claude() { print -r -- "$*" }

@@ -45,7 +45,8 @@ async function readOrder($: EngineInterface): Promise<Order | undefined> {
   if (path === undefined) {
     return undefined
   }
-  const found = await $.process.run(['rg', '--no-config', '-no', '-e', PATTERN, path]).catch(() => undefined)
+  const found = await $.process.run(['rg', '--no-config', '-no', '-e', PATTERN, path])
+      .catch(() => undefined)
   if (found === undefined || found.exitCode > 1) {
     return undefined
   }
@@ -169,8 +170,10 @@ export const register: Register = on => {
       <Box flexDirection="column">
         {below}
         <Box display="none">
-          <Button key="previous" label="Previous prompt" action="strip:jump3" onPress={() => jump($, false)} />
-          <Button key="next" label="Next prompt" action="strip:jump4" onPress={() => jump($, true)} />
+          <Button key="previous" label="Previous prompt" action="strip:jump3"
+            onPress={() => jump($, false)} />
+          <Button key="next" label="Next prompt" action="strip:jump4"
+            onPress={() => jump($, true)} />
         </Box>
       </Box>
     )

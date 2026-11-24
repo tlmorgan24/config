@@ -24,10 +24,14 @@ my ($from, $prelude, $p_rs, $p_fs, $p_chomp);
 while (@ARGV) {
     my $o = shift @ARGV;
     if    ($o eq '--')        { last }
-    elsif ($o eq '--from')    { $from    = shift @ARGV // die "perlify-gen: --from needs a value\n" }
-    elsif ($o eq '--prelude') { $prelude = shift @ARGV // die "perlify-gen: --prelude needs a value\n" }
-    elsif ($o eq '--p-record-sep') { $p_rs = shift @ARGV // die "perlify-gen: --p-record-sep needs a value\n" }
-    elsif ($o eq '--p-field-sep')  { $p_fs = shift @ARGV // die "perlify-gen: --p-field-sep needs a value\n" }
+    elsif ($o eq '--from')
+        { $from    = shift @ARGV // die "perlify-gen: --from needs a value\n" }
+    elsif ($o eq '--prelude')
+        { $prelude = shift @ARGV // die "perlify-gen: --prelude needs a value\n" }
+    elsif ($o eq '--p-record-sep')
+        { $p_rs = shift @ARGV // die "perlify-gen: --p-record-sep needs a value\n" }
+    elsif ($o eq '--p-field-sep')
+        { $p_fs = shift @ARGV // die "perlify-gen: --p-field-sep needs a value\n" }
     elsif ($o eq '--p-chomp')      { $p_chomp = 1 }
     else                      { die "perlify-gen: unknown option $o\n" }
 }
@@ -52,7 +56,8 @@ sub literal_separator {
             $literal .= chr oct $1; next;
         }
         if ($source =~ s/^([^][\\^\$.|?*+(){}]+)//s) { $literal .= $1; next }
-        die "perlify: -R supports only literal separators; regex features or unsupported escapes in separator\n";
+        die
+            "perlify: -R supports only literal separators; regex features or unsupported escapes in separator\n";
     }
     return $literal;
 }
@@ -153,7 +158,8 @@ sub expand_conditions {
         });
         my @parts = $child->children;
         my @mod = grep {
-            $parts[$_]->isa('PPI::Token::Word') && $parts[$_]->content =~ /^(?:if|unless|for|foreach|while|until)$/ &&
+            $parts[$_]->isa('PPI::Token::Word')
+                && $parts[$_]->content =~ /^(?:if|unless|for|foreach|while|until)$/ &&
             !($parts[$_]->sprevious_sibling && $parts[$_]->sprevious_sibling->content eq '->') &&
             !($parts[$_]->snext_sibling && $parts[$_]->snext_sibling->content eq '=>')
         } 0..$#parts;
@@ -166,7 +172,8 @@ sub expand_conditions {
         $action =~ s/\s+$//;
         $condition =~ s/^\s+|[;\s]+$//g;
         my @condition_parts = grep { $_->significant && $_->content ne ';' } @parts[$at+1..$#parts];
-        $condition = "($condition)" unless @condition_parts == 1 && $condition_parts[0]->isa('PPI::Structure::List');
+        $condition = "($condition)"
+            unless @condition_parts == 1 && $condition_parts[0]->isa('PPI::Structure::List');
         my $source = "$kw $condition { $action; }";
         my $replacement = PPI::Document->new(\$source) or next;
         next unless $replacement->schildren == 1;
@@ -219,7 +226,8 @@ sub layout {
 sub dq {    # double-quoted perl string literal
     my $s = shift;
     $s =~ s/([\\"\$\@])/\\$1/g;
-    $s =~ s{([^\x20-\x7e])}{ $1 eq "\n" ? '\n' : $1 eq "\t" ? '\t' : $1 eq "\r" ? '\r' : sprintf '\x{%x}', ord $1 }ge;
+    $s =~ s{([^\x20-\x7e])}{
+        $1 eq "\n" ? '\n' : $1 eq "\t" ? '\t' : $1 eq "\r" ? '\r' : sprintf '\x{%x}', ord $1 }ge;
     qq{"$s"};
 }
 sub sq {    # single-quoted perl string literal
@@ -236,7 +244,8 @@ sub rs_stmt {
 # --- assemble -------------------------------------------------------------------------------------
 sub single_script {
 my $stage = shift;
-my ($from, $prelude, $p_rs, $p_chomp, $loop, $auto_l, $auto_a, $fs, $inplace, $warn, $feature, $rs, $ors, $body) =
+my ($from, $prelude, $p_rs, $p_chomp, $loop, $auto_l,
+    $auto_a, $fs, $inplace, $warn, $feature, $rs, $ors, $body) =
     @{$stage}{qw(from prelude p_rs p_chomp loop auto_l auto_a fs inplace warn feature rs ors body)};
 my @use = @{$stage->{use}};
 my @lib = @{$stage->{lib}};
@@ -283,7 +292,8 @@ if (defined $p_rs && defined $inplace) {
     if ($separator =~ /[][\\^\$.|?*+(){}]/) {
         # p's regex reader starts its in-place replacement only when it yields a record. Empty files
         # are untouched.
-        push @out, '# Empty files produce no records in p\'s regex reader, so leave them untouched.',
+        push @out,
+            '# Empty files produce no records in p\'s regex reader, so leave them untouched.',
             'if (@ARGV) {', '    @ARGV = grep { !-f $_ || -s _ || !-r _ } @ARGV;',
             '    exit 0 unless @ARGV;', '}';
     }
@@ -299,7 +309,8 @@ if ($loop) {
     }
     push @out, 'LINE: while (<>) {';
     if ($p_chomp) {
-        push @out, '    { my $original_record = $_; chomp; $\\ = substr $original_record, length; }';
+        push @out,
+            '    { my $original_record = $_; chomp; $\\ = substr $original_record, length; }';
     }
     push @out, '    chomp;'                           if $auto_l;
     push @out, "    our \@F = split $split;"         if $auto_a;
@@ -327,7 +338,8 @@ return format_script($script);
 
 sub format_script {
 my ($script, $options) = @_;
-my $document = PPI::Document->new(\$script) or die "perlify-gen: could not parse generated script\n";
+my $document = PPI::Document->new(\$script)
+    or die "perlify-gen: could not parse generated script\n";
 expand_conditions($document) unless $options && $options->{keep_modifiers};
 layout($document, 0);
 return $document->serialize;

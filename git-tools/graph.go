@@ -41,13 +41,13 @@ type row struct {
 
 // preview draws the history as it will be once rebased.
 type preview struct {
-	dir     string            // Temporary object directory for the copies
+	dir string // Temporary object directory for the copies
 	// Environment that has git read the copies alongside the repository's objects
-	env     []string
-	sha256  bool              // Whether the repository names objects by SHA-256 rather than SHA-1
-	now     int64             // Commit time of the copies, so git shows them above everything else
+	env    []string
+	sha256 bool  // Whether the repository names objects by SHA-256 rather than SHA-1
+	now    int64 // Commit time of the copies, so git shows them above everything else
 	// How `git log --decorate` shows HEAD (e.g. "HEAD -> main"), to move it to the copies
-	head    string
+	head string
 	// `git log` options to leave out HEAD and its branch, which the copies replace
 	exclude []string
 	raw     map[string][]byte // Each entry's commit object by hash, as fetched from git
@@ -97,9 +97,16 @@ func (v *preview) rows(p *plan, limit int) ([]row, bool, error) {
 	moves := p.moves(size)
 	// Leave red and blue out of the colours git draws the branches in, as they mean drop and HEAD's
 	// branch here.
-	args := []string{"-c", "log.graphColors=#a6e3a1,#f9e2af,#cba6f7,#fab387,#94e2d5,#f5c2e7", "log", "--graph",
-		"--color=always", "--no-show-signature", "--format=%x00%H%x00%h%x00%D%x00%s%x00%P",
-		fmt.Sprintf("--max-count=%d", limit)}
+	args := []string{
+		"-c",
+		"log.graphColors=#a6e3a1,#f9e2af,#cba6f7,#fab387,#94e2d5,#f5c2e7",
+		"log",
+		"--graph",
+		"--color=always",
+		"--no-show-signature",
+		"--format=%x00%H%x00%h%x00%D%x00%s%x00%P",
+		fmt.Sprintf("--max-count=%d", limit),
+	}
 	copies := map[string]int{} // Index of the entry each copy (or kept commit) is of, by its hash
 	lost := map[string]bool{}
 	if size > 0 {
@@ -110,7 +117,11 @@ func (v *preview) rows(p *plan, limit int) ([]row, bool, error) {
 		if moves {
 			// HEAD's old commits stay in the list, to show where the rebase takes them from, so
 			// find out which of them nothing will reach once HEAD's branch is on the copies.
-			lostArgs := append(append([]string{"rev-list", "HEAD", "--not"}, v.exclude...), "--all", tip)
+			lostArgs := append(
+				append([]string{"rev-list", "HEAD", "--not"}, v.exclude...),
+				"--all",
+				tip,
+			)
 			out, err := gitWith(v.env, lostArgs...)
 			if err != nil {
 				return nil, false, err
@@ -154,8 +165,15 @@ func (v *preview) rows(p *plan, limit int) ([]row, bool, error) {
 			continue // Can't happen, as no field can contain NUL.
 		}
 		commits++
-		r := row{graph: graph, hash: fields[0], short: fields[1], refs: fields[2], subject: fields[3], entry: -1,
-			lost: lost[fields[0]]}
+		r := row{
+			graph:   graph,
+			hash:    fields[0],
+			short:   fields[1],
+			refs:    fields[2],
+			subject: fields[3],
+			entry:   -1,
+			lost:    lost[fields[0]],
+		}
 		if i, ok := copies[r.hash]; ok {
 			r.kind, r.entry, r.hash, r.short = copied, i, p.entries[i].hash, p.entries[i].short
 			// Only a kept commit has any, which other branches still point at.
@@ -180,7 +198,8 @@ func (v *preview) rows(p *plan, limit int) ([]row, bool, error) {
 		}
 		if onBranch {
 			r.graph = recolourFirst(r.graph, branchLine)
-			onBranch = fields[4] != "" || !strings.HasPrefix(escapeSeq.ReplaceAllString(r.graph, ""), "*")
+			onBranch = fields[4] != "" ||
+				!strings.HasPrefix(escapeSeq.ReplaceAllString(r.graph, ""), "*")
 		}
 		rows = append(rows, r)
 	}

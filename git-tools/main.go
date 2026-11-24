@@ -58,7 +58,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: rebase [--onto <newbase>] [<upstream>]")
 		os.Exit(2)
 	}
-	status, err := run("rebase", func(h *history, p *plan) error { return h.preset(p, onto, upstream) })
+	status, err := run(
+		"rebase",
+		func(h *history, p *plan) error { return h.preset(p, onto, upstream) },
+	)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "rebase:", err)
 		os.Exit(1)
@@ -126,7 +129,9 @@ func checkRepo(verb string) error {
 			return err
 		}
 		if _, err := os.Stat(strings.TrimSpace(path)); err == nil {
-			return errors.New("a rebase is already in progress (finish it with git rebase --continue or --abort)")
+			return errors.New(
+				"a rebase is already in progress (finish it with git rebase --continue or --abort)",
+			)
 		}
 	}
 	return nil
@@ -174,7 +179,11 @@ func (h *history) preset(p *plan, onto, upstream string) error {
 		// The same as no --onto, so it's a base that stops the rebase.
 		return checkPreset(p, "base", base)
 	case i >= 0 && i < n:
-		return fmt.Errorf("can't rebase onto %s, as it's one of the commits after %s", onto, upstream)
+		return fmt.Errorf(
+			"can't rebase onto %s, as it's one of the commits after %s",
+			onto,
+			upstream,
+		)
 	}
 	p.setCutoff(stop.hash)
 	return checkPreset(p, "cutoff", stop)
@@ -248,7 +257,11 @@ func newHistory() (*history, error) {
 func (h *history) fill(p *plan, n int) error {
 	for !p.complete && len(p.entries) < n {
 		count := max(pageSize, n-len(p.entries))
-		commits, err := logCommits(fmt.Sprintf("--skip=%d", len(p.entries)), fmt.Sprintf("--max-count=%d", count), "HEAD")
+		commits, err := logCommits(
+			fmt.Sprintf("--skip=%d", len(p.entries)),
+			fmt.Sprintf("--max-count=%d", count),
+			"HEAD",
+		)
 		if err != nil {
 			return err
 		}
@@ -263,7 +276,10 @@ func (h *history) fill(p *plan, n int) error {
 func logCommits(args ...string) ([]commit, error) {
 	// Separate fields with NUL, which can't appear in any of them, and commits with newlines (%s is
 	// one line).
-	out, err := git(append([]string{"log", "--first-parent", "--format=%H%x00%h%x00%P%x00%D%x00%s"}, args...)...)
+	out, err := git(
+		append(
+			[]string{"log", "--first-parent", "--format=%H%x00%h%x00%P%x00%D%x00%s"},
+			args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -273,8 +289,13 @@ func logCommits(args ...string) ([]commit, error) {
 		if len(fields) != 5 {
 			continue // Only the empty line of an empty result, so nothing is lost.
 		}
-		c := commit{hash: fields[0], short: fields[1], parents: len(strings.Fields(fields[2])), refs: fields[3],
-			subject: fields[4]}
+		c := commit{
+			hash:    fields[0],
+			short:   fields[1],
+			parents: len(strings.Fields(fields[2])),
+			refs:    fields[3],
+			subject: fields[4],
+		}
 		commits = append(commits, c)
 	}
 	return commits, nil

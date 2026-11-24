@@ -8,15 +8,20 @@ function harness() {
   const context = { module: { exports: {} } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "engine.js"), "utf8"), context);
   const calls = [];
-  const language = { scanner: "python", blockComments: false, width: 100, tabWidth: 4, minColWidth: 30, tableGap: 2 };
+  const language = { scanner: "python", blockComments: false, width: 100, tabWidth: 4,
+    minColWidth: 30, tableGap: 2 };
   const languages = { python: language };
-  const worker = { run: (key, request) => new Promise((resolve, reject) => calls.push({ key, request, resolve, reject })) };
-  const engine = new context.module.exports.CommentEngine(worker, (doc) => languages[doc.languageId]);
+  const worker = { run: (key, request) =>
+    new Promise((resolve, reject) => calls.push({ key, request, resolve, reject })) };
+  const engine = new context.module.exports.CommentEngine(worker,
+    (doc) => languages[doc.languageId]);
   const document = { languageId: "python", version: 1, getText: () => "# hello" };
-  return { engine, document, language, languages, calls, blocks: (value) => { languages.python = { ...languages.python, blockComments: value }; } };
+  return { engine, document, language, languages, calls,
+    blocks: (value) => { languages.python = { ...languages.python, blockComments: value }; } };
 }
 
-test("actions reuse analysis for one document version; live uses a separate queue slot", async () => {
+test("actions reuse analysis for one document version; " +
+  "live uses a separate queue slot", async () => {
   const h = harness();
   const a = h.engine.analyze(h.document, { tabSize: 2 });
   const b = h.engine.analyze(h.document, { tabSize: 2 });
@@ -69,7 +74,8 @@ test("block preference and tab width participate in the analysis cache", async (
 
 });
 
-test("helper errors can be retried and unsupported languages never serialize a document", async () => {
+test("helper errors can be retried and unsupported languages " +
+  "never serialize a document", async () => {
   const h = harness();
   const a = h.engine.analyze(h.document);
   h.calls[0].resolve({ error: "failed" });
@@ -83,7 +89,8 @@ test("helper errors can be retried and unsupported languages never serialize a d
   assert.equal(h.calls.length, 2);
 });
 
-test("actions analyze only selected regions and reuse the result while moving inside them", async () => {
+test("actions analyze only selected regions and reuse the result " +
+  "while moving inside them", async () => {
   const h = harness();
   const first = h.engine.analyze(h.document, {}, [2]);
   assert.deepEqual(Array.from(h.calls[0].request.lines), [2]);

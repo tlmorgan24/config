@@ -266,11 +266,11 @@ func randomHex(n int) string {
 
 // command is a command that has started, whose output is being captured.
 type command struct {
-	id          int64 // Row id, only touched by the writer goroutine
-	started     time.Time
-	typedAt     int64 // Value of `typed` when the command started
-	output      []byte
-	truncated   bool
+	id        int64 // Row id, only touched by the writer goroutine
+	started   time.Time
+	typedAt   int64 // Value of `typed` when the command started
+	output    []byte
+	truncated bool
 	// zsh has started drawing the prompt; wait for precmd's end marker to save the status.
 	outputEnded bool
 }
@@ -316,8 +316,13 @@ func (w *writer) submit(job func()) {
 func (w *writer) start(dir, cmdline string) *command {
 	c := &command{started: time.Now(), typedAt: typed.Load()}
 	w.submit(func() {
-		res, err := w.db.Exec(`INSERT INTO commands (session, started, dir, command) VALUES (?, ?, ?, ?)`,
-			w.session, unixSeconds(c.started), dir, cmdline)
+		res, err := w.db.Exec(
+			`INSERT INTO commands (session, started, dir, command) VALUES (?, ?, ?, ?)`,
+			w.session,
+			unixSeconds(c.started),
+			dir,
+			cmdline,
+		)
 		if err != nil {
 			logger.Printf("saving command: %v", err)
 			return
@@ -347,8 +352,16 @@ func (w *writer) finish(c *command, status *int) {
 		if status != nil {
 			st = sql.NullInt64{Int64: int64(*status), Valid: true}
 		}
-		_, err := w.db.Exec(`UPDATE commands SET ended = ?, status = ?, output = ?, output_plain = ?, interactive = ?, truncated = ? WHERE id = ?`,
-			unixSeconds(ended), st, colored, plain, interactive, truncated, c.id)
+		_, err := w.db.Exec(
+			`UPDATE commands SET ended = ?, status = ?, output = ?, output_plain = ?, interactive = ?, truncated = ? WHERE id = ?`,
+			unixSeconds(ended),
+			st,
+			colored,
+			plain,
+			interactive,
+			truncated,
+			c.id,
+		)
 		if err != nil {
 			logger.Printf("saving output: %v", err)
 		}

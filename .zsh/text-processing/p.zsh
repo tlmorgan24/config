@@ -73,7 +73,8 @@ p() {
 
   if (( !regex )); then
     PRS_RS=$rs PRS_FS=$fs PRS_L=$nl perl -n "${flags[@]}" -e '
-BEGIN { $/ = length $ENV{PRS_RS} ? $ENV{PRS_RS} : undef; ($PRS::FS = $ENV{PRS_FS}) =~ s{^/(.*)/$}{$1}s }
+BEGIN { $/ = length $ENV{PRS_RS} ? $ENV{PRS_RS} : undef;
+    ($PRS::FS = $ENV{PRS_FS}) =~ s{^/(.*)/$}{$1}s }
 # Put back exactly what chomp removed.
 if ($ENV{PRS_L}) { my $o = $_; chomp; $\ = substr $o, length }
 '"$split" -e "$prelude" -e "$1" -e "$endfix" "${@:2}"
@@ -124,7 +125,8 @@ BEGIN {
   sub commit {  # Return false, with a warning, if the file could not be replaced.
     return 1 unless defined $tmp;
     my $t = $tmp; undef $tmp;
-    my $ok = close(OUT) && (!length $ENV{PRS_BAK} || rename $orig, $orig . $ENV{PRS_BAK}) && rename $t, $orig;
+    my $ok = close(OUT) && (!length $ENV{PRS_BAK} || rename $orig, $orig . $ENV{PRS_BAK})
+        && rename $t, $orig;
     unless ($ok) { warn "p: cannot replace $orig: $!\n"; unlink $t }
     return $ok;
   }
@@ -137,7 +139,8 @@ if ($ARGV ne $PRS::cur) {
   if ($ENV{PRS_IP} && $ARGV ne "-") {
     PRS::commit() or exit 2;
     my $t = "$ARGV.prs$$";
-    sysopen PRS::OUT, $t, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() or die "p: cannot create $t: $!\n";
+    sysopen PRS::OUT, $t, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL()
+        or die "p: cannot create $t: $!\n";
     # Only once created, so the END block never removes an existing file.
     ($PRS::orig, $PRS::tmp) = ($ARGV, $t);
     chmod((stat $ARGV)[2] & 07777, $t);

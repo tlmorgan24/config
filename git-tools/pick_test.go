@@ -115,14 +115,16 @@ func TestPick(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := back("side")
-	if err == nil || !strings.Contains(err.Error(), "back to") || !strings.Contains(err.Error(), "neither is below") {
+	if err == nil || !strings.Contains(err.Error(), "back to") ||
+		!strings.Contains(err.Error(), "neither is below") {
 		t.Fatalf("picking back across branches gave %v", err)
 	}
 
 	// The current branch's commits are already there to cherry-pick.
 	err = pick("main~1", "reword")
-	if err == nil || !strings.Contains(err.Error(), "can't reword") || !strings.HasSuffix(err.Error(),
-		", as the current branch already has it") {
+	if err == nil || !strings.Contains(err.Error(), "can't reword") ||
+		!strings.HasSuffix(err.Error(),
+			", as the current branch already has it") {
 		t.Fatalf("picking from main gave %v", err)
 	}
 }
@@ -145,7 +147,8 @@ func TestCherryChecks(t *testing.T) {
 
 	p = newPlan(true)
 	p.cherry = true
-	if _, err := p.todo(p.size()); err == nil || !strings.Contains(err.Error(), "no commits are picked") {
+	if _, err := p.todo(p.size()); err == nil ||
+		!strings.Contains(err.Error(), "no commits are picked") {
 		t.Errorf("empty todo gave %v", err)
 	}
 }

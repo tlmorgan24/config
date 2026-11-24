@@ -18,7 +18,10 @@ func javascriptRegionsJSX(source []byte) []commentformat.Region {
 
 func javascriptScanRegions(source []byte, jsx bool) []commentformat.Region {
 	comments, blocks := javascriptScan(source, jsx)
-	return commentformat.MergeRegions(commentformat.LineRegions(comments, commentformat.Style{Prefix: "//"}), blocks)
+	return commentformat.MergeRegions(
+		commentformat.LineRegions(comments, commentformat.Style{Prefix: "//"}),
+		blocks,
+	)
 }
 
 type javascriptExpression struct {
@@ -47,13 +50,19 @@ func javascriptJsxStart(line string, column int) bool {
 }
 
 func javascriptIdentifierStart(char byte) bool {
-	return char == '_' || char == '$' || char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= 0x80
+	return char == '_' || char == '$' || char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' ||
+		char >= 0x80
 }
 
-func javascriptBlockRegion(lines []string, first, last, start, end int, closed, jsx bool) commentformat.Region {
+func javascriptBlockRegion(
+	lines []string,
+	first, last, start, end int,
+	closed, jsx bool,
+) commentformat.Region {
 	firstLine := strings.TrimSuffix(strings.TrimSuffix(lines[first], "\n"), "\r")
 	lastLine := strings.TrimSuffix(strings.TrimSuffix(lines[last], "\n"), "\r")
-	container := jsx && strings.TrimSpace(firstLine[:start]) == "{" && (!closed || strings.TrimSpace(lastLine[end:]) == "}")
+	container := jsx && strings.TrimSpace(firstLine[:start]) == "{" &&
+		(!closed || strings.TrimSpace(lastLine[end:]) == "}")
 	return commentformat.BlockRegion(lines, first, last, start, end, closed, container)
 }
 
@@ -78,7 +87,18 @@ func javascriptScan(source []byte, jsx bool) ([]commentformat.Comment, []comment
 			if blockComment {
 				if column+1 < len(line) && line[column:column+2] == "*/" {
 					blockComment = false
-					blocks = append(blocks, javascriptBlockRegion(lines, blockLine, lineNumber, blockColumn, column+2, true, jsx))
+					blocks = append(
+						blocks,
+						javascriptBlockRegion(
+							lines,
+							blockLine,
+							lineNumber,
+							blockColumn,
+							column+2,
+							true,
+							jsx,
+						),
+					)
 					column++
 				}
 				continue
@@ -106,7 +126,15 @@ func javascriptScan(source []byte, jsx bool) ([]commentformat.Comment, []comment
 					continue
 				}
 				if char == '{' {
-					expressions = append(expressions, javascriptExpression{braces: 1, resume: 't', closing: jsxClosing, selfClosing: jsxSelfClosing})
+					expressions = append(
+						expressions,
+						javascriptExpression{
+							braces:      1,
+							resume:      't',
+							closing:     jsxClosing,
+							selfClosing: jsxSelfClosing,
+						},
+					)
 					jsxTag, regexAllowed = false, true
 					continue
 				}
@@ -214,7 +242,17 @@ func javascriptScan(source []byte, jsx bool) ([]commentformat.Comment, []comment
 						column++
 					}
 					switch line[start : column+1] {
-					case "return", "throw", "case", "delete", "typeof", "void", "new", "in", "of", "yield", "await":
+					case "return",
+						"throw",
+						"case",
+						"delete",
+						"typeof",
+						"void",
+						"new",
+						"in",
+						"of",
+						"yield",
+						"await":
 						regexAllowed = true
 					default:
 						regexAllowed = false
@@ -243,7 +281,10 @@ func javascriptScan(source []byte, jsx bool) ([]commentformat.Comment, []comment
 	if blockComment {
 		last := len(lines) - 1
 		line := strings.TrimSuffix(strings.TrimSuffix(lines[last], "\n"), "\r")
-		blocks = append(blocks, javascriptBlockRegion(lines, blockLine, last, blockColumn, len(line), false, jsx))
+		blocks = append(
+			blocks,
+			javascriptBlockRegion(lines, blockLine, last, blockColumn, len(line), false, jsx),
+		)
 	}
 	return comments, blocks
 }

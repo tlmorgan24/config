@@ -18,7 +18,8 @@
         "wrapSelect.markupLanguages": {
           "type": "array",
           "items": { "type": "string" },
-          "default": ["html", "xml", "xsl", "svg", "vue", "svelte", "astro", "javascriptreact", "typescriptreact", "php", "handlebars", "razor"],
+          "default": ["html", "xml", "xsl", "svg", "vue", "svelte",
+            "astro", "javascriptreact", "typescriptreact", "php", "handlebars", "razor"],
           "scope": "resource",
           "description": "Language IDs in which element contents between an opening tag's > and a closing tag's < are wrapping punctuation."
         }

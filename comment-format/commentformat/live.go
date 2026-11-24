@@ -41,7 +41,14 @@ type TextSpan struct {
 // Live reuses the document formatter's scanner and renderer, but touches only the block containing
 // cursor. Code, directives, trailing comments and empty comments are never rewritten. A protected
 // line starts a new editing segment.
-func Live(source string, comments []Comment, style Style, options Options, cursor Position, protected []int) *LiveResult {
+func Live(
+	source string,
+	comments []Comment,
+	style Style,
+	options Options,
+	cursor Position,
+	protected []int,
+) *LiveResult {
 	lines := strings.Split(source, "\n")
 	for i := range lines {
 		lines[i] = strings.TrimSuffix(lines[i], "\r")
@@ -84,7 +91,11 @@ func Live(source string, comments []Comment, style Style, options Options, curso
 			prefix := indent + style.Prefix
 			column := byteColumn(lines[cursor.Line], cursor.Character)
 			// Editing indentation or a comment marker must not trigger normalization.
-			if column < len(prefix)+len(leadingSpace(strings.TrimPrefix(lines[cursor.Line], prefix))) {
+			if column < len(
+				prefix,
+			)+len(
+				leadingSpace(strings.TrimPrefix(lines[cursor.Line], prefix)),
+			) {
 				return result
 			}
 			// A single-row table is most likely half-typed or a stray double space inside a
@@ -119,7 +130,8 @@ func Live(source string, comments []Comment, style Style, options Options, curso
 						}
 						text = strings.TrimPrefix(text, b.marker)
 						// A bare standard marker has a synthesized trailing space.
-						if len(b.words) > 0 && strings.TrimSpace(text) == strings.TrimSpace(b.marker) {
+						if len(b.words) > 0 &&
+							strings.TrimSpace(text) == strings.TrimSpace(b.marker) {
 							continue
 						}
 					}
@@ -141,7 +153,13 @@ func Live(source string, comments []Comment, style Style, options Options, curso
 			replacement := part.render(prefix, displayWidth(prefix, options), options)
 			first, last = c.Line+lo, c.Line+hi
 			original := lines[first : last+1]
-			replacement, mapped, ok := liveCursor(original, replacement, prefix, Position{cursor.Line - first, cursor.Character}, b.kind != kTable)
+			replacement, mapped, ok := liveCursor(
+				original,
+				replacement,
+				prefix,
+				Position{cursor.Line - first, cursor.Character},
+				b.kind != kTable,
+			)
 			if !ok {
 				return result
 			}
@@ -193,7 +211,12 @@ func liveText(lines []string, prefix string) (string, []liveChar) {
 	return text, chars
 }
 
-func liveCursor(original, replacement []string, prefix string, cursor Position, preserveGap bool) ([]string, Position, bool) {
+func liveCursor(
+	original, replacement []string,
+	prefix string,
+	cursor Position,
+	preserveGap bool,
+) ([]string, Position, bool) {
 	before, oldChars := liveText(original, prefix)
 	after, newChars := liveText(replacement, prefix)
 	if len(oldChars) != len(newChars) {

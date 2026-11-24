@@ -39,7 +39,9 @@ const strip = (text: string) => text.replaceAll(ZWSP, '')
 // submitted.
 async function putBack($: EngineInterface, texts: string[]) {
   const box = await $.prompt.read()
-  await $.prompt.fill({ text: [strip(box.text), ...texts].filter(text => text.trim() !== '').join('\n\n') })
+  await $.prompt.fill({
+    text: [strip(box.text), ...texts].filter(text => text.trim() !== '').join('\n\n')
+  })
   $.ui.toast(
     texts.length === 1
       ? 'Held message put back in the prompt box'
@@ -192,7 +194,8 @@ export const register: Register = on => {
   })
 
   on('prompt.change', async ($, e, next) => {
-    if (pending !== null && e.origin.kind === 'engine' && strip(e.text).trim() === pending.text.trim()) {
+    if (pending !== null && e.origin.kind === 'engine'
+      && strip(e.text).trim() === pending.text.trim()) {
       const { replacement } = pending
       pending = null
       await $.prompt.fill({ text: replacement })

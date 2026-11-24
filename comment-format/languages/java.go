@@ -9,7 +9,15 @@ import (
 )
 
 func javaRegions(source []byte) []cf.Region {
-	return scan.Code(source, scan.Options{LineComments: true, DocumentationLines: true, Transform: javaTranslate, Literal: javaLiteral})
+	return scan.Code(
+		source,
+		scan.Options{
+			LineComments:       true,
+			DocumentationLines: true,
+			Transform:          javaTranslate,
+			Literal:            javaLiteral,
+		},
+	)
 }
 func javaLiteral(c *scan.Scanner, i int) int {
 	if strings.HasPrefix(c.Text[i:], "\"\"\"") {

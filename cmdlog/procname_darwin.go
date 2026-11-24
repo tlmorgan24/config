@@ -16,7 +16,8 @@ func foregroundName(ptmx *os.File) string {
 		return ""
 	}
 	pgrp, ioctlErr := 0, error(nil)
-	if err := conn.Control(func(fd uintptr) { pgrp, ioctlErr = unix.IoctlGetInt(int(fd), unix.TIOCGPGRP) }); err != nil || ioctlErr != nil {
+	if err := conn.Control(func(fd uintptr) { pgrp, ioctlErr = unix.IoctlGetInt(int(fd), unix.TIOCGPGRP) }); err != nil ||
+		ioctlErr != nil {
 		return ""
 	}
 	// The process group leader, i.e. the command started

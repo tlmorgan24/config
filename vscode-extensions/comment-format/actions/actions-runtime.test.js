@@ -27,20 +27,31 @@ function harness() {
     getText() { return this.text; },
     get lineCount() { return this.text.split("\n").length; },
     lineAt(i) { return { text: this.text.split("\n")[i] }; },
-    offsetAt(p) { return this.text.split("\n").slice(0, p.line).reduce((n, s) => n + s.length + 1, p.character); },
-    positionAt(n) { const lines = this.text.slice(0, n).split("\n"); return new Position(lines.length - 1, lines.at(-1).length); },
+    offsetAt(p) {
+      return this.text.split("\n").slice(0, p.line).reduce((n, s) => n + s.length + 1, p.character);
+    },
+    positionAt(n) {
+      const lines = this.text.slice(0, n).split("\n");
+      return new Position(lines.length - 1, lines.at(-1).length);
+    },
   };
   const commands = {}, fallbacks = [];
   const editor = {
-    document, options: { tabSize: 4 }, selections: [new Selection(new Position(0, 10), new Position(0, 10))],
+    document, options: { tabSize: 4 },
+    selections: [new Selection(new Position(0, 10), new Position(0, 10))],
     get selection() { return this.selections[0]; },
     set selection(value) { this.selections = [value]; },
     async edit(build) {
       const edits = [];
-      build({ replace: (range, text) => edits.push({ start: document.offsetAt(range.start), end: document.offsetAt(range.end), text }) });
+      build({
+        replace: (range, text) => edits.push({
+          start: document.offsetAt(range.start), end: document.offsetAt(range.end), text,
+        }),
+      });
       let cursor = document.offsetAt(this.selection.active);
       for (const edit of edits.sort((a, b) => b.start - a.start)) {
-        document.text = document.text.slice(0, edit.start) + edit.text + document.text.slice(edit.end);
+        document.text = document.text.slice(0, edit.start) + edit.text
+          + document.text.slice(edit.end);
         if (edit.end <= cursor) cursor += edit.text.length - (edit.end - edit.start);
       }
       document.version++;
@@ -53,7 +64,8 @@ function harness() {
   const vscode = {
     Position, Selection, Range, EndOfLine: { CRLF: 2 }, window: {
       activeTextEditor: editor,
-      onDidChangeTextEditorSelection: event("selection"), onDidChangeActiveTextEditor: event("editor"),
+      onDidChangeTextEditorSelection: event("selection"),
+        onDidChangeActiveTextEditor: event("editor"),
     },
     workspace: {
       getConfiguration: () => ({ get: (_key, fallback) => fallback }),
@@ -134,7 +146,8 @@ test("Tab uses commentFormat.indentSize and repeated Tab indents again", async (
   assert.equal(h.document.text, "#       ");
 });
 
-for (const reason of ["ordinary text", "selection", "multiple cursors", "disabled", "stale analysis"]) {
+for (const reason of ["ordinary text", "selection", "multiple cursors",
+  "disabled", "stale analysis"]) {
   test(`Tab falls back to the editor for ${reason}`, async () => {
     const h = harness();
     h.setText(reason === "ordinary text" ? "# text" : "# - ");
@@ -149,23 +162,29 @@ for (const reason of ["ordinary text", "selection", "multiple cursors", "disable
       h.setText("# changed"); release(); await command;
     } else await h.tab();
     assert.deepEqual(h.fallbacks, ["tab"]);
-    assert.equal(h.document.text, reason === "stale analysis" ? "# changed" : reason === "ordinary text" ? "# text" : "# - ");
+    assert.equal(h.document.text,
+      reason === "stale analysis" ? "# changed" : reason === "ordinary text" ? "# text" : "# - ");
   });
 }
 
-test("Tab's keybinding respects completion, snippets, focus navigation, and the actions setting", () => {
+test("Tab's keybinding respects completion, snippets, focus " +
+  "navigation, and the actions setting", () => {
   const manifest = require("../package.json");
-  assert.ok(manifest.contributes.commands.some((command) => command.command === "commentFormat.tab"));
-  const binding = manifest.contributes.keybindings.find((binding) => binding.command === "commentFormat.tab");
+  assert.ok(manifest.contributes.commands.some(
+    (command) => command.command === "commentFormat.tab"));
+  const binding = manifest.contributes.keybindings.find(
+    (binding) => binding.command === "commentFormat.tab");
   assert.equal(binding.key, "tab");
-  for (const condition of ["editorTextFocus", "!editorTabMovesFocus", "!suggestWidgetVisible", "!inlineSuggestionVisible", "!inSnippetMode", "commentFormat.actionsEnabled"]) {
+  for (const condition of ["editorTextFocus", "!editorTabMovesFocus", "!suggestWidgetVisible",
+    "!inlineSuggestionVisible", "!inSnippetMode", "commentFormat.actionsEnabled"]) {
     assert.ok(binding.when.split(" && ").includes(condition));
   }
 });
 
 for (const marker of ["name: ", "name - ", ""]) {
   for (const action of ["enter", "backspace"]) {
-    test(`${action} immediately after Enter handles an untouched ${JSON.stringify(marker)} item`, async () => {
+    test(`${action} immediately after Enter handles an untouched ${JSON.stringify(marker)} item`,
+      async () => {
       const h = harness();
       const initial = `# intro:\n#   * choices:\n#       ${marker}last item`;
       h.setText(initial);
@@ -178,9 +197,11 @@ for (const marker of ["name: ", "name - ", ""]) {
   }
 }
 
-test("successive Enter presses exit manual and traditional parents one level at a time", async () => {
+test("successive Enter presses exit manual and traditional parents " +
+  "one level at a time", async () => {
   const h = harness();
-  const initial = "# intro:\n#   8. outer:\n#         name: choices:\n#                     last item";
+  const initial = "# intro:\n#   8. outer:\n#         name: choices:" +
+    "\n#                     last item";
   h.setText(initial);
   await h.enter();
   assert.equal(h.document.text, initial + "\n#                     ");
@@ -205,7 +226,8 @@ test("Backspace can dedent a manual item produced by exiting a traditional list"
 });
 
 for (const action of ["enter", "backspace"]) {
-  for (const invalidate of ["existing blank", "cursor away and back", "typed then deleted", "undo redo", "editor switch", "settings", "close"]) {
+  for (const invalidate of ["existing blank", "cursor away and back", "typed then deleted",
+    "undo redo", "editor switch", "settings", "close"]) {
     test(`${action} uses ordinary behavior after ${invalidate}`, async () => {
       const h = harness();
       const initial = "# intro:\n#   * choices:\n#       name: last item";
@@ -225,7 +247,8 @@ for (const action of ["enter", "backspace"]) {
         else h.handlers.close(h.document);
       }
       await h[action]();
-      assert.equal(h.document.text, initial + "\n#       " + (action === "enter" ? "\n#       " : ""));
+      assert.equal(h.document.text,
+        initial + "\n#       " + (action === "enter" ? "\n#       " : ""));
       assert.deepEqual(h.fallbacks, action === "backspace" ? ["deleteLeft"] : []);
       if (action === "enter") {
         // An ordinary blank-line Enter must not re-arm the temporary behavior.
@@ -291,9 +314,11 @@ test("navigation during analysis cancels the temporary Backspace behavior", asyn
 });
 
 for (const command of ["enter", "backspace"]) {
-  test(`spaced own-line items retain immediate ${command} behavior after a two-line insertion`, async () => {
+  test(`spaced own-line items retain immediate ${command} behavior after a two-line insertion`,
+    async () => {
     const h = harness();
-    const initial = "# * choices:\n#     item1\n#       description one\n#\n#     item2\n#       description two";
+    const initial =
+      "# * choices:\n#     item1\n#       description one\n#\n#     item2\n#       description two";
     h.setText(initial);
     await h.enter();
     assert.equal(h.document.text, initial + "\n#\n#     ");
@@ -306,7 +331,8 @@ for (const command of ["enter", "backspace"]) {
 
 test("Enter uses the VS Code indentation preference for the document's language", async () => {
   const manifest = require("../package.json");
-  assert.equal(manifest.contributes.configuration.properties["commentFormat.indentSize"].scope, "language-overridable");
+  assert.equal(manifest.contributes.configuration.properties["commentFormat.indentSize"].scope,
+    "language-overridable");
   const indentSizes = { python: 4, shellscript: 6 };
   for (const [languageId, indentSize] of Object.entries(indentSizes)) {
     const h = harness();
@@ -315,7 +341,8 @@ test("Enter uses the VS Code indentation preference for the document's language"
     h.vscode.workspace.getConfiguration = (section, scope) => {
       assert.equal(section, "commentFormat");
       assert.equal(scope.languageId, languageId);
-      return { get: (key, fallback) => key === "indentSize" ? indentSizes[scope.languageId] : fallback };
+      return { get: (key, fallback) =>
+        key === "indentSize" ? indentSizes[scope.languageId] : fallback };
     };
     await h.enter();
     assert.equal(h.document.text, "# choices:\n# " + " ".repeat(indentSize));
@@ -333,7 +360,9 @@ for (const [language, initial, restored, remaining] of [
   ["python", "#\tintro:", "#\t", []],
 ]) {
   for (const extraEnters of [0, 1, 2]) {
-    test(`Backspace cancels colon indentation after ${extraEnters} blank lines: ${JSON.stringify(initial)}`, async () => {
+    test(`Backspace cancels colon indentation after ${extraEnters} blank lines: ` +
+      `${JSON.stringify(initial)}`,
+      async () => {
       const h = harness();
       h.document.languageId = language;
       h.setText(initial);
@@ -343,12 +372,14 @@ for (const [language, initial, restored, remaining] of [
       for (let i = 0; i < extraEnters; i++) await h.enter();
       assert.equal(h.document.text, initial + ("\n" + indented).repeat(extraEnters + 1));
       await h.backspace();
-      assert.equal(h.document.text, initial + ("\n" + indented).repeat(extraEnters) + "\n" + restored);
+      assert.equal(h.document.text,
+        initial + ("\n" + indented).repeat(extraEnters) + "\n" + restored);
       assert.equal(h.editor.selection.active.character, restored.length);
       assert.deepEqual(h.fallbacks, []);
       for (const column of remaining) {
         await h.backspace();
-        assert.equal(h.document.text, initial + ("\n" + indented).repeat(extraEnters) + "\n" + column);
+        assert.equal(h.document.text,
+          initial + ("\n" + indented).repeat(extraEnters) + "\n" + column);
         assert.equal(h.editor.selection.active.character, column.length);
         assert.deepEqual(h.fallbacks, []);
       }
@@ -358,7 +389,8 @@ for (const [language, initial, restored, remaining] of [
   }
 }
 
-test("Backspace after a colon cancels reused deeper indentation before existing content", async () => {
+test("Backspace after a colon cancels reused deeper indentation " +
+  "before existing content", async () => {
   const h = harness();
   h.setText("# intro:\n#         existing content");
   h.move("# intro:".length);
@@ -371,7 +403,8 @@ test("Backspace after a colon cancels reused deeper indentation before existing 
 const listMarkers = ["* ", "- ", "9. ", "9) ", "(9) ", "name: ", "name - ", ""];
 for (const parent of listMarkers.filter(Boolean)) {
   for (const child of listMarkers) {
-    test(`repeated Backspace exits ${JSON.stringify(child)} inside ${JSON.stringify(parent)}`, async () => {
+    test(`repeated Backspace exits ${JSON.stringify(child)} inside ${JSON.stringify(parent)}`,
+      async () => {
       const h = harness();
       const initial = `# intro:\n#   ${parent}choices:\n#             ${child}last item`;
       h.setText(initial); await h.enter();
@@ -391,7 +424,9 @@ for (const parent of listMarkers.filter(Boolean)) {
 for (const label of ["Name", "name:", "name -"]) {
   test(`own-line ${label} traverses every parent column`, async () => {
     const h = harness();
-    const initial = `# intro:\n#   * outer:\n#         options: choices:\n#                     ${label}\n#                       description`;
+    const initial =
+      `# intro:\n#   * outer:\n#         options: choices:` +
+        `\n#                     ${label}\n#                       description`;
     h.setText(initial); await h.enter();
     for (const width of [9, 3, 1]) {
       await h.backspace();
@@ -421,7 +456,8 @@ test("traditional markers can begin successive exits without being created by En
   h.setText(initial);
   for (const width of [12, 5, 1]) {
     await h.backspace();
-    assert.equal(h.document.text, initial.slice(0, initial.lastIndexOf("\n") + 1) + "#" + " ".repeat(width));
+    assert.equal(h.document.text,
+      initial.slice(0, initial.lastIndexOf("\n") + 1) + "#" + " ".repeat(width));
     assert.deepEqual(h.fallbacks, []);
   }
   await h.backspace();

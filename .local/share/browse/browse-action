@@ -160,7 +160,8 @@ place() {
   local actions=
   if [[ -e "$state/focus" ]]; then
     # Find the entry's position in the list (counting from 1, as pos does).
-    actions=$(FOCUS=$(<"$state/focus") awk -F '\t' '$1 == ENVIRON["FOCUS"] { print "pos(" NR ")"; exit }' "$state/list")
+    actions=$(FOCUS=$(<"$state/focus") \
+      awk -F '\t' '$1 == ENVIRON["FOCUS"] { print "pos(" NR ")"; exit }' "$state/list")
   elif [[ -e "$state/top" ]]; then
     actions=first
   fi
@@ -262,7 +263,8 @@ case "$action" in
     path=${FZF_CURRENT_ITEM%%$'\t'*}
     case "$(cat "$state/sort" 2>/dev/null)" in
       unsorted)   echo name-asc > "$state/sort" ;;
-      '')          [[ -e "$state/searching" ]] && echo name-asc > "$state/sort" || echo mtime-desc > "$state/sort" ;;
+      '')          [[ -e "$state/searching" ]] && echo name-asc > "$state/sort" \
+        || echo mtime-desc > "$state/sort" ;;
       name-asc)   echo mtime-desc > "$state/sort" ;;
       mtime-desc) echo mtime-asc > "$state/sort" ;;
       mtime-asc)  echo name-desc > "$state/sort" ;;
@@ -354,12 +356,14 @@ case "$action" in
         rm "$state/keep-query"
         actions=$(place)
       fi
-    elif [[ -e "$state/placing" && -z "$FZF_QUERY" && "$FZF_MATCH_COUNT" == "$FZF_TOTAL_COUNT" ]]; then
+    elif [[ -e "$state/placing" && -z "$FZF_QUERY" \
+      && "$FZF_MATCH_COUNT" == "$FZF_TOTAL_COUNT" ]]; then
       # Only once everything matches, as fzf can first report the match against the query it had
       # before clearing.
       actions=$(place)
     fi
-    [[ ! -e "$state/loading" ]] && actions="${actions:+$actions+}transform-header(browse-action header)"
+    [[ ! -e "$state/loading" ]] && \
+      actions="${actions:+$actions+}transform-header(browse-action header)"
     [[ -n "$actions" ]] && echo "$actions"
     ;;
   header)

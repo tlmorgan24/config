@@ -9,7 +9,14 @@ import (
 
 // actionKeys maps each key to the todo-list action it marks a commit with (the same letters as
 // git's own abbreviations).
-var actionKeys = map[string]string{"p": "pick", "r": "reword", "e": "edit", "s": "squash", "f": "fixup", "d": "drop"}
+var actionKeys = map[string]string{
+	"p": "pick",
+	"r": "reword",
+	"e": "edit",
+	"s": "squash",
+	"f": "fixup",
+	"d": "drop",
+}
 
 type commit struct {
 	hash    string
@@ -23,7 +30,7 @@ type entry struct {
 	commit
 	// Empty if not marked, in which case the commit is picked if it falls within the rebase.
 	action string
-	orig   int    // Position in the history (0 for HEAD), to tell whether the entry has been moved
+	orig   int // Position in the history (0 for HEAD), to tell whether the entry has been moved
 }
 
 // plan is HEAD's history (following first parents, newest first) as the user is arranging it, and
@@ -32,20 +39,20 @@ type entry struct {
 // When cherry-picking, entries are instead the commits marked to cherry-pick, from any branch, all
 // of which the rebase covers, and the base is HEAD, which they go on top of.
 type plan struct {
-	entries  []entry
+	entries []entry
 	// Whether entries reach the root commit (always, when cherry-picking, as nothing more is
 	// loaded)
 	complete bool
 	// The commit chosen (with b) to rebase onto, or no commit (an empty hash) to keep the rebase
 	// where it is, on top of the commit it stops at
-	base     commit
+	base commit
 	// How many entries the base doesn't contain (0 without a base), all of which the rebase covers
 	baseSize int
 	// Hash of the entry chosen (with c) for the rebase to stop at, or "" to work it out
-	cutoff   string
-	cherry   bool   // Whether the plan is for cherry-picking (see pick.go) rather than rebasing
+	cutoff string
+	cherry bool // Whether the plan is for cherry-picking (see pick.go) rather than rebasing
 	// When cherry-picking, hash of the entry last marked, which ⇧p picks back to ("" for none)
-	last     string
+	last string
 }
 
 func (p *plan) add(commits []commit) {
@@ -96,8 +103,8 @@ func (p *plan) index(hash string) int {
 type conflict struct {
 	// Position of the commit the rebase stops at (unused for a merge commit, and -1 when
 	// cherry-picking, as it stops at HEAD, which isn't an entry)
-	stop  int
-	base  bool // Whether that commit is the base, rather than the cutoff
+	stop int
+	base bool // Whether that commit is the base, rather than the cutoff
 	// Position of the commit that's marked or moved at or below it, the squash/fixup or the merge
 	// commit
 	entry int
@@ -151,7 +158,12 @@ func (p *plan) explain(c conflict, what, hash, short string) string {
 		if p.cherry {
 			covered = "cherry-picked"
 		}
-		return fmt.Sprintf("%s, as merge commit %s would then be %s", tried, p.entries[c.entry].short, covered)
+		return fmt.Sprintf(
+			"%s, as merge commit %s would then be %s",
+			tried,
+			p.entries[c.entry].short,
+			covered,
+		)
 	}
 	if c.stop < 0 {
 		who := p.entries[c.entry].short
@@ -315,7 +327,10 @@ func (p *plan) todo(size int) (string, error) {
 	case p.cutoff != "":
 		return "", errors.New("can't rebase, as nothing is above the cutoff")
 	case p.base.hash != "":
-		return "", fmt.Errorf("can't rebase, as %s already has all of the current branch's commits", p.base.short)
+		return "", fmt.Errorf(
+			"can't rebase, as %s already has all of the current branch's commits",
+			p.base.short,
+		)
 	default:
 		return "", errors.New("can't rebase, as nothing is marked or moved")
 	}
@@ -329,7 +344,11 @@ func (p *plan) todo(size int) (string, error) {
 			return "", fmt.Errorf("can't rebase %s, as it's a merge commit", e.short)
 		}
 		if (action == "squash" || action == "fixup") && !folded {
-			return "", fmt.Errorf(`can't rebase, as %s is marked "%s" with nothing below it to fold into`, e.short, action)
+			return "", fmt.Errorf(
+				`can't rebase, as %s is marked "%s" with nothing below it to fold into`,
+				e.short,
+				action,
+			)
 		}
 		if action != "drop" {
 			folded = true

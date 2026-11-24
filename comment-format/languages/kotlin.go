@@ -8,7 +8,10 @@ import (
 )
 
 func kotlinRegions(source []byte) []cf.Region {
-	return scan.Code(source, scan.Options{LineComments: true, NestedBlocks: true, Shebang: true, Literal: kotlinLiteral})
+	return scan.Code(
+		source,
+		scan.Options{LineComments: true, NestedBlocks: true, Shebang: true, Literal: kotlinLiteral},
+	)
 }
 func kotlinLiteral(c *scan.Scanner, i int) int {
 	if c.Text[i] == '`' {

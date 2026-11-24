@@ -18,7 +18,9 @@ func sqlScanRegions(input []byte, dialect string) []cf.Region {
 	text := string(input)
 	out := scan.NewSource(text)
 	for i := 0; i < len(text); {
-		if strings.HasPrefix(text[i:], "--") && (dialect != "mysql" || i+2 == len(text) || text[i+2] <= 32) || dialect == "mysql" && text[i] == '#' {
+		if strings.HasPrefix(text[i:], "--") &&
+			(dialect != "mysql" || i+2 == len(text) || text[i+2] <= 32) ||
+			dialect == "mysql" && text[i] == '#' {
 			prefix := "--"
 			if text[i] == '#' {
 				prefix = "#"
@@ -30,7 +32,9 @@ func sqlScanRegions(input []byte, dialect string) []cf.Region {
 		}
 		if strings.HasPrefix(text[i:], "/*") {
 			end, closed, nested := scan.BlockEnd(text, i, dialect != "mysql")
-			protected := nested || strings.HasPrefix(text[i:], "/*+") || strings.HasPrefix(text[i:], "/*!") || strings.HasPrefix(text[i:], "/*M!")
+			protected := nested || strings.HasPrefix(text[i:], "/*+") ||
+				strings.HasPrefix(text[i:], "/*!") ||
+				strings.HasPrefix(text[i:], "/*M!")
 			out.Block(i, end, closed, "/*", "*/", true, protected)
 			i = end
 			continue
@@ -52,7 +56,9 @@ func sqlScanRegions(input []byte, dialect string) []cf.Region {
 			continue
 		}
 		if text[i] == '\'' || text[i] == '"' || dialect == "mysql" && text[i] == '`' {
-			escape := dialect == "mysql" || dialect == "postgres" && text[i] == '\'' && i > 0 && (text[i-1] == 'E' || text[i-1] == 'e') && (i < 2 || !scan.Word(text[i-2]))
+			escape := dialect == "mysql" ||
+				dialect == "postgres" && text[i] == '\'' && i > 0 && (text[i-1] == 'E' || text[i-1] == 'e') &&
+					(i < 2 || !scan.Word(text[i-2]))
 			i = scan.Quoted(text, i, text[i], escape, true)
 			continue
 		}

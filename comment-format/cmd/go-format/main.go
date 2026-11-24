@@ -78,7 +78,8 @@ func maxLineLength(args []string) int {
 			}
 		}
 		if strings.HasPrefix(arg, "--max-len=") {
-			if width, err := strconv.Atoi(strings.TrimPrefix(arg, "--max-len=")); err == nil && width > 0 {
+			if width, err := strconv.Atoi(strings.TrimPrefix(arg, "--max-len=")); err == nil &&
+				width > 0 {
 				return width
 			}
 		}
@@ -94,7 +95,8 @@ func formatterArgs(args []string, width, tabWidth int) []string {
 		if arg != "--shorten-comments" {
 			filtered = append(filtered, arg)
 		}
-		if arg == "-t" || strings.HasPrefix(arg, "-t=") || arg == "--tab-len" || strings.HasPrefix(arg, "--tab-len=") {
+		if arg == "-t" || strings.HasPrefix(arg, "-t=") || arg == "--tab-len" ||
+			strings.HasPrefix(arg, "--tab-len=") {
 			hasTabWidth = true
 		}
 		if arg == "-m" || strings.HasPrefix(arg, "-m=") || strings.HasPrefix(arg, "--max-len=") {

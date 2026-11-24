@@ -28,7 +28,8 @@ test("Enter/Backspace latency through the persistent helper and edit planner", a
   await worker.run({}, { operation: "capabilities" }); // Extension startup warms the helper.
   const language = { scanner: "go", width: 100, tabWidth: 4, minColWidth: 30, tableGap: 2 };
   const engine = new CommentEngine(worker, () => language);
-  const percentile = (samples, q) => [...samples].sort((a, b) => a - b)[Math.floor(samples.length * q)];
+  const percentile = (samples, q) =>
+    [...samples].sort((a, b) => a - b)[Math.floor(samples.length * q)];
 
   for (const size of [100, 4000, 20000]) {
     const target = Math.floor(size / 2);
@@ -51,14 +52,20 @@ test("Enter/Backspace latency through the persistent helper and edit planner", a
       if (i >= 5) misses.push(performance.now() - start);
       assert.ok(enter?.edits.length);
       assert.ok(backspace?.edits.length);
-      assert.equal(Object.keys(analysis.lines).length, 3, "unrelated source must not be serialized as action context");
+      assert.equal(Object.keys(analysis.lines).length, 3,
+        "unrelated source must not be serialized as action context");
       const warmStart = performance.now();
       const cached = await engine.analyze(document, { tabSize: 4 }, [target + 1]);
       assert.equal(cached, analysis);
-      planEnter({ ...document, analysis: cached }, { line: target, character: lines[target].length });
+      planEnter({ ...document, analysis: cached },
+        { line: target, character: lines[target].length });
       if (i >= 5) hits.push(performance.now() - warmStart);
     }
-    t.diagnostic(`${size} code lines: changed-version analyze + Enter and Backspace plans p50=${percentile(misses, 0.5).toFixed(2)} ms p95=${percentile(misses, 0.95).toFixed(2)} ms; cached Enter p50=${percentile(hits, 0.5).toFixed(3)} ms p95=${percentile(hits, 0.95).toFixed(3)} ms`);
+    t.diagnostic(`${size} code lines: changed-version analyze + Enter and Backspace plans ` +
+      `p50=${percentile(misses, 0.5).toFixed(2)}` +
+      ` ms p95=${percentile(misses, 0.95).toFixed(2)}` +
+      ` ms; cached Enter p50=${percentile(hits, 0.5).toFixed(3)}` +
+      ` ms p95=${percentile(hits, 0.95).toFixed(3)} ms`);
     engine.close(document);
   }
 });

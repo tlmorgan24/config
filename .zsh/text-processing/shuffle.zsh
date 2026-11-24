@@ -46,7 +46,8 @@
 # they change. Shared with perlify. Assigns caller locals: o, mode, trim, settings, code, rs, files.
 _shuffle_prepare() {
   local -A long=(
-    record-sep R out-record-sep r field-sep F out-field-sep f start S out-start s end E out-end e bounds B out-bounds b
+    record-sep R out-record-sep r field-sep F out-field-sep f
+      start S out-start s end E out-end e bounds B out-bounds b
     trim t print p drop d error x
   )
   local valued=RrFfSsEeBb arg name c bundle val hasval
@@ -96,10 +97,12 @@ _shuffle_prepare() {
     v=${o[$k]-}
     [[ $v == /*/ && ${#v} -ge 2 ]] && o[$k]=${v:1:${#v}-2}
   done
-  (( ${+o[F]} )) && [[ -z ${o[F]} ]] && { echo "shuffle: -F separator can't be empty" >&2; return 2; }
+  (( ${+o[F]} )) && [[ -z ${o[F]} ]] && \
+    { echo "shuffle: -F separator can't be empty" >&2; return 2; }
 
   settings=(
-    SH_ORDER "$order" SH_MODE "$mode" SH_TRIM "$trim" SH_F "${o[F]-}" SH_S "${o[S]-}" SH_E "${o[E]-}"
+    SH_ORDER "$order" SH_MODE "$mode" SH_TRIM "$trim" \
+      SH_F "${o[F]-}" SH_S "${o[S]-}" SH_E "${o[E]-}"
     SH_FO "${o[f]-}" SH_SO "${o[s]-}" SH_EO "${o[e]-}" SH_RO "${o[r]-}"
     SH_HAS_FO ${+o[f]} SH_HAS_SO ${+o[s]} SH_HAS_EO ${+o[e]} SH_HAS_RO ${+o[r]}
   )
@@ -121,7 +124,8 @@ BEGIN {
     elsif (defined $5) { push @items, ["f", $5] }
     else               { push @items, ["rest"] }
   }
-  die "shuffle: bad <new-order>\n" unless $o =~ /\S/ && $o !~ /,\s*\z/ && (pos($o) // 0) == length $o;
+  die "shuffle: bad <new-order>\n"
+      unless $o =~ /\S/ && $o !~ /,\s*\z/ && (pos($o) // 0) == length $o;
   for (@items) { next unless $_->[0] eq "f"; $used{$_->[1]} = 1; $max = $_->[1] if $_->[1] > $max }
 }
 my ($rec, $body, $pre, $post, $bad) = ($_, $_, "", "");

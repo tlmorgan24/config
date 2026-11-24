@@ -120,7 +120,8 @@ reset-origin() {
   local dropped
   dropped="$(git log --oneline "origin/$target..refs/heads/$target" 2>/dev/null)"
   if [[ -n "$dropped" ]]; then
-    echo "reset-origin: $target has commits that origin/$target doesn't, which the reset will drop:" >&2
+    echo \
+      "reset-origin: $target has commits that origin/$target doesn't, which the reset will drop:" >&2
     echo "$dropped" >&2
     read -q "?Continue? [y/N] "
     local answer=$?
@@ -260,7 +261,9 @@ restore() {
     fi
     if [[ -n $from ]]; then
       clobber=( ${(f)"$(comm -12 \
-        <(git -c core.quotepath=off ls-files --others --exclude-standard --full-name -- "${pathspec[@]}" | sort) \
+        <(git -c core.quotepath=off ls-files --others --exclude-standard --full-name \
+          -- "${pathspec[@]}" \
+          | sort) \
         <(git -c core.quotepath=off ls-tree -r --name-only --full-name "$from" | sort))"} )
     fi
   fi
@@ -476,7 +479,8 @@ repo() {
 
   if [[ ! -e "$abs" ]]; then
     # gh clones into ./name, so run it from the parent directory.
-    mkdir -p "${abs:h}" && (cd "${abs:h}" && gh repo create "$name" --clone "${opts[@]}") && cd "$abs"
+    mkdir -p "${abs:h}" && (cd "${abs:h}" && gh repo create "$name" --clone "${opts[@]}") \
+      && cd "$abs"
   elif [[ -d "$abs" ]]; then
     if [[ "$(git -C "$abs" rev-parse --show-toplevel 2>/dev/null)" != "${abs:A}" ]]; then
       git -C "$abs" init || return 1
@@ -494,8 +498,10 @@ repo() {
 # git clone with automatic cd into cloned repository. Takes the same args as git clone.
 clonecd() {
   setopt local_options extended_glob  # For /## (one or more slashes) below.
-  local -a valued=(--origin --branch --upload-pack --template --config --depth --shallow-since --shallow-exclude
-    --reference --reference-if-able --separate-git-dir --jobs --filter --server-option --bundle-uri --ref-format
+  local -a valued=(--origin --branch --upload-pack --template --config --depth
+    --shallow-since --shallow-exclude
+    --reference --reference-if-able --separate-git-dir --jobs --filter
+      --server-option --bundle-uri --ref-format
     --revision)
   local -a operands
   local arg i bare=0
@@ -515,7 +521,8 @@ clonecd() {
       (( i++ ))
     fi
   done
-  [[ -n "${operands[1]}" ]] || { echo 'usage: clonecd [flags] repository [directory]' >&2; return 1 }
+  [[ -n "${operands[1]}" ]] || \
+    { echo 'usage: clonecd [flags] repository [directory]' >&2; return 1 }
   local dir="${operands[2]}"
   if [[ -z "$dir" ]]; then
     # Name it the way git does, e.g. https://github.com/user/repo.git/ and

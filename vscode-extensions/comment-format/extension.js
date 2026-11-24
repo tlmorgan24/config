@@ -10,14 +10,16 @@ const actions = require("./actions/actions");
 
 function runFormatter(document, language, options) {
   const formatter = path.join(os.homedir(), ".local", "bin", language.documentCommand);
-  const tabSize = options?.tabSize ?? vscode.workspace.getConfiguration("editor", document).get("tabSize");
+  const tabSize = options?.tabSize
+    ?? vscode.workspace.getConfiguration("editor", document).get("tabSize");
   return new Promise((resolve, reject) => {
     const command = execFile(formatter, language.args || [], {
       maxBuffer: 10 * 1024 * 1024,
       env: {
         ...process.env,
         COMMENT_FORMAT_CONFIG: configFile(),
-        COMMENT_FORMAT_CONFIG_SNAPSHOT: JSON.stringify({ languages: { [document.languageId]: language } }),
+        COMMENT_FORMAT_CONFIG_SNAPSHOT:
+          JSON.stringify({ languages: { [document.languageId]: language } }),
         COMMENT_FORMAT_LANGUAGE: document.languageId,
         COMMENT_FORMAT_TAB_WIDTH: String(tabSize),
       },
@@ -47,10 +49,12 @@ function editsFor(document, formatted) {
 
 function activate(context) {
   const output = vscode.window.createOutputChannel("Comment Format");
-  const formatter = new LiveFormatter(path.join(os.homedir(), ".local", "bin", "live-comment-format"));
+  const formatter = new LiveFormatter(
+    path.join(os.homedir(), ".local", "bin", "live-comment-format"));
   let languages = Object.freeze({});
   let revision = 0;
-  const languageFor = (document) => Object.hasOwn(languages, document.languageId) ? languages[document.languageId] : undefined;
+  const languageFor = (document) => Object.hasOwn(languages, document.languageId)
+    ? languages[document.languageId] : undefined;
   const enabled = (document, feature) => Boolean(languageFor(document)) &&
     vscode.workspace.getConfiguration("commentFormat", document).get(feature, false);
   const engine = new CommentEngine(formatter, languageFor);
@@ -58,10 +62,11 @@ function activate(context) {
     (error) => output.appendLine(`Live reflow: ${error.message}`));
   actions.configure({
     enabled,
-    analyze: (document, options, lines) => engine.analyze(document, options, lines).catch((error) => {
-      output.appendLine(`Comment actions: ${error.message}`);
-      return null;
-    }),
+    analyze: (document, options, lines) => engine.analyze(document, options, lines)
+      .catch((error) => {
+        output.appendLine(`Comment actions: ${error.message}`);
+        return null;
+      }),
     protectEnter: (document, change) => live.protectEnter(document, change),
   });
   actions.activate(context);
@@ -69,7 +74,10 @@ function activate(context) {
   context.subscriptions.push(
     output, formatter, engine, live,
     vscode.workspace.onDidChangeTextDocument((event) => live.changed(event)),
-    vscode.workspace.onDidCloseTextDocument((document) => { live.close(document); engine.close(document); }),
+    vscode.workspace.onDidCloseTextDocument((document) => {
+      live.close(document);
+      engine.close(document);
+    }),
     vscode.window.onDidChangeTextEditorSelection((event) => live.selected(event)),
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (previousEditor && previousEditor !== editor) live.leave(previousEditor);
@@ -116,7 +124,9 @@ function activate(context) {
             const version = document.version;
             const startedAt = revision;
             return runFormatter(document, language, options).then((formatted) =>
-              token.isCancellationRequested || document.version !== version || revision !== startedAt ? [] : editsFor(document, formatted));
+              token.isCancellationRequested || document.version !== version
+                || revision !== startedAt
+                ? [] : editsFor(document, formatted));
           },
         }));
       providers.forEach((provider) => provider.dispose());
@@ -133,7 +143,8 @@ function activate(context) {
   registerProviders();
   updateActionsContext();
   // Adding a language only requires a config entry, even in an open window.
-  const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(path.dirname(configFile()), path.basename(configFile())));
+  const watcher = vscode.workspace.createFileSystemWatcher(
+    new vscode.RelativePattern(path.dirname(configFile()), path.basename(configFile())));
   context.subscriptions.push(
     watcher,
     watcher.onDidChange(registerProviders),
