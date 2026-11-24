@@ -1,38 +1,22 @@
 const vscode = require("vscode");
 
-const commentPrefixes = {
-  go: "//",
-  shellscript: "#",
-  python: "#",
-  javascript: "//",
-  javascriptreact: "//",
-  typescript: "//",
-  typescriptreact: "//",
-  json: "//",
-  jsonc: "//",
-};
+let services;
+function configure(value) { services = value; }
 
-const lineRegexes = new Map();
-
-function lineRegex(prefix) {
-  let regex = lineRegexes.get(prefix);
-  if (!regex) {
-    const escaped = prefix.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-    regex = new RegExp(`^(\\s*)${escaped}(\\s*)(.*)$`);
-    lineRegexes.set(prefix, regex);
-  }
-  return regex;
+function parseCommentLine(document, lineNumber) {
+  const line = document.analysis?.lines[lineNumber];
+  return line && (document.region === undefined || line.region === document.region) ? line : null;
 }
 
-function parseCommentLine(line, prefix) {
-  const match = line.match(lineRegex(prefix));
-  if (!match) {
-    return null;
-  }
+async function prepare(editor) {
+  if (!services?.enabled(editor.document, "actions")) return null;
+  const version = editor.document.version;
+  const analysis = await services.analyze(editor.document, editor.options, editor.selections.map((selection) => selection.active.line));
+  if (!analysis || editor.document.version !== version || !services.enabled(editor.document, "actions")) return null;
   return {
-    indentation: match[1],
-    separator: match[2],
-    content: match[3],
+    languageId: editor.document.languageId, uri: editor.document.uri,
+    eol: editor.document.eol, lineCount: editor.document.lineCount,
+    lineAt: (line) => editor.document.lineAt(line), analysis,
   };
 }
 
@@ -93,145 +77,8 @@ function sameNumericList(marker, candidate) {
   return numericShape(marker.core) === numericShape(candidate.core);
 }
 
-function wordMarker(content) {
-  const match = content.match(/^(\S+:)(\s+|$)|^(\S+ -)(\s+|$)/);
-  if (!match) return null;
-  const marker = match[0];
-  return { marker, style: match[1] ? "word:" : "word-", bare: content.slice(marker.length).trim() === "" };
-}
-
-function markerStyle(content) {
-  const bullet = bulletMarker(content);
-  if (bullet) return bullet.number === null ? bullet.core : numericShape(bullet.core);
-  return wordMarker(content)?.style || "ws";
-}
-
-// Identify all bullet forms in one scan, using the formatter's precedence.
-// Standard markers stand alone; other forms need a colon-introduced list.
-// Keep the owning item as well as its text alignment, so Enter can choose
-// between a sibling and a continuation consistently for every bullet form.
-function bulletContext(document, lineNumber, prefix) {
-  const indentation = parseCommentLine(document.lineAt(lineNumber).text, prefix).indentation;
-  const comments = [];
-  let firstLine = lineNumber;
-  while (firstLine > 0) {
-    const previous = parseCommentLine(document.lineAt(firstLine - 1).text, prefix);
-    if (!previous || previous.indentation !== indentation) break;
-    firstLine--;
-  }
-  for (let i = firstLine; i < document.lineCount; i++) {
-    const comment = parseCommentLine(document.lineAt(i).text, prefix);
-    if (!comment || comment.indentation !== indentation) break;
-    comments.push(comment);
-  }
-  const nextContent = (i) => {
-    let j = i + 1;
-    while (j < comments.length && comments[j].content === "") j++;
-    return j;
-  };
-  const tableAt = (i) => {
-    if (bulletMarker(comments[i].content)) return false;
-    const count = comments[i].content.trimEnd().split(/\s{2,}/).length;
-    if (count < 2) return false;
-    for (let j = i + 1; j < comments.length; j++) {
-      const next = comments[j];
-      if (!next.content || bulletMarker(next.content)) return false;
-      if (next.separator.length > comments[i].separator.length) continue;
-      return next.separator.length === comments[i].separator.length &&
-        next.content.trimEnd().split(/\s{2,}/).length === count;
-    }
-    return false;
-  };
-  const lists = [];
-  let item = null;
-  let table = null;
-  let target = null;
-  const ancestors = [];
-  let parent = null;
-  let followedByContent = false;
-  for (let i = 0; i <= lineNumber - firstLine + 1 && i < comments.length; i++) {
-    const comment = comments[i];
-    const level = comment.separator.length;
-    const style = markerStyle(comment.content);
-    if (!comment.content) {
-      item = null;
-      table = null;
-      continue;
-    }
-    while (lists.length && (level < lists.at(-1).level ||
-      (level === lists.at(-1).level && style !== lists.at(-1).style))) lists.pop();
-    const list = lists.at(-1);
-    const standard = bulletMarker(comment.content);
-    const word = wordMarker(comment.content);
-    const next = comments[i + 1];
-    const wsContinuation = item?.ws && level > item.separator.length;
-    let markerLine = false;
-    if (wsContinuation) {
-      // Whitespace bullets absorb all deeper lines, even marker-looking text.
-    } else if (standard || (list && level === list.level && style.startsWith("word"))) {
-      const marker = standard || word;
-      const nestedBelow = word?.bare && word.style === "word:" && next?.content &&
-        next.separator.length > level && (bulletMarker(next.content) || wordMarker(next.content));
-      markerLine = !standard && word.bare && !nestedBelow;
-      item = {
-        standard: Boolean(standard), bullet: marker, separator: comment.separator, line: i + firstLine,
-        textSeparator: !standard && word.bare ? null : comment.separator + " ".repeat(
-          standard?.empty ? standard.core.length + 1 : marker.marker.length),
-        altSeparator: null, pullable: Boolean(standard?.empty), hasContent: !marker.empty,
-        ownLine: markerLine, ws: false,
-      };
-      table = null;
-    } else if (item?.pullable && level > item.separator.length) {
-      item.pullable = false;
-      item.hasContent = true;
-      item.altSeparator = comment.separator;
-    } else if (item?.ownLine && item.textSeparator === null && level > item.separator.length) {
-      item.textSeparator = comment.separator;
-    } else if (item && (item.textSeparator?.length === level || item.altSeparator?.length === level)) {
-      // Aligned continuation of the current item.
-    } else if (table && (level > table.level || (level === table.level &&
-      comment.content.trimEnd().split(/\s{2,}/).length === table.count))) {
-      item = null;
-    } else if (tableAt(i)) {
-      item = null;
-      table = { level, count: comment.content.trimEnd().split(/\s{2,}/).length };
-    } else if (list?.style === "ws" && level === list.level) {
-      const ownLine = /^\S+\s*$/.test(comment.content);
-      item = {
-        standard: false, separator: comment.separator, ownLine, ws: !ownLine, line: i + firstLine,
-        textSeparator: ownLine ? null : comment.separator + " ".repeat(level - list.introLevel),
-      };
-      table = null;
-    } else if (!(item && !item.standard && !item.ownLine && level > item.separator.length)) {
-      item = null;
-      table = null;
-    }
-
-    // Keep enclosing items independently of the current item: a nested list
-    // need not follow a colon or use a fixed number of indentation spaces.
-    if (item && item.line === i + firstLine) {
-      while (ancestors.length && ancestors.at(-1).separator.length >= level) ancestors.pop();
-      ancestors.push(item);
-    } else if (!item) {
-      while (ancestors.length && ancestors.at(-1).separator.length >= level) ancestors.pop();
-    }
-
-    const followingIndex = nextContent(i);
-    const following = comments[followingIndex];
-    const continuationBelow = followingIndex === i + 1 && item && following &&
-      following.separator.length === item.textSeparator?.length && !bulletMarker(following.content);
-    if (!table && !item?.ws && !markerLine && comment.content.trimEnd().endsWith(":") &&
-      following && following.separator.length > level && !continuationBelow &&
-      (markerStyle(following.content) !== "ws" || !tableAt(followingIndex))) {
-      lists.push({ introLevel: level, level: following.separator.length, style: markerStyle(following.content) });
-    }
-    if (i === lineNumber - firstLine) {
-      target = item;
-      parent = ancestors.at(-2) || null;
-    }
-    if (i === lineNumber - firstLine + 1) followedByContent = Boolean(target && item === target);
-  }
-  return target ? { ...target, direct: target.line === lineNumber, followedByContent, parent } : null;
+function bulletContext(document, lineNumber) {
+  return parseCommentLine(document, lineNumber)?.context || null;
 }
 
 // Whether the given line is a (non-bullet) continuation line of a bullet whose
@@ -240,7 +87,7 @@ function continuesBullet(document, lineNumber, prefix, indentation, textLevel) {
   if (lineNumber >= document.lineCount) {
     return false;
   }
-  const comment = parseCommentLine(document.lineAt(lineNumber).text, prefix);
+  const comment = parseCommentLine(document, lineNumber);
   return Boolean(
     comment &&
       comment.indentation === indentation &&
@@ -259,7 +106,7 @@ function shiftEdits(document, prefix, startLine, indentation, oldTextLevel, delt
       !(alternateLevel !== null && continuesBullet(document, lineNumber, prefix, indentation, alternateLevel))) {
       break;
     }
-    const comment = parseCommentLine(document.lineAt(lineNumber).text, prefix);
+    const comment = parseCommentLine(document, lineNumber);
     const start = comment.indentation.length + prefix.length;
     const targetLevel = Math.max(0, oldTextLevel + delta);
     const separator = targetLevel > comment.separator.length
@@ -278,7 +125,7 @@ function renumberEdits(document, prefix, startLine, list, firstNumber) {
   const edits = [];
   let number = firstNumber;
   for (let lineNumber = startLine; lineNumber < document.lineCount; lineNumber++) {
-    const comment = parseCommentLine(document.lineAt(lineNumber).text, prefix);
+    const comment = parseCommentLine(document, lineNumber);
     if (!comment || comment.indentation !== list.indentation) {
       break;
     }
@@ -320,7 +167,7 @@ function renumberEdits(document, prefix, startLine, list, firstNumber) {
 // intro's text. Blank comments separate paragraphs without ending an intro.
 function colonSeparator(document, lineNumber, prefix, comment, textSeparator) {
   for (let nextLine = lineNumber + 1; nextLine < document.lineCount; nextLine++) {
-    const next = parseCommentLine(document.lineAt(nextLine).text, prefix);
+    const next = parseCommentLine(document, nextLine);
     if (!next || next.indentation !== comment.indentation) {
       break;
     }
@@ -332,20 +179,18 @@ function colonSeparator(document, lineNumber, prefix, comment, textSeparator) {
     }
     break;
   }
-  const indentSize = vscode.workspace
-    .getConfiguration("commentActions", document.uri)
-    .get("indentSize", 2);
+  const indentSize = vscode.workspace.getConfiguration("commentWrap", document).get("indentSize", 2);
   return textSeparator + " ".repeat(indentSize);
 }
 
 function continuationFor(document, position) {
-  const prefix = commentPrefixes[document.languageId];
+  const prefix = parseCommentLine(document, position.line)?.prefix;
   if (!prefix) {
     return null;
   }
 
   const line = document.lineAt(position.line).text;
-  const comment = parseCommentLine(line, prefix);
+  const comment = parseCommentLine(document, position.line);
   if (!comment || position.character < comment.indentation.length + prefix.length) {
     return null;
   }
@@ -423,14 +268,15 @@ function continuationFor(document, position) {
 
 // Plans the edits for Enter. Positions are [line, character] pairs.
 function planEnter(document, position) {
+  document = { ...document, region: parseCommentLine(document, position.line)?.region };
   const result = continuationFor(document, position);
   if (!result) {
     return null;
   }
 
-  const prefix = commentPrefixes[document.languageId];
+  const prefix = parseCommentLine(document, position.line)?.prefix;
   const line = document.lineAt(position.line).text;
-  const comment = parseCommentLine(line, prefix);
+  const comment = parseCommentLine(document, position.line);
   const list = result.context && {
     indentation: comment.indentation,
     markerLevel: result.context.separator.length,
@@ -491,13 +337,14 @@ function planEnter(document, position) {
 // Plans the edits for Backspace directly after a bullet marker, which removes
 // the whole marker. Returns null if Backspace should behave normally.
 function planBackspace(document, position) {
-  const prefix = commentPrefixes[document.languageId];
+  document = { ...document, region: parseCommentLine(document, position.line)?.region };
+  const prefix = parseCommentLine(document, position.line)?.prefix;
   if (!prefix) {
     return null;
   }
 
   const line = document.lineAt(position.line).text;
-  const comment = parseCommentLine(line, prefix);
+  const comment = parseCommentLine(document, position.line);
   const bullet = comment && bulletMarker(comment.content);
   if (!comment || !bullet) {
     return null;
@@ -538,24 +385,24 @@ async function applyPlan(editor, plan) {
 async function continueComment() {
   // Identify Enter explicitly: a paste can contain exactly the same newline
   // and prefix, but should reflow immediately rather than protect a boundary.
-  const formatter = vscode.extensions?.getExtension("tlmorgan24.comment-wrap");
-  let api;
-  if (formatter) {
-    try { api = formatter.isActive ? formatter.exports : await formatter.activate(); }
-    catch { /* Continuation still works if the optional formatter cannot activate. */ }
-  }
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.selections.length !== 1 || editor.selection.isEmpty === false) {
     return vscode.commands.executeCommand("default:type", { text: "\n" });
   }
 
-  const plan = planEnter(editor.document, editor.selection.active);
+  const position = editor.selection.active;
+  const document = await prepare(editor);
+  if (vscode.window.activeTextEditor !== editor) return;
+  if (!document || editor.selections.length !== 1 || !editor.selection.isEmpty || !editor.selection.active.isEqual(position)) {
+    return vscode.commands.executeCommand("default:type", { text: "\n" });
+  }
+  const plan = planEnter(document, position);
   if (!plan) {
     return vscode.commands.executeCommand("default:type", { text: "\n" });
   }
   const newline = plan.edits.find((edit) => /[\r\n]/.test(edit.text));
   const range = newline && toRange(newline);
-  const protection = newline && api?.protectEnter?.(editor.document, {
+  const protection = newline && services?.protectEnter?.(editor.document, {
     rangeOffset: editor.document.offsetAt(range.start),
     rangeLength: editor.document.offsetAt(range.end) - editor.document.offsetAt(range.start),
     text: newline.text,
@@ -569,7 +416,13 @@ async function removeBullet() {
     return vscode.commands.executeCommand("deleteLeft");
   }
 
-  const plan = planBackspace(editor.document, editor.selection.active);
+  const position = editor.selection.active;
+  const document = await prepare(editor);
+  if (vscode.window.activeTextEditor !== editor) return;
+  if (!document || editor.selections.length !== 1 || !editor.selection.isEmpty || !editor.selection.active.isEqual(position)) {
+    return vscode.commands.executeCommand("deleteLeft");
+  }
+  const plan = planBackspace(document, position);
   if (!plan) {
     return vscode.commands.executeCommand("deleteLeft");
   }
@@ -587,18 +440,24 @@ async function commentHome(deleteText = false) {
   if (deleteText && editor.selections.some((selection) => !selection.isEmpty)) {
     return vscode.commands.executeCommand("deleteLeft");
   }
+  const document = await prepare(editor);
+  if (vscode.window.activeTextEditor !== editor) return;
   const original = editor.selections.map((selection) => selection.active);
   await vscode.commands.executeCommand(deleteText ? "cursorHomeSelect" : "cursorHome");
   if (vscode.window.activeTextEditor !== editor) return;
-  const prefix = commentPrefixes[editor.document.languageId];
-  const pattern = prefix === "//" ? /^\s*\/{2,}\s*(.*)$/ : prefix === "#" ? /^\s*#+\s*(.*)$/ : null;
-  if (pattern && editor.selections.length === original.length) {
+  if (document && editor.selections.length === original.length) {
     editor.selections = editor.selections.map((selection, index) => {
       const before = original[index];
       const target = selection.active;
-      const match = editor.document.lineAt(before.line).text.match(pattern);
-      const textStart = match && match[0].length - match[1].length;
-      if (!match?.[1] || target.line !== before.line ||
+      const comment = parseCommentLine(document, before.line);
+      const line = editor.document.lineAt(before.line).text;
+      let textStart = comment && comment.indentation.length + comment.prefix.length + comment.separator.length;
+      // Repeated line markers are a decorative prefix for navigation.
+      if (comment && [...comment.prefix].every((c) => c === comment.prefix[0])) {
+        while (line[textStart] === comment.prefix[0]) textStart++;
+        while (/\s/.test(line[textStart] || "") && textStart < line.length) textStart++;
+      }
+      if (!comment || textStart === line.length || target.line !== before.line ||
           before.character <= textStart || target.character >= textStart) {
         return selection;
       }
@@ -611,15 +470,25 @@ async function commentHome(deleteText = false) {
 }
 
 function activate(context) {
-  context.subscriptions.push(vscode.commands.registerCommand("commentActions.enter", continueComment));
-  context.subscriptions.push(vscode.commands.registerCommand("commentActions.backspace", removeBullet));
-  context.subscriptions.push(vscode.commands.registerCommand("commentActions.home", () => commentHome()));
-  context.subscriptions.push(vscode.commands.registerCommand("commentActions.deleteToHome", () => commentHome(true)));
+  // Key events may arrive while analysis is in flight. Plan each command only
+  // after the preceding one has applied, preserving repeated Enter/Backspace.
+  let pending = Promise.resolve();
+  const serial = (action) => () => {
+    const editor = vscode.window.activeTextEditor;
+    const next = pending.then(() => vscode.window.activeTextEditor === editor ? action() : undefined);
+    pending = next.catch(() => {});
+    return next;
+  };
+  context.subscriptions.push(vscode.commands.registerCommand("commentWrap.enter", serial(continueComment)));
+  context.subscriptions.push(vscode.commands.registerCommand("commentWrap.backspace", serial(removeBullet)));
+  context.subscriptions.push(vscode.commands.registerCommand("commentWrap.home", serial(() => commentHome())));
+  context.subscriptions.push(vscode.commands.registerCommand("commentWrap.deleteToHome", serial(() => commentHome(true))));
 }
 
 function deactivate() {}
 
 module.exports = {
+  configure,
   activate,
   deactivate,
   bulletMarker,

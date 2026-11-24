@@ -8,15 +8,18 @@ import (
 	"strconv"
 
 	"github.com/tailscale/hujson"
+	"github.com/tlmorgan24/config/comment-wrap/languages"
 )
 
 type Language struct {
-	Width       int      `json:"width"`
-	TabWidth    int      `json:"tabWidth"`
-	MinColWidth int      `json:"minColWidth"`
-	TableGap    int      `json:"tableGap"`
-	Formatter   string   `json:"formatter"`
-	Args        []string `json:"args"`
+	BlockComments   bool     `json:"blockComments"`
+	Scanner         string   `json:"scanner"`
+	Width           int      `json:"width"`
+	TabWidth        int      `json:"tabWidth"`
+	MinColWidth     int      `json:"minColWidth"`
+	TableGap        int      `json:"tableGap"`
+	DocumentCommand string   `json:"documentCommand"`
+	Args            []string `json:"args"`
 }
 
 type Config struct {
@@ -33,9 +36,18 @@ func Load() (Config, error) {
 		}
 		path = filepath.Join(home, "comment-wrap", "config.jsonc")
 	}
-	source, err := os.ReadFile(path)
-	if err != nil {
-		return Config{}, fmt.Errorf("read %s: %w", path, err)
+
+	// Editor commands receive the same validated snapshot as live reflow and
+	// actions. Standalone commands continue to load the configured file.
+	source := []byte(os.Getenv("COMMENT_WRAP_CONFIG_SNAPSHOT"))
+	var err error
+	if len(source) > 0 {
+		path = "editor configuration snapshot"
+	} else {
+		source, err = os.ReadFile(path)
+		if err != nil {
+			return Config{}, fmt.Errorf("read %s: %w", path, err)
+		}
 	}
 	// hujson requires a newline to terminate a line comment at EOF.
 	source, err = hujson.Standardize(append(source, '\n'))
@@ -81,8 +93,12 @@ func (c Config) Language(languageID string) (Language, error) {
 	if language.TableGap < 2 {
 		return Language{}, fmt.Errorf("tableGap for %s must be at least 2", languageID)
 	}
-	if language.Formatter == "" {
-		return Language{}, fmt.Errorf("missing formatter for %s", languageID)
+	if language.DocumentCommand == "" {
+		return Language{}, fmt.Errorf("missing documentCommand for %s", languageID)
+	}
+
+	if _, err := languages.Lookup(language.Scanner); err != nil {
+		return Language{}, err
 	}
 	return language, nil
 }

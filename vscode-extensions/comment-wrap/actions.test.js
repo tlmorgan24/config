@@ -1,10 +1,11 @@
+const { analyzed } = require("./test-support.test.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const source = fs.readFileSync(path.join(__dirname, "extension.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "actions.js"), "utf8");
 const context = {
   module: { exports: {} },
   require: () => ({
@@ -23,7 +24,7 @@ function enter(input, languageId = "python") {
   const text = input.replace("|", "");
   const lines = text.split("\n");
   const doc = { languageId, eol: 1, lineCount: lines.length, lineAt: (i) => ({ text: lines[i] }) };
-  const plan = planEnter(doc, position);
+  const plan = planEnter(analyzed(doc), position);
   if (!plan) return null;
   const edits = plan.edits.map((edit) => {
     const offsetAt = ([line, column]) => lines.slice(0, line).reduce((n, text) => n + text.length + 1, column);
@@ -193,9 +194,9 @@ test("Enter exits the reported nested list; Backspace preserves its indentation"
   assert.equal(enter(state1 + "|"), state0 + "\n# 3. ");
 
   const lines = state1.split("\n");
-  const plan = context.module.exports.planBackspace({
+  const plan = context.module.exports.planBackspace(analyzed({
     languageId: "python", lineCount: lines.length, lineAt: (i) => ({ text: lines[i] }),
-  }, { line: 4, character: lines[4].length });
+  }), { line: 4, character: lines[4].length });
   assert.equal(plan.edits.length, 1);
   const edit = plan.edits[0];
   const state2 = lines.slice(0, -1).join("\n") + "\n" +
@@ -241,9 +242,9 @@ test("repeated Enter exits each enclosing list before removing the outermost mar
 
 test("resuming a parent places the cursor after the replacement marker", () => {
   const lines = ["  # 9. outer", "  #       - inner", "  #       - "];
-  const plan = planEnter({
+  const plan = planEnter(analyzed({
     languageId: "python", lineCount: lines.length, lineAt: (i) => ({ text: lines[i] }),
-  }, { line: 2, character: lines[2].length });
+  }), { line: 2, character: lines[2].length });
   assert.equal(JSON.stringify(plan.cursor), JSON.stringify([2, "  # 10. ".length]));
 });
 
@@ -253,3 +254,18 @@ for (const [language, prefix] of Object.entries(languages)) {
     assert.equal(enter(head + `\t${prefix}\t\t- |`, language), head + `\t${prefix}\t2. `);
   });
 }
+
+for (const [language, input] of [
+  ["python", "value = '''\n# - this is string content|\n'''"],
+  ["javascript", "const value = `\n// - this is string content|\n`;"],
+  ["go", "package example\nvar value = `\n// - this is string content|\n`"],
+  ["go", "//go:generate some tool|"],
+  ["python", "value = 1 # trailing comment|"],
+]) test(`${language}: actions respect lexical exclusions`, () => assert.equal(enter(input, language), null));
+
+test("a registry alias receives the same editing behavior without action registration changes", () => {
+  const { languages } = require("./test-support.test.cjs");
+  languages.custom = languages.javascript;
+  assert.equal(enter("// 1. hello|", "custom"), "// 1. hello\n// 2. ");
+  delete languages.custom;
+});

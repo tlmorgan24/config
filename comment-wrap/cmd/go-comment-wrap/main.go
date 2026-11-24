@@ -12,7 +12,7 @@ import (
 
 	"github.com/tlmorgan24/config/comment-wrap/commentwrap"
 	"github.com/tlmorgan24/config/comment-wrap/config"
-	"github.com/tlmorgan24/config/comment-wrap/gowrap"
+	"github.com/tlmorgan24/config/comment-wrap/languages"
 )
 
 func main() {
@@ -34,11 +34,15 @@ func main() {
 	if configuredWidth := maxLineLength(os.Args[1:]); configuredWidth > 0 {
 		width = configuredWidth
 	}
-	source = gowrap.Format(source, commentwrap.Options{
-		Width:       width,
-		TabWidth:    language.TabWidth,
-		MinColWidth: language.MinColWidth, TableGap: language.TableGap,
+	source, err = languages.Format(source, language.Scanner, commentwrap.Options{
+		BlockComments: language.BlockComments,
+		Width:         width,
+		TabWidth:      language.TabWidth,
+		MinColWidth:   language.MinColWidth, TableGap: language.TableGap,
 	})
+	if err != nil {
+		fatal(err)
+	}
 
 	golines, err := exec.LookPath("golines")
 	if err != nil {

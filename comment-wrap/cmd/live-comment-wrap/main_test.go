@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -117,4 +118,79 @@ func TestLiveSingleRowTableHasNoEdit(t *testing.T) {
 	if result == nil || result.First != 0 || result.Last != 0 || result.Edit != nil {
 		t.Fatalf("expected a recognized single-row table with no edit: %+v", result)
 	}
+}
+
+func TestMain(m *testing.M) {
+	os.Setenv("COMMENT_WRAP_CONFIG", "../../config.jsonc")
+	os.Exit(m.Run())
+}
+
+func TestSharedSnapshotAndRequestErrors(t *testing.T) {
+	s := &server{}
+	r := request{Operation: "analyze", Scanner: "go", Source: "// 1. hello", Width: 40, TabWidth: 4, MinColWidth: 8, TableGap: 2}
+	first := s.handle(r).(*commentwrap.Analysis)
+	if s.handle(r) != first {
+		t.Fatal("same snapshot was analyzed twice")
+	}
+	r.Operation = "reflow"
+	if _, ok := s.handle(r).(*commentwrap.LiveResult); !ok {
+		t.Fatal("live did not reuse scanner")
+	}
+	if s.analysis != first {
+		t.Fatal("live discarded reusable analysis")
+	}
+	r.Operation = "analyze"
+	r.TabWidth = 8
+	if s.handle(r) == first {
+		t.Fatal("indentation change reused structural analysis")
+	}
+	r.Scanner = "missing"
+	if _, ok := s.handle(r).(map[string]string); !ok {
+		t.Fatal("unknown scanner did not return an error")
+	}
+	r.Scanner = "go"
+	r.Source = "// 2. changed"
+	if s.handle(r) == first {
+		t.Fatal("changed source reused old analysis")
+	}
+	r.Operation = "unknown"
+	if _, ok := s.handle(r).(map[string]string); !ok {
+		t.Fatal("unknown operation accepted")
+	}
+	r.Operation = "analyze"
+	r.TabWidth = 0
+	if _, ok := s.handle(r).(map[string]string); !ok {
+		t.Fatal("invalid options accepted")
+	}
+}
+
+func TestActionAnalysisTargetsWholeLexicalRegions(t *testing.T) {
+	s := &server{}
+	r := request{Operation: "analyze", Scanner: "go", Source: "// first\n// more first\ncode()\n// second\n// more second", Lines: []int{1}, Width: 40, TabWidth: 4, MinColWidth: 8, TableGap: 2}
+	result := s.handle(r).(*commentwrap.Analysis)
+	if len(result.Lines) != 2 || result.Lines[0] == nil || result.Lines[1] == nil {
+		t.Fatalf("unexpected region: %+v", result.Lines)
+	}
+	r.Lines = []int{4}
+	result = s.handle(r).(*commentwrap.Analysis)
+	if len(result.Lines) != 2 || result.Lines[3] == nil || result.Lines[4] == nil {
+		t.Fatalf("cursor movement reused the wrong region: %+v", result.Lines)
+	}
+	r.Lines = []int{1, 4}
+	result = s.handle(r).(*commentwrap.Analysis)
+	if len(result.Lines) != 4 {
+		t.Fatalf("multiple cursors lost comments: %+v", result.Lines)
+	}
+}
+
+// Exercise the production request handler for the existing live-reflow fixtures.
+func reflow(r request) *commentwrap.LiveResult {
+	if r.TableGap == 0 {
+		r.TableGap = 2
+	}
+	result := (&server{}).handle(r)
+	if err, ok := result.(map[string]string); ok {
+		panic(err["error"])
+	}
+	return result.(*commentwrap.LiveResult)
 }

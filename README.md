@@ -329,11 +329,27 @@ Markdown:
 
 ### Formatting
 
-Custom formatters (which I mainly use to wrap comments nicely) are in the comment-wrap/ directory and set up by `copy.sh`. Configure them in comment-wrap/config.jsonc. VS Code's `settings.json` can then choose `"editor.defaultFormatter": "tlmorgan24.comment-wrap"` under a supported language's block (e.g. `"[go]"`) to use my custom formatter. Feel free to change it to instead use another formatter.
+Custom formatters (which I mainly use to wrap comments nicely) are in the `comment-wrap/` directory. `./copy.sh` installs the `comment-format` executable, which you can then use as `comment-format <language>`, taking originally file as stdin and outputting formatted file as stdout. Configuration for this is in `comment-wrap/config.jsonc` (all widths are in characters):
 
-The formatters reflow comment lines to the configured MAX_WIDTH (called `"width"` in config.jsonc), e.g. 100 characters. Within a paragraph, short lines get promoted to the line above (and then reflowed again), so you don't end up with e.g. `# long line\n# short line\n# long line`.
+| Preference | Default | Controls |
+| --- | --- | --- |
+| `width` | `100` | Wrapping width (call this MAX_WIDTH in below explanation) |
+| `tabWidth` | `4` | Width that a tab character contributes (same for every tab, does not consider tab stops) |
+| `minColWidth` | `30` | Such that a table column with width `> minColWidth` is never wrapped to below that `minColWidth` |
+| `tableGap` | `2` | Minimum spacing between table columns |
+| `blockComments` | `false` | Whether to format block comments (if supported) |
 
-The selected formatter runs on save (cmd+s) when VS Code's `"editor.formatOnSave"` is `true` (set globally or per language in settings.json). Manual Format Document also uses the selected formatter. Can still save without formatting by doing cmd+k then s.
+Most often, you'll want to format a file automatically in VS Code rather executing `comment-format` yourself. Configuration for this lives in VS Code's `settings.json`. The below can be specified language-wide or under a specific supported language's block (e.g. `"[go]"`):
+
+* `"editor.defaultFormatter": "tlmorgan24.comment-wrap"` - sets VS Code to use my custom formatter for the "Format Document" command or "Format on save". Even without this, can still select my formatter manually with the "Format Document With…" command.
+  * `"editor.formatOnSave": true` - turns on "Format on save". Can still save without formatting by doing cmd+k then s.
+* `commentWrap.liveReflow: true` - formats comments automatically as you type.
+* `commentWrap.actions: true` - makes Enter and Backspace in comments behave usefully (e.g. automatically preserve indentation and continue bullet lists).
+  * `"commentWrap.indentSize"` (default 2) - extra comment-text indentation provided when Enter follows a colon.
+
+When formatting in VS Code, its `editor.tabSize` takes priority over `config.jsonc`'s `tabWidth`.
+
+The precise formatting rules are detailed below.
 
 #### Definitions
 
@@ -503,10 +519,10 @@ When reflowing, ensure that the new lines (which should be part of the same para
 
 #### On enter/delete
 
-I also define actions to occur on enter/delete while typing comments in vscode-extensions/comment-actions/:
+The Comment Wrap extension defines comment-aware actions in `vscode-extensions/comment-wrap/actions.js`. 
 
 * Enter preserves the indentation of the current comment marker and the alignment of the *text* with respect to the comment marker. For example, `//   hello|`, then enter, creates the new line, `//   |` (where `|` represents the cursor).
-* Enter at the end of a comment ending in `:` indents beyond its text by `commentActions.indentSize` spaces (default 2, configurable in VS Code settings.json), or the indentation of existing content below (if already beyond the text). Enter in the middle of text keeps the usual behavior.
+* Enter at the end of a comment ending in `:` indents beyond its text by `commentWrap.indentSize` spaces, or the indentation of existing content below (if already beyond the text). Enter in the middle of text keeps the usual behavior.
 * Enter identifies the current bullet using the above formatter's bullet forms and nesting rules. It inserts a sibling marker for standard bullets (`-`, `*`, `1.`, `1)`, `(1)`). For other bullets, it returns to the appropriate starting column so you can type the next bullet.
 * Enter after bullet text starts a sibling at the cursor, even when continuation text follows below; that remaining text belongs to the new sibling. Immediately after a marker on its own line (standard, word-style, or single-word) with content below, Enter starts content at the existing content's indentation. Word-style and single-word markers also start indented content when none exists yet.
 * For numeric markers, Enter inserts the next number and renumbers later siblings consecutively, preserving the marker style. For example, Enter after bullet 2 in a list numbered 1, 2, 4 produces 1, 2, 3, 4. While the on-save formatter does not renumber to prevent stale references, it is considered appropriate behaviour for a live editing tool like this, as you can see the changes and intervene if it will produce stale references.
@@ -519,7 +535,7 @@ cmd+left / cmd+backspace (which usually move/delete back to the start of a line)
 
 #### Live reflow
 
-The Comment Wrap extension (which provides the whole-document formatter) also reflows while typing or deleting. It uses the same rules as the document formatter, but only on the active paragraph. Set `"commentWrap.liveReflow": false` in VS Code settings.json to disable it globally or for a language/workspace.
+Live reflow while typing or deleting uses the same rules as the document formatter, but only on the active paragraph, and with extra restrictions to prevent jarring reformats.
 
 Enter first performs the "on enter" continuation action as above. Any new boundary within the same logical paragraph stays temporarily protected: text on either side can reflow, but cannot cross that boundary while you remain in the paragraph. Moving within that paragraph keeps the protection. Leaving it (including switching editors) or running the full formatter releases the protection and reflows the paragraph normally.
 

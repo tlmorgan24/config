@@ -96,7 +96,7 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
   let delayed = null;
   const controller = new context.module.exports.LiveReflow(async (_document, request) => {
     calls.push(request);
-    const result = JSON.parse(execFileSync(binary, [], { input: JSON.stringify(request), encoding: "utf8" }));
+    const result = JSON.parse(execFileSync(binary, [], { input: JSON.stringify(request), encoding: "utf8", env: { ...process.env, COMMENT_WRAP_CONFIG: path.resolve(__dirname, "../../comment-wrap/config.jsonc") } }));
     if (delayed) await delayed;
     return result;
   }, () => ({ [language]: { width, tabWidth: 4, minColWidth: 8, tableGap } }), (error) => { throw error; });
@@ -123,16 +123,18 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
       require: () => ({
         ...vscode, EndOfLine: { CRLF: 2 },
         workspace: { getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
-        extensions: { getExtension: () => ({ isActive: true, exports: {
-          protectEnter: (document, change) => controller.protectEnter(document, change),
-        } }) },
         commands: { registerCommand: (name, callback) => {
-          if (name === "commentActions.enter") command = callback;
+          if (name === "commentWrap.enter") command = callback;
           return { dispose() {} };
         } },
       }),
     };
-    vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, "../comment-actions/extension.js"), "utf8"), continuationContext);
+    vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, "actions.js"), "utf8"), continuationContext);
+    continuationContext.module.exports.configure({
+      enabled: () => true,
+      analyze: (doc) => JSON.parse(execFileSync(binary, [], { input: JSON.stringify({ operation: "analyze", source: doc.getText(), language: doc.languageId, width, tabWidth: 4, minColWidth: 8, tableGap }), encoding: "utf8", env: { ...process.env, COMMENT_WRAP_CONFIG: path.resolve(__dirname, "../../comment-wrap/config.jsonc") } })),
+      protectEnter: (doc, edit) => controller.protectEnter(doc, edit),
+    });
     continuationContext.module.exports.activate({ subscriptions: [] });
     await command();
     controller.selected({ textEditor: editor });
@@ -331,7 +333,7 @@ test("successive keystrokes reflow on the next turn without a typing pause", asy
 
 const { LiveFormatter } = require("./live-formatter");
 function workerRequest(source) {
-  return { source, language: "go", cursor: { line: 0, character: source.length }, protected: [], width: 24, tabWidth: 4, minColWidth: 8 };
+  return { source, scanner: "go", cursor: { line: 0, character: source.length }, protected: [], width: 24, tabWidth: 4, minColWidth: 8 };
 }
 
 test("a persistent helper keeps only the newest pending state per document", async (t) => {

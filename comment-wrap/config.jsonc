@@ -4,41 +4,52 @@
     "width": 100, // Width (in characters) at which wrapping occurs
     "tabWidth": 4, // VS Code settings.json takes priority, so no need to repeat language-specific overrides in this file
     "minColWidth": 30, // Formatter will never wrap a table column to a width shorter than this (preferring to go beyond "width")
+    "blockComments": false, // Reserved for future block-comment support; currently only line comments are processed
     "tableGap": 2 // Number of spaces to render between a table column's widest item and the next column (must be >=2)
   },
-  // Add a VS Code language ID with the formatter to use.
+  // The single language registry for formatting, live reflow, and actions.
+  // Select a scanner family and documentCommand executable for each VS Code language ID.
   // If another extension sets the default formatter, override with "editor.defaultFormatter": "tlmorgan24.comment-wrap"
   // in that language's VS Code settings.json block (e.g. "[go]").
   "languages": {
     "go": {
-      "formatter": "go-comment-wrap",
+      "scanner": "go",
+      "documentCommand": "go-comment-wrap",
       "args": [
         "--base-formatter=gofmt"
       ]
     },
     "shellscript": {
-      "formatter": "shell-comment-wrap"
+      "scanner": "shell",
+      "documentCommand": "comment-format"
     },
     "python": {
-      "formatter": "python-comment-wrap"
+      "scanner": "python",
+      "documentCommand": "comment-format"
     },
     "javascript": {
-      "formatter": "js-comment-wrap"
+      "scanner": "javascript",
+      "documentCommand": "comment-format"
     },
     "javascriptreact": {
-      "formatter": "js-comment-wrap"
+      "scanner": "javascript",
+      "documentCommand": "comment-format"
     },
     "typescript": {
-      "formatter": "js-comment-wrap"
+      "scanner": "javascript",
+      "documentCommand": "comment-format"
     },
     "typescriptreact": {
-      "formatter": "js-comment-wrap"
+      "scanner": "javascript",
+      "documentCommand": "comment-format"
     },
     "json": {
-      "formatter": "js-comment-wrap"
+      "scanner": "javascript",
+      "documentCommand": "comment-format"
     },
     "jsonc": {
-      "formatter": "js-comment-wrap"
+      "scanner": "javascript",
+      "documentCommand": "comment-format"
     }
   }
 }

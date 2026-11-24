@@ -16,12 +16,13 @@ function moveOffset(offset, changes, right = true) {
 // Anchor edits to the actual comment characters, leaving words untouched.
 // Changing only the gaps lets VS Code track the caret atomically with the
 // edit, even when typing reaches the UI before its extension-host event.
-function spacingChanges(before, after, base) {
+function spacingChanges(before, after, base, marker) {
   function characters(text) {
     const result = [];
     let offset = 0;
     for (const line of text.split("\n")) {
-      const prefix = /^[ \t]*(?:\/\/|#)/.exec(line);
+      const indentation = /^[ \t]*/.exec(line)[0];
+      const prefix = line.startsWith(marker, indentation.length) ? [indentation + marker] : null;
       if (!prefix) throw new Error("Live reflow expected standalone comments");
       for (let i = prefix[0].length; i < line.length; i++) {
         if (!/\s/.test(line[i])) result.push({ text: line[i], offset: offset + i });
@@ -76,7 +77,7 @@ class LiveReflow {
   }
 
   enabled(document) {
-    return vscode.workspace.getConfiguration("commentWrap", document).get("liveReflow", true);
+    return Object.hasOwn(this.loadConfig(), document.languageId) && vscode.workspace.getConfiguration("commentWrap", document).get("liveReflow", true);
   }
 
   // Cancel queued work and invalidate in-flight results; no idle-time delay.
@@ -109,7 +110,7 @@ class LiveReflow {
 
   changed(event) {
     const { document, contentChanges: changes } = event;
-    if (!changes.length) return;
+    if (!changes.length || (!this.states.has(document) && !this.enabled(document))) return;
     const state = this.state(document);
     const ownEdit = state.applying && sameChanges(changes, state.expectedChanges);
     state.breaks = state.breaks.filter((at) => !changes.some((change) =>
@@ -292,7 +293,7 @@ class LiveReflow {
       // ranges without formatting an unrelated paragraph at the new cursor.
       const affected = !ranges.length || options.target || ranges.some((range) =>
         range.first <= result.edit.last && range.last >= result.edit.first);
-      if (affected) edits.push(result.edit);
+      if (affected) edits.push({ ...result.edit, prefix: result.prefix });
     }
     // Query whole logical paragraphs against one immutable snapshot, then
     // apply all of their spacing changes in a single atomic editor edit.
@@ -303,7 +304,7 @@ class LiveReflow {
         const paragraph = await request(document.lineAt(line).range.end);
         if (!current()) return;
         remember(paragraph, line);
-        if (paragraph?.edit) edits.push(paragraph.edit);
+        if (paragraph?.edit) edits.push({ ...paragraph.edit, prefix: paragraph.prefix });
         let last = paragraph?.edit?.last ?? paragraph?.last ?? line;
         for (const boundary of protectedLines) {
           if (boundary > line) last = Math.min(last, boundary - 1);
@@ -321,7 +322,7 @@ class LiveReflow {
     const changes = edits.flatMap((edit) => {
       const start = document.offsetAt(new vscode.Position(edit.first, 0));
       const end = document.offsetAt(document.lineAt(edit.last).range.end);
-      const changes = spacingChanges(source.slice(start, end), edit.text, start);
+      const changes = spacingChanges(source.slice(start, end), edit.text, start, edit.prefix);
       // A break inserted exactly after the active word would carry the caret
       // into the new comment prefix, splitting the next letters from that word.
       // Leave this paragraph pending until further typing allows a safe wrap

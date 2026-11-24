@@ -1,3 +1,4 @@
+const { analyze } = require("./test-support.test.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -17,7 +18,7 @@ class Selection {
 function harness(lines, languageId = "python", columns = [lines[0].length], homeTarget) {
   const calls = [];
   const editor = {
-    document: { languageId, lineAt: (line) => ({ text: lines[line] }) },
+    document: { languageId, lineCount: lines.length, lineAt: (line) => ({ text: lines[line] }) },
     selections: columns.map((column, line) => {
       const position = new Position(line, column);
       return new Selection(position, position);
@@ -49,7 +50,8 @@ function harness(lines, languageId = "python", columns = [lines[0].length], home
     },
   };
   const context = { module: { exports: {} }, require: () => vscode };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "extension.js"), "utf8"), context);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "actions.js"), "utf8"), context);
+  context.module.exports.configure({ enabled: () => true, analyze });
   return { editor, lines, calls, home: context.module.exports.commentHome };
 }
 

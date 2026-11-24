@@ -1,9 +1,9 @@
 {
   "name": "comment-wrap",
   "displayName": "Comment Wrap",
-  "description": "Wrap comments when formatting and while typing",
+  "description": "Shared comment formatting, live reflow, and editing actions",
   "publisher": "tlmorgan24",
-  "version": "0.0.2",
+  "version": "0.1.0",
   "main": "./extension.js",
   "activationEvents": [
     "onStartupFinished"
@@ -15,7 +15,7 @@
     "jsonc-parser": "3.3.1"
   },
   "scripts": {
-    "test": "node --test live.test.js"
+    "test": "node --test *.test.js"
   },
   "contributes": {
     "configuration": {
@@ -26,8 +26,51 @@
           "default": true,
           "scope": "language-overridable",
           "description": "Reflow the active comment paragraph while typing and deleting. Enter-created boundaries stay protected until you leave the paragraph or format the document."
+        },
+        "commentWrap.actions": {
+          "type": "boolean",
+          "default": true,
+          "scope": "language-overridable",
+          "description": "Enable comment-aware Enter, Backspace, and navigation."
+        },
+        "commentWrap.indentSize": {
+          "type": "integer",
+          "default": 2,
+          "minimum": 1,
+          "scope": "language-overridable",
+          "description": "Spaces to indent beyond the current comment text when Enter follows a colon. Existing deeper content below takes precedence."
         }
       }
-    }
+    },
+    "commands": [
+      {
+        "command": "commentWrap.enter",
+        "title": "Continue Line Comment"
+      },
+      {
+        "command": "commentWrap.backspace",
+        "title": "Remove Line Comment Bullet"
+      },
+      {
+        "command": "commentWrap.home",
+        "title": "Go to Comment Text or Line Start"
+      },
+      {
+        "command": "commentWrap.deleteToHome",
+        "title": "Delete to Comment Text or Line Start"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "commentWrap.enter",
+        "key": "enter",
+        "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && commentWrap.actionsEnabled"
+      },
+      {
+        "command": "commentWrap.backspace",
+        "key": "backspace",
+        "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && commentWrap.actionsEnabled"
+      }
+    ]
   }
 }

@@ -15,14 +15,15 @@ func fixture(t *testing.T, source string) {
 	}
 	t.Setenv("COMMENT_WRAP_CONFIG", path)
 	t.Setenv("COMMENT_WRAP_TAB_WIDTH", "")
+	t.Setenv("COMMENT_WRAP_CONFIG_SNAPSHOT", "")
 }
 
 func TestLanguageDefaultsAndOverrides(t *testing.T) {
 	fixture(t, `{
 		"defaults": {"width":100,"tabWidth":4,"minColWidth":30},
 		"languages": {
-			"new-language":{"formatter":"shell-comment-wrap"},
-			"overridden":{"formatter":"js-comment-wrap","width":80,"tableGap":4}
+			"new-language":{"scanner":"javascript","documentCommand":"comment-format"},
+			"overridden":{"scanner":"javascript","documentCommand":"comment-format","width":80,"tableGap":4}
 		}
 	} // EOF comment without a final newline`)
 	settings, err := Load()
@@ -30,7 +31,7 @@ func TestLanguageDefaultsAndOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	language, err := settings.Language("new-language")
-	if err != nil || language.Width != 100 || language.TabWidth != 4 || language.MinColWidth != 30 || language.TableGap != 2 {
+	if err != nil || language.Width != 100 || language.TabWidth != 4 || language.MinColWidth != 30 || language.TableGap != 2 || language.BlockComments {
 		t.Fatalf("inherited settings: %+v, %v", language, err)
 	}
 	language, err = settings.Language("overridden")
@@ -50,13 +51,13 @@ func TestLanguageDefaultsAndOverrides(t *testing.T) {
 func TestInvalidConfig(t *testing.T) {
 	for _, source := range []string{
 		`{`,
-		`{"defaults":{"width":100,"tabWidth":4,"minColWidth":30},"languages":{"go":{"formatter":"go-comment-wrap","tableGap":0}}}`,
-		`{"defaults":{"width":100,"tabWidth":4,"minColWidth":30},"languages":{"go":{"formatter":"go-comment-wrap","tableGap":1}}}`,
-		`{"defaults":{"width":100,"tabWidth":4,"minColWidth":30},"languages":{"go":{"formatter":"go-comment-wrap","tableGap":-2}}}`,
+		`{"defaults":{"width":100,"tabWidth":4,"minColWidth":30},"languages":{"go":{"scanner":"javascript","documentCommand":"go-comment-wrap","tableGap":0}}}`,
+		`{"defaults":{"width":100,"tabWidth":4,"minColWidth":30},"languages":{"go":{"scanner":"javascript","documentCommand":"go-comment-wrap","tableGap":1}}}`,
+		`{"defaults":{"width":100,"tabWidth":4,"minColWidth":30},"languages":{"go":{"scanner":"javascript","documentCommand":"go-comment-wrap","tableGap":-2}}}`,
 
 		`{"languages":{}}`,
 		`{"defaults":{"width":100,"tabWidth":4,"minColWidth":30},"languages":{"go":{}}}`,
-		`{"defaults":{"width":100,"tabWidth":4,"minColWidth":30},"languages":{"go":{"formatter":"go-comment-wrap","width":0}}}`,
+		`{"defaults":{"width":100,"tabWidth":4,"minColWidth":30},"languages":{"go":{"scanner":"javascript","documentCommand":"go-comment-wrap","width":0}}}`,
 	} {
 		t.Run(source, func(t *testing.T) {
 			fixture(t, source)
@@ -83,6 +84,7 @@ func TestInstalledConfigPathAndMissingOverride(t *testing.T) {
 func TestRepositoryConfig(t *testing.T) {
 	t.Setenv("COMMENT_WRAP_CONFIG", "../config.jsonc")
 	t.Setenv("COMMENT_WRAP_TAB_WIDTH", "")
+	t.Setenv("COMMENT_WRAP_CONFIG_SNAPSHOT", "")
 	settings, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +99,7 @@ func TestRepositoryConfig(t *testing.T) {
 }
 
 func TestTableGapDefaultInherited(t *testing.T) {
-	fixture(t, `{"defaults":{"width":100,"tabWidth":4,"minColWidth":30,"tableGap":3},"languages":{"go":{"formatter":"go-comment-wrap"}}}`)
+	fixture(t, `{"defaults":{"width":100,"tabWidth":4,"minColWidth":30,"tableGap":3},"languages":{"go":{"scanner":"javascript","documentCommand":"go-comment-wrap"}}}`)
 	settings, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -105,5 +107,35 @@ func TestTableGapDefaultInherited(t *testing.T) {
 	language, err := settings.Language("go")
 	if err != nil || language.TableGap != 3 {
 		t.Fatalf("inherited gap: %+v, %v", language, err)
+	}
+}
+
+func TestEditorSnapshotAndProcessingPreferences(t *testing.T) {
+	t.Setenv("COMMENT_WRAP_CONFIG", filepath.Join(t.TempDir(), "missing.jsonc"))
+	t.Setenv("COMMENT_WRAP_CONFIG_SNAPSHOT", `{
+  "defaults":{"scanner":"javascript","documentCommand":"comment-format","width":80,"tabWidth":2,"minColWidth":10,"tableGap":3,"blockComments":true},
+  "languages":{"inherited":{},"custom":{"blockComments":false}}
+ }`)
+	t.Setenv("COMMENT_WRAP_TAB_WIDTH", "")
+	settings, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	language, err := settings.Language("inherited")
+	if err != nil || language.Width != 80 || language.TabWidth != 2 || !language.BlockComments {
+		t.Fatalf("snapshot defaults mismatch: %+v, %v", language, err)
+	}
+	language, err = settings.Language("custom")
+	if err != nil || language.BlockComments {
+		t.Fatalf("snapshot overrides mismatch: %+v, %v", language, err)
+	}
+}
+
+func TestInvalidBlockPreference(t *testing.T) {
+	for _, setting := range []string{`"blockComments":"true"`, `"blockComments":1`} {
+		fixture(t, `{"defaults":{"width":100,"tabWidth":4,"minColWidth":30},"languages":{"custom":{"scanner":"javascript","documentCommand":"comment-format",`+setting+`}}}`)
+		if _, err := Load(); err == nil {
+			t.Fatalf("invalid setting accepted: %s", setting)
+		}
 	}
 }

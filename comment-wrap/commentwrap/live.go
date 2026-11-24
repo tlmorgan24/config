@@ -17,9 +17,10 @@ type Position struct {
 // for the active part of it. Protected boundaries divide a paragraph only for
 // editing; they do not change the parser's list or table context.
 type LiveResult struct {
-	First int       `json:"first"`
-	Last  int       `json:"last"`
-	Edit  *LiveEdit `json:"edit,omitempty"`
+	Prefix string    `json:"prefix,omitempty"`
+	First  int       `json:"first"`
+	Last   int       `json:"last"`
+	Edit   *LiveEdit `json:"edit,omitempty"`
 }
 
 type LiveEdit struct {

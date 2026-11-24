@@ -7,9 +7,11 @@ import (
 
 // Options controls comment wrapping.
 type Options struct {
-	Width       int
-	TabWidth    int
-	MinColWidth int
+	// BlockComments opts into block regions once a scanner and renderer support them.
+	BlockComments bool
+	Width         int
+	TabWidth      int
+	MinColWidth   int
 	// TableGap is the minimum space between columns; values below 2 use 2.
 	TableGap int
 }
@@ -37,6 +39,15 @@ type edit struct {
 // line numbers and then applied from bottom to top, so replacing one comment
 // cannot invalidate the locations of comments that have not been applied yet.
 func Format(lines []string, comments []Comment, style Style, options Options) []string {
+	edits := formatEdits(comments, style, options)
+	for k := len(edits) - 1; k >= 0; k-- {
+		e := edits[k]
+		lines = replaceRange(lines, e.first, e.last, e.replacement)
+	}
+	return lines
+}
+
+func formatEdits(comments []Comment, style Style, options Options) []edit {
 	var edits []edit
 	for i := 0; i < len(comments); {
 		c := comments[i]
@@ -70,11 +81,7 @@ func Format(lines []string, comments []Comment, style Style, options Options) []
 		})
 	}
 
-	for k := len(edits) - 1; k >= 0; k-- {
-		e := edits[k]
-		lines = replaceRange(lines, e.first, e.last, e.replacement)
-	}
-	return lines
+	return edits
 }
 
 func hasText(run []Comment) bool {
@@ -775,10 +782,10 @@ func isWide(r rune) bool {
 	return false
 }
 
-// replaceRange replaces lines[first..last] with replacement, giving each new
-// line the line ending of the original range (the last new line takes the
+// replacementLines gives each replacement line
+// the line ending of the original range (the last new line takes the
 // ending of the last original line, so a missing final newline stays missing).
-func replaceRange(lines []string, first, last int, replacement []string) []string {
+func replacementLines(lines []string, first, last int, replacement []string) []string {
 	mid := LineEnding(lines[first])
 	if mid == "" {
 		mid = "\n"
@@ -796,6 +803,11 @@ func replaceRange(lines []string, first, last int, replacement []string) []strin
 			replacement[i] += mid
 		}
 	}
+	return replacement
+}
+
+func replaceRange(lines []string, first, last int, replacement []string) []string {
+	replacement = replacementLines(lines, first, last, replacement)
 	tail := append([]string(nil), lines[last+1:]...)
 	return append(append(lines[:first], replacement...), tail...)
 }
