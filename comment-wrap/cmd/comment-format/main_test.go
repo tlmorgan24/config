@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestConfiguredAliasAndDisabledBlockSupport(t *testing.T) {
+func TestConfiguredAliasAndBlockSupport(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "config.jsonc")
 
 	t.Setenv("COMMENT_WRAP_CONFIG", filename)
@@ -23,8 +23,8 @@ func TestConfiguredAliasAndDisabledBlockSupport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(string(formatted), "/* untouched block comment with a long description */\n") ||
-			!strings.Contains(string(formatted), "// alpha beta gamma\n// delta epsilon\n") {
+		unchanged := strings.HasPrefix(string(formatted), "/* untouched block comment with a long description */\n")
+		if unchanged != (flag == "false") || !strings.Contains(string(formatted), "// alpha beta gamma\n// delta epsilon\n") {
 			t.Fatalf("unexpected output: %s", formatted)
 		}
 	}

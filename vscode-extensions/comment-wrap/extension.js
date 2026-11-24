@@ -52,7 +52,7 @@ function activate(context) {
   let revision = 0;
   const languageFor = (document) => Object.hasOwn(languages, document.languageId) ? languages[document.languageId] : undefined;
   const enabled = (document, feature) => Boolean(languageFor(document)) &&
-    vscode.workspace.getConfiguration("commentWrap", document).get(feature, true);
+    vscode.workspace.getConfiguration("commentWrap", document).get(feature, false);
   const engine = new CommentEngine(formatter, languageFor);
   const live = new LiveReflow((document, request) => engine.run(document, request), () => languages,
     (error) => output.appendLine(`Live reflow: ${error.message}`));

@@ -37,12 +37,14 @@ type BulletContext struct {
 }
 
 type CommentLine struct {
-	Region      int            `json:"region"`
-	Prefix      string         `json:"prefix"`
-	Indentation string         `json:"indentation"`
-	Separator   string         `json:"separator"`
-	Content     string         `json:"content"`
-	Context     *BulletContext `json:"context"`
+	Region       int            `json:"region"`
+	Prefix       string         `json:"prefix"`
+	Indentation  string         `json:"indentation"`
+	Separator    string         `json:"separator"`
+	Content      string         `json:"content"`
+	Context      *BulletContext `json:"context"`
+	Continuation *string        `json:"continuation,omitempty"`
+	ContentEnd   *int           `json:"contentEnd,omitempty"`
 }
 
 type Analysis struct {
@@ -56,6 +58,35 @@ type Analysis struct {
 func Analyze(regions []Region, options Options) Analysis {
 	result := Analysis{Lines: map[int]*CommentLine{}, TabWidth: options.TabWidth}
 	for regionID, region := range regions {
+		if region.Kind == "block" && options.BlockComments && region.Body != nil {
+			body := region.Body
+			analysis := Analyze(body.runs(), body.options(options))
+			if len(analysis.Lines) > 0 {
+				result.Ranges = append(result.Ranges, SourceRange{Start: region.Start, End: region.End})
+			}
+			for number, line := range analysis.Lines {
+				ln := body.line(number)
+				line.Region = regionID
+				line.Indentation = leadingSpace(ln.Before)
+				line.Prefix = strings.TrimPrefix(ln.Before, line.Indentation)
+				continuation := body.Indent + body.Prefix
+				line.Continuation = &continuation
+				if ln.Line == region.Start.Line && strings.TrimSpace(ln.Content) == "" {
+					line.Separator = " "
+					for _, following := range body.Lines[1:] {
+						if strings.TrimSpace(following.Content) != "" {
+							line.Separator = leadingSpace(following.Content)
+							break
+						}
+					}
+				}
+				gap := ln.After[:len(ln.After)-len(strings.TrimLeft(ln.After, " \t"))]
+				end := utf16Length(ln.Before + ln.Content + gap)
+				line.ContentEnd = &end
+				result.Lines[number] = line
+			}
+			continue
+		}
 		if region.Kind != "line" || len(region.Lines) == 0 || !region.Lines[0].Standalone {
 			continue
 		}

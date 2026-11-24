@@ -26,8 +26,9 @@ func lineScanner(prefix string, comments func([]byte) []commentwrap.Comment) Sca
 }
 
 var scanners = map[string]Scanner{
-	"go":         lineScanner("//", gowrap.Comments),
-	"javascript": lineScanner("//", jswrap.Comments),
+	"go":         {Scan: gowrap.Regions},
+	"javascript": {Scan: jswrap.Regions},
+	"jsx":        {Scan: jswrap.RegionsJSX},
 	"python":     lineScanner("#", pythonwrap.Comments),
 	"shell":      lineScanner("#", shellwrap.Comments),
 }

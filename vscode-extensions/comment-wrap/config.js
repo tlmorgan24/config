@@ -19,7 +19,7 @@ function loadConfig(scanners) {
   }
   const languages = Object.create(null);
   for (const [id, overrides] of Object.entries(config.languages)) {
-    const language = { tableGap: 2, blockComments: false, ...config.defaults, ...overrides };
+    const language = { tableGap: 2, blockComments: true, ...config.defaults, ...overrides };
     for (const key of ["width", "tabWidth", "minColWidth"]) {
       if (!Number.isInteger(language[key]) || language[key] < 1) {
         throw new Error(`${key} for ${id} must be a positive integer`);

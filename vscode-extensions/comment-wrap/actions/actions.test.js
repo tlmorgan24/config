@@ -33,6 +33,30 @@ function enter(input, languageId = "python", tabWidth = 4, planner = planEnter) 
   return edits.reduce((result, edit) => result.slice(0, edit.start) + edit.text + result.slice(edit.end), text);
 }
 
+for (const language of ["go", "javascript", "typescript", "javascriptreact", "typescriptreact", "jsonc"]) {
+  test(`${language} block Enter and Backspace preserve delimiters and region boundaries`, () => {
+    assert.equal(enter("/**|\n */", language), "/**\n * \n */");
+    assert.equal(enter("/*|\n */", language), "/*\n   \n */");
+    assert.equal(enter("/**\n * 1. first|\n * 2. second\n */\n/**\n * 1. separate\n */", language),
+      "/**\n * 1. first\n * 2. \n * 3. second\n */\n/**\n * 1. separate\n */");
+    assert.equal(enter("/**\n * - | */", language), "/**\n * */");
+    assert.equal(enter("/**\n * - | */", language, 4, planBackspace), "/**\n *   */");
+    assert.equal(enter("/*\ntext|\n*/", language), "/*\ntext\n\n*/");
+    assert.equal(enter("/** - first|\n * - second\n */", language), "/** - first\n * - \n * - second\n */");
+    assert.equal(enter("/**\n * text */|", language), null);
+    assert.equal(enter("/**\n * @param value unchanged|\n */", language), null);
+  });
+}
+
+test("plain block bullets work without a repeated comment marker", () => {
+  assert.equal(enter("/*\n- first|\n- second\n*/", "go"), "/*\n- first\n- \n- second\n*/");
+  assert.equal(enter("/*\n- |\n*/", "go", 4, planBackspace), "/*\n\n*/");
+});
+
+test("block opener renumbering edits each body's physical prefix", () => {
+  assert.equal(enter("/** 1. first|\n * 2. second\n */", "go"), "/** 1. first\n * 2. \n * 3. second\n */");
+});
+
 for (const [name, input, expected] of [
   ["numeric continuation stays at its tab stop", "# 9.\tone|\n#       wrapped", "# 9.\tone\n# 10.\t\n#       wrapped"],
   ["renumbering retains tabbed sibling alignment", "# 8.\tone|\n# 9.\ttwo\n#       wrapped", "# 8.\tone\n# 9.\t\n# 10.\ttwo\n#       wrapped"],

@@ -4,7 +4,7 @@
     "width": 100, // Width (in characters) at which wrapping occurs
     "tabWidth": 4, // Distance between tab stops in columns; VS Code's editor tab size takes priority
     "minColWidth": 30, // Formatter will never wrap a table column to a width shorter than this (preferring to go beyond "width")
-    "blockComments": false, // Reserved for future block-comment support; currently only line comments are processed
+    "blockComments": true, // Format and edit block comments where supported; languages can opt out
     "tableGap": 2 // Number of spaces to render between a table column's widest item and the next column (must be >=2)
   },
   // The single language registry for formatting, live reflow, and actions.
@@ -32,7 +32,7 @@
       "documentCommand": "comment-format"
     },
     "javascriptreact": {
-      "scanner": "javascript",
+      "scanner": "jsx",
       "documentCommand": "comment-format"
     },
     "typescript": {
@@ -40,7 +40,7 @@
       "documentCommand": "comment-format"
     },
     "typescriptreact": {
-      "scanner": "javascript",
+      "scanner": "jsx",
       "documentCommand": "comment-format"
     },
     "json": {

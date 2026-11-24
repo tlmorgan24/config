@@ -73,7 +73,9 @@ function harness() {
 }
 
 test("registry reload updates all features and preserves the last good configuration on errors", async () => {
-  const h = harness(); await h.ready();
+  const h = harness();
+  h.preferences.actions = true;
+  await h.ready();
   assert.deepEqual(h.providers().map((p) => p.id), ["go"]);
   assert.equal(h.actions().enabled(h.document, "actions"), true);
   h.config({ custom: { scanner: "python", documentCommand: "comment-format" } });
@@ -92,8 +94,15 @@ test("registry reload updates all features and preserves the last good configura
 
 test("document formatting remains available when interactive features are disabled", async () => {
   const h = harness(); await h.ready();
-  h.preferences.actions = false;
-  h.preferences.liveReflow = false;
+  assert.equal(h.actions().enabled(h.document, "actions"), false);
+  assert.equal(h.actions().enabled(h.document, "liveReflow"), false);
+  h.preferences.actions = true;
+  h.preferences.liveReflow = true;
+  h.handlers.settings();
+  assert.equal(h.actions().enabled(h.document, "actions"), true);
+  assert.equal(h.actions().enabled(h.document, "liveReflow"), true);
+  delete h.preferences.actions;
+  delete h.preferences.liveReflow;
   h.preferences.defaultFormatter = "another.formatter";
   h.handlers.settings();
   assert.equal(h.actions().enabled(h.document, "actions"), false);

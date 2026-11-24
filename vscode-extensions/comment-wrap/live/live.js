@@ -16,22 +16,23 @@ function moveOffset(offset, changes, right = true) {
 // Anchor edits to the actual comment characters, leaving words untouched.
 // Changing only the gaps lets VS Code track the caret atomically with the
 // edit, even when typing reaches the UI before its extension-host event.
-function spacingChanges(before, after, base, marker) {
-  function characters(text) {
+function spacingChanges(before, after, base, marker, beforeSpans, afterSpans) {
+  function characters(text, spans) {
     const result = [];
     let offset = 0;
-    for (const line of text.split("\n")) {
+    for (const [index, line] of text.split("\n").entries()) {
       const indentation = /^[ \t]*/.exec(line)[0];
       const prefix = line.startsWith(marker, indentation.length) ? [indentation + marker] : null;
-      if (!prefix) throw new Error("Live reflow expected standalone comments");
-      for (let i = prefix[0].length; i < line.length; i++) {
+      const span = spans?.[index];
+      if (!span && !prefix) throw new Error("Live reflow expected standalone comments");
+      for (let i = span?.start ?? prefix[0].length; i < (span?.end ?? line.length); i++) {
         if (!/\s/.test(line[i])) result.push({ text: line[i], offset: offset + i });
       }
       offset += line.length + 1;
     }
     return result;
   }
-  const oldChars = characters(before), newChars = characters(after);
+  const oldChars = characters(before, beforeSpans), newChars = characters(after, afterSpans);
   if (oldChars.length !== newChars.length || oldChars.some((char, i) => char.text !== newChars[i].text)) {
     throw new Error("Live reflow must preserve comment text");
   }
@@ -77,7 +78,7 @@ class LiveReflow {
   }
 
   enabled(document) {
-    return Object.hasOwn(this.loadConfig(), document.languageId) && vscode.workspace.getConfiguration("commentWrap", document).get("liveReflow", true);
+    return Object.hasOwn(this.loadConfig(), document.languageId) && vscode.workspace.getConfiguration("commentWrap", document).get("liveReflow", false);
   }
 
   // Cancel queued work and invalidate in-flight results; no idle-time delay.
@@ -245,6 +246,7 @@ class LiveReflow {
     let protectedLines = state.breaks.map((at) => document.positionAt(at).line);
     const request = (cursor) => this.run(document, {
       source, language: document.languageId,
+      blockComments: language.blockComments,
       cursor: { line: cursor.line, character: cursor.character },
       protected: protectedLines,
       width: language.width,
@@ -322,7 +324,7 @@ class LiveReflow {
     const changes = edits.flatMap((edit) => {
       const start = document.offsetAt(new vscode.Position(edit.first, 0));
       const end = document.offsetAt(document.lineAt(edit.last).range.end);
-      const changes = spacingChanges(source.slice(start, end), edit.text, start, edit.prefix);
+      const changes = spacingChanges(source.slice(start, end), edit.text, start, edit.prefix, edit.beforeSpans, edit.afterSpans);
       // A break inserted exactly after the active word would carry the caret
       // into the new comment prefix, splitting the next letters from that word.
       // Leave this paragraph pending until further typing allows a safe wrap

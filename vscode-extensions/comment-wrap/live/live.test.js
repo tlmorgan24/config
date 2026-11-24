@@ -99,7 +99,7 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
     const result = JSON.parse(execFileSync(binary, [], { input: JSON.stringify(request), encoding: "utf8", env: { ...process.env, COMMENT_WRAP_CONFIG: path.resolve(__dirname, "../../../comment-wrap/config.jsonc") } }));
     if (delayed) await delayed;
     return result;
-  }, () => ({ [language]: { width, tabWidth: 4, minColWidth: 8, tableGap } }), (error) => { throw error; });
+  }, () => ({ [language]: { width, tabWidth: 4, minColWidth: 8, tableGap, blockComments: true } }), (error) => { throw error; });
 
   function change(changes, reason) {
     for (const edit of [...changes].sort((a, b) => b.rangeOffset - a.rangeOffset)) {
@@ -132,7 +132,7 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
     vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, "../actions/actions.js"), "utf8"), continuationContext);
     continuationContext.module.exports.configure({
       enabled: () => true,
-      analyze: (doc) => JSON.parse(execFileSync(binary, [], { input: JSON.stringify({ operation: "analyze", source: doc.getText(), language: doc.languageId, width, tabWidth: 4, minColWidth: 8, tableGap }), encoding: "utf8", env: { ...process.env, COMMENT_WRAP_CONFIG: path.resolve(__dirname, "../../../comment-wrap/config.jsonc") } })),
+      analyze: (doc) => JSON.parse(execFileSync(binary, [], { input: JSON.stringify({ operation: "analyze", source: doc.getText(), language: doc.languageId, width, tabWidth: 4, minColWidth: 8, tableGap, blockComments: true }), encoding: "utf8", env: { ...process.env, COMMENT_WRAP_CONFIG: path.resolve(__dirname, "../../../comment-wrap/config.jsonc") } })),
       protectEnter: (doc, edit) => controller.protectEnter(doc, edit),
     });
     continuationContext.module.exports.activate({ subscriptions: [] });
@@ -171,6 +171,49 @@ test("typing overflow and deleting underflow preserve the caret and group undo",
   assert.equal(h.editor.edits[0].undoStopAfter, false);
   h.select(3); h.type("", 6); await h.drain();
   assert.equal(h.output(), "// |beta gamma delta");
+});
+
+for (const language of ["go", "javascript", "typescript", "jsonc"]) {
+  test(`${language} live block wrapping preserves body decoration and closing delimiter`, async () => {
+    const h = harness("/**\n * alpha beta gamma delt|\n */", language, 24);
+    h.type("a"); await h.drain();
+    assert.equal(h.output(), "/**\n * alpha beta gamma\n * delta|\n */");
+    assert.equal(h.editor.selectionWrites, 1, "live wrapping uses native caret tracking");
+    h.select(h.document.getText().indexOf("alpha")); h.type("", 6); await h.drain();
+    assert.equal(h.output(), "/**\n * |beta gamma delta\n */");
+  });
+}
+
+test("live wrapping maps different opener and body prefixes without moving the delimiter", async () => {
+  const h = harness("/** alpha beta gamma delt| */", "go", 24);
+  h.type("a"); await h.drain();
+  assert.equal(h.output(), "/** alpha beta gamma\n * delta| */");
+});
+
+test("plain block live reflow works without body markers", async () => {
+  const h = harness("/*\nalpha beta gamma delt|\n*/", "go", 21);
+  h.type("a"); await h.drain();
+  assert.equal(h.output(), "/*\nalpha beta gamma\ndelta|\n*/");
+});
+
+test("block Enter boundaries stay protected during subsequent typing", async () => {
+  const h = harness("/**\n * alpha |beta gamma delta epsilon\n */", "go", 24);
+  await h.enter(); await h.drain();
+  assert.equal(h.output(), "/**\n * alpha \n * |beta gamma delta epsilon\n */");
+  h.type("new "); await h.drain();
+  assert.equal(h.output(), "/**\n * alpha \n * new |beta gamma delta\n * epsilon\n */");
+});
+
+test("live block reflow preserves an unfinished comment and emoji caret", async () => {
+  const h = harness("/**\n * 🙂 alpha beta gam|", "go", 20);
+  h.type("ma"); await h.drain();
+  assert.equal(h.output(), "/**\n * 🙂 alpha beta\n * gamma|");
+});
+
+test("TSX live comments preserve their container and surrounding JSX text", async () => {
+  const h = harness("const element = <div>it's literal text\n{/* alpha beta gamma delt| */}\n</div>;", "typescriptreact", 24);
+  h.type("a"); await h.drain();
+  assert.equal(h.output(), "const element = <div>it's literal text\n{/* alpha beta gamma\n   delta| */}\n</div>;");
 });
 
 test("Enter protection survives repeated lower-segment reflow until leaving", async () => {

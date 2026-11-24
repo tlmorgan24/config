@@ -20,7 +20,7 @@ func TestRegistryParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	samples := map[string]string{"go": "//", "javascript": "//", "python": "#", "shell": "#"}
+	samples := map[string]string{"go": "//", "javascript": "//", "jsx": "//", "python": "#", "shell": "#"}
 	options := commentwrap.Options{Width: 24, TabWidth: 4, MinColWidth: 8, TableGap: 2}
 	for id := range settings.Languages {
 		t.Run(id, func(t *testing.T) {

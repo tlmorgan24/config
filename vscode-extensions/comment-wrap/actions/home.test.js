@@ -120,3 +120,14 @@ test("existing selections delete directly", async () => {
   assert.equal(h.lines[0], "  # llo");
   assert.deepEqual(h.calls, ["deleteLeft"]);
 });
+
+test("Home handles undecorated block bodies and empty lines", async () => {
+  for (const body of ["text", ""]) {
+    const h = harness(["/*", body, "*/"], "go");
+    const at = new Position(1, body.length);
+    h.editor.selections = [new Selection(at, at)];
+    await h.home();
+    assert.equal(h.editor.selection.active.line, 1);
+    assert.equal(h.editor.selection.active.character, 0);
+  }
+});

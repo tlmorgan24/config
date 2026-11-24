@@ -93,12 +93,12 @@ function columnAfter(document, text, column = 0) {
 }
 
 function separatorLevel(document, comment, separator = comment.separator) {
-  const start = columnAfter(document, comment.indentation + comment.prefix);
+  const start = columnAfter(document, comment.continuation ?? comment.indentation + comment.prefix);
   return columnAfter(document, separator, start) - start;
 }
 
 function resizedSeparator(document, comment, targetLevel) {
-  const start = columnAfter(document, comment.indentation + comment.prefix);
+  const start = columnAfter(document, comment.continuation ?? comment.indentation + comment.prefix);
   let column = start;
   let separator = "";
   for (const character of comment.separator) {
@@ -119,7 +119,7 @@ function continuesBullet(document, lineNumber, prefix, indentation, textLevel) {
   const comment = parseCommentLine(document, lineNumber);
   return Boolean(
     comment &&
-      comment.indentation === indentation &&
+      (comment.continuation !== undefined || comment.indentation === indentation) &&
       comment.content !== "" &&
       !bulletMarker(comment.content) &&
       separatorLevel(document, comment) === textLevel,
@@ -136,7 +136,7 @@ function shiftEdits(document, prefix, startLine, indentation, oldTextLevel, delt
       break;
     }
     const comment = parseCommentLine(document, lineNumber);
-    const start = comment.indentation.length + prefix.length;
+    const start = comment.indentation.length + comment.prefix.length;
     const targetLevel = Math.max(0, oldTextLevel + delta);
     const separator = resizedSeparator(document, comment, targetLevel);
     edits.push({ start: [lineNumber, start], end: [lineNumber, start + comment.separator.length], text: separator });
@@ -153,7 +153,7 @@ function renumberEdits(document, prefix, startLine, list, firstNumber) {
   let number = firstNumber;
   for (let lineNumber = startLine; lineNumber < document.lineCount; lineNumber++) {
     const comment = parseCommentLine(document, lineNumber);
-    if (!comment || comment.indentation !== list.indentation) {
+    if (!comment || (comment.continuation === undefined && comment.indentation !== list.indentation)) {
       break;
     }
     if (comment.content === "") {
@@ -172,7 +172,7 @@ function renumberEdits(document, prefix, startLine, list, firstNumber) {
     }
     const core = renumberedCore(bullet, number);
     if (core !== bullet.core) {
-      const markerStart = comment.indentation.length + prefix.length + comment.separator.length;
+      const markerStart = comment.indentation.length + comment.prefix.length + comment.separator.length;
       edits.push({
         start: [lineNumber, markerStart],
         end: [lineNumber, markerStart + bullet.core.length],
@@ -196,7 +196,7 @@ function renumberEdits(document, prefix, startLine, list, firstNumber) {
 function colonSeparator(document, lineNumber, prefix, comment, textSeparator) {
   for (let nextLine = lineNumber + 1; nextLine < document.lineCount; nextLine++) {
     const next = parseCommentLine(document, nextLine);
-    if (!next || next.indentation !== comment.indentation) {
+    if (!next || (next.continuation === undefined && next.indentation !== comment.indentation)) {
       break;
     }
     if (next.content === "") {
@@ -213,26 +213,27 @@ function colonSeparator(document, lineNumber, prefix, comment, textSeparator) {
 
 function continuationFor(document, position) {
   const prefix = parseCommentLine(document, position.line)?.prefix;
-  if (!prefix) {
+  if (prefix === undefined) {
     return null;
   }
 
   const line = document.lineAt(position.line).text;
   const comment = parseCommentLine(document, position.line);
-  if (!comment || position.character < comment.indentation.length + prefix.length) {
+  if (!comment || position.character < comment.indentation.length + prefix.length || position.character > (comment.contentEnd ?? line.length)) {
     return null;
   }
 
   const context = bulletContext(document, position.line, prefix);
   const manual = context && !context.standard ? context : null;
-  const start = `${comment.indentation}${prefix}`;
+  const start = comment.continuation ?? `${comment.indentation}${prefix}`;
+  const sourceStart = comment.indentation.length + prefix.length;
   if (
     context?.bullet && context.direct &&
-    position.character < start.length + context.separator.length + context.bullet.marker.length
+    position.character < sourceStart + context.separator.length + context.bullet.marker.length
   ) {
     return null;
   }
-  const atEnd = line.slice(position.character).trim() === "";
+  const atEnd = line.slice(position.character, comment.contentEnd).trim() === "";
   if (atEnd && comment.content.trimEnd().endsWith(":")) {
     let textSeparator = comment.separator;
     if (manual && !(manual.ownLine && manual.separator === comment.separator)) {
@@ -313,7 +314,7 @@ function planEnter(document, position) {
 
   if (result.emptyBullet) {
     const markerStart = comment.indentation.length + prefix.length + comment.separator.length;
-    const edits = [{ start: [position.line, markerStart], end: [position.line, line.length], text: "" }];
+    const edits = [{ start: [position.line, markerStart], end: [position.line, comment.contentEnd ?? line.length], text: "" }];
     if (result.numericBullet) {
       edits.push(...renumberEdits(document, prefix, position.line + 1, list, result.numericBullet.number));
     }
@@ -324,7 +325,7 @@ function planEnter(document, position) {
         : parent.bullet.core + (parent.bullet.gap || " ");
       const replacement = parent.separator + marker;
       const start = comment.indentation.length + prefix.length;
-      edits[0] = { start: [position.line, start], end: [position.line, line.length], text: replacement };
+      edits[0] = { start: [position.line, start], end: [position.line, comment.contentEnd ?? line.length], text: replacement };
       if (parent.standard && parent.bullet.number !== null) {
         edits.push(...renumberEdits(document, prefix, position.line + 1, {
           indentation: comment.indentation, markerLevel: separatorLevel(document, comment, parent.separator), bullet: parent.bullet,
@@ -367,12 +368,13 @@ function planEnter(document, position) {
 function planBackspace(document, position) {
   document = { ...document, region: parseCommentLine(document, position.line)?.region };
   const prefix = parseCommentLine(document, position.line)?.prefix;
-  if (!prefix) {
+  if (prefix === undefined) {
     return null;
   }
 
   const line = document.lineAt(position.line).text;
   const comment = parseCommentLine(document, position.line);
+  if (comment?.contentEnd !== undefined && position.character > comment.contentEnd) return null;
   const bullet = comment && bulletMarker(comment.content);
   if (!comment || !bullet) {
     return null;
@@ -481,7 +483,7 @@ async function commentHome(deleteText = false) {
       const line = editor.document.lineAt(before.line).text;
       let textStart = comment && comment.indentation.length + comment.prefix.length + comment.separator.length;
       // Repeated line markers are a decorative prefix for navigation.
-      if (comment && [...comment.prefix].every((c) => c === comment.prefix[0])) {
+      if (comment?.prefix.length && [...comment.prefix].every((c) => c === comment.prefix[0])) {
         while (line[textStart] === comment.prefix[0]) textStart++;
         while (/\s/.test(line[textStart] || "") && textStart < line.length) textStart++;
       }

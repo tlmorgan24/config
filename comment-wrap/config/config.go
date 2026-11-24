@@ -54,7 +54,7 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("parse %s: %w", path, err)
 	}
-	settings := Config{Defaults: Language{TableGap: 2}}
+	settings := Config{Defaults: Language{TableGap: 2, BlockComments: true}}
 	if err := json.Unmarshal(source, &settings); err != nil {
 		return Config{}, fmt.Errorf("parse %s: %w", path, err)
 	}

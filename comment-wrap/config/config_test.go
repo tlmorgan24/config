@@ -31,7 +31,7 @@ func TestLanguageDefaultsAndOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	language, err := settings.Language("new-language")
-	if err != nil || language.Width != 100 || language.TabWidth != 4 || language.MinColWidth != 30 || language.TableGap != 2 || language.BlockComments {
+	if err != nil || language.Width != 100 || language.TabWidth != 4 || language.MinColWidth != 30 || language.TableGap != 2 || !language.BlockComments {
 		t.Fatalf("inherited settings: %+v, %v", language, err)
 	}
 	language, err = settings.Language("overridden")

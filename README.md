@@ -337,14 +337,14 @@ Custom formatters (which I mainly use to wrap comments nicely) are in the `comme
 | `tabWidth` | `4` | Distance between tab stops, to calculate the width a `\t` contributes |
 | `minColWidth` | `30` | Such that a table column with width `> minColWidth` is never wrapped to below that `minColWidth` |
 | `tableGap` | `2` | Minimum spacing between table columns |
-| `blockComments` | `false` | Whether to format block comments (if supported) |
+| `blockComments` | `true` | Whether to format block comments (if supported). Python triple-quoted strings are not treated as comments. |
 
 Most often, you'll want to format a file automatically in VS Code rather executing `comment-format` yourself. Configuration for this lives in VS Code's `settings.json`. The below can be specified language-wide or under a specific supported language's block (e.g. `"[go]"`):
 
 * `"editor.defaultFormatter": "tlmorgan24.comment-wrap"` - sets VS Code to use my custom formatter for the "Format Document" command or "Format on save". Even without this, can still select my formatter manually with the "Format Document With…" command.
   * `"editor.formatOnSave": true` - turns on "Format on save". Can still save without formatting by doing cmd+k then s.
-* `commentWrap.liveReflow: true` - formats comments automatically as you type.
-* `commentWrap.actions: true` - makes Enter and Backspace in comments behave usefully (e.g. automatically preserve indentation and continue bullet lists).
+* `"commentWrap.liveReflow": true` - formats comments automatically as you type.
+* `"commentWrap.actions": true` - makes Enter and Backspace in comments behave usefully (e.g. automatically preserve indentation and continue bullet lists).
   * `"commentWrap.indentSize"` (default 2) - extra comment-text indentation provided when Enter follows a colon.
 
 When formatting in VS Code, its `editor.tabSize` takes priority over `config.jsonc`'s `tabWidth`.

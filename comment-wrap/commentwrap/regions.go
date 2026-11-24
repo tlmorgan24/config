@@ -4,15 +4,15 @@ import "strings"
 
 // Region is one lexical comment boundary. Separate regions must never be joined,
 // even when they occupy adjacent source lines. Ranges use UTF-16 editor positions.
-// A future block scanner can supply opening/closing ranges and a per-region style
-// without teaching the editor's feature controllers about language syntax.
-// Only line regions are produced and processed today.
+// Block bodies map normalized prose back to source without treating delimiters
+// or body decoration as editable text.
 type Region struct {
 	Kind             string
 	Start, End       Position
 	Opening, Closing *SourceRange
 	Lines            []Comment
 	Style            Style
+	Body             *CommentBody
 }
 
 type SourceRange struct {
@@ -56,10 +56,13 @@ func FormatRegions(source []byte, regions []Region, options Options) []byte {
 	output.Grow(len(source))
 	next := 0
 	for _, r := range regions {
-		if r.Kind != "line" {
-			continue
+		var edits []edit
+		if r.Kind == "block" && options.BlockComments && r.Body != nil {
+			edits = r.Body.format(options)
+		} else if r.Kind == "line" {
+			edits = formatEdits(r.Lines, r.Style, options)
 		}
-		for _, e := range formatEdits(r.Lines, r.Style, options) {
+		for _, e := range edits {
 			for _, line := range lines[next:e.first] {
 				output.WriteString(line)
 			}
@@ -77,6 +80,9 @@ func FormatRegions(source []byte, regions []Region, options Options) []byte {
 
 func LiveRegions(source string, regions []Region, options Options, cursor Position, protected []int) *LiveResult {
 	for _, r := range regions {
+		if r.Kind == "block" && options.BlockComments && r.Body != nil && cursor.Line >= r.Start.Line && cursor.Line <= r.End.Line {
+			return r.Body.live(source, options, cursor, protected)
+		}
 		if r.Kind != "line" || cursor.Line < r.Start.Line || cursor.Line > r.End.Line {
 			continue
 		}

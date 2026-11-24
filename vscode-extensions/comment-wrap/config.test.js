@@ -23,7 +23,7 @@ test("one registry supports new language aliases with validated scanner families
   assert.equal(languages.custom.documentCommand, "comment-format");
   assert.equal(languages.custom.tableGap, 2);
   assert.ok(Object.isFrozen(languages.custom));
-  assert.equal(languages.custom.blockComments, false);
+  assert.equal(languages.custom.blockComments, true);
   config.defaults.blockComments = true;
   config.languages.overridden = { ...language, blockComments: false };
   fs.writeFileSync(filename, JSON.stringify(config));

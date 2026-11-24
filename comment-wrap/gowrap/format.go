@@ -1,6 +1,7 @@
 package gowrap
 
 import (
+	"bytes"
 	"go/scanner"
 	"go/token"
 	"strings"
@@ -8,13 +9,37 @@ import (
 	"github.com/tlmorgan24/config/comment-wrap/commentwrap"
 )
 
+func cgoFollows(source []byte) bool {
+	fset := token.NewFileSet()
+	var lexer scanner.Scanner
+	lexer.Init(fset.AddFile("", -1, len(source)), source, nil, 0)
+	_, kind, _ := lexer.Scan()
+	if kind != token.IMPORT {
+		return false
+	}
+	_, kind, text := lexer.Scan()
+	if kind == token.LPAREN {
+		_, kind, text = lexer.Scan()
+	}
+	return kind == token.STRING && (text == `"C"` || text == "`C`")
+}
+
 func Format(source []byte, options commentwrap.Options) []byte {
-	lines := strings.SplitAfter(string(source), "\n")
-	return []byte(strings.Join(commentwrap.Format(lines, Comments(source), commentwrap.Style{Prefix: "//"}, options), ""))
+	return commentwrap.FormatRegions(source, Regions(source), options)
 }
 
 // Comments scans source without requiring syntactically complete code.
 func Comments(source []byte) []commentwrap.Comment {
+	comments, _ := scan(source)
+	return comments
+}
+
+func Regions(source []byte) []commentwrap.Region {
+	comments, blocks := scan(source)
+	return commentwrap.MergeRegions(commentwrap.LineRegions(comments, commentwrap.Style{Prefix: "//"}), blocks)
+}
+
+func scan(source []byte) ([]commentwrap.Comment, []commentwrap.Region) {
 	lines := strings.SplitAfter(string(source), "\n")
 	fileSet := token.NewFileSet()
 	file := fileSet.AddFile("", -1, len(source))
@@ -22,12 +47,52 @@ func Comments(source []byte) []commentwrap.Comment {
 	sourceScanner.Init(file, source, nil, scanner.ScanComments)
 
 	var comments []commentwrap.Comment
+	var blocks []commentwrap.Region
+	pendingComments, pendingBlocks := 0, 0
 	for {
 		position, kind, text := sourceScanner.Scan()
 		if kind == token.EOF {
 			break
 		}
-		current := fileSet.Position(position)
+		if kind != token.COMMENT {
+			if kind == token.IMPORT && cgoFollows(source[file.Offset(position):]) {
+				comments = comments[:pendingComments]
+				for i := pendingBlocks; i < len(blocks); i++ {
+					if blocks[i].Body != nil {
+						blocks[i].Body.Verbatim = true
+					}
+				}
+			}
+			if kind != token.SEMICOLON {
+				pendingComments, pendingBlocks = len(comments), len(blocks)
+			}
+			continue
+		}
+		current := fileSet.PositionFor(position, false)
+		if kind == token.COMMENT && strings.HasPrefix(text, "/*") {
+			start := file.Offset(position)
+			finish := len(source)
+			closed := false
+			if n := bytes.Index(source[start+2:], []byte("*/")); n >= 0 {
+				finish = start + 2 + n + 2
+				closed = true
+			}
+			// An unterminated comment may end before scanner has recorded the
+			// final newline in token.File's line table. Measure its raw span.
+			span := source[start:finish]
+			lastLine := current.Line - 1 + bytes.Count(span, []byte{'\n'})
+			endColumn := current.Column - 1 + len(span)
+			if newline := bytes.LastIndexByte(span, '\n'); newline >= 0 {
+				endColumn = len(span) - newline - 1
+			}
+			r := commentwrap.BlockRegion(lines, current.Line-1, lastLine, current.Column-1, endColumn, closed, false)
+			// Go line directives are compiler input, not prose.
+			if r.Body != nil && strings.HasPrefix(text, "/*line ") {
+				r.Body.Verbatim = true
+			}
+			blocks = append(blocks, r)
+			continue
+		}
 		if kind != token.COMMENT || !strings.HasPrefix(text, "//") {
 			continue
 		}
@@ -49,7 +114,7 @@ func Comments(source []byte) []commentwrap.Comment {
 		})
 	}
 
-	return comments
+	return comments, blocks
 }
 
 func isDirective(comment string) bool {

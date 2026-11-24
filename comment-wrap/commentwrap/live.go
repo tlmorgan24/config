@@ -24,10 +24,18 @@ type LiveResult struct {
 }
 
 type LiveEdit struct {
-	First  int      `json:"first"`
-	Last   int      `json:"last"`
-	Text   string   `json:"text"`
-	Cursor Position `json:"cursor"`
+	First       int        `json:"first"`
+	Last        int        `json:"last"`
+	Text        string     `json:"text"`
+	Cursor      Position   `json:"cursor"`
+	BeforeSpans []TextSpan `json:"beforeSpans,omitempty"`
+	AfterSpans  []TextSpan `json:"afterSpans,omitempty"`
+}
+
+// TextSpan identifies prose on one physical line, excluding comment syntax.
+type TextSpan struct {
+	Start int `json:"start"`
+	End   int `json:"end"`
 }
 
 // Live reuses the document formatter's scanner and renderer, but touches only

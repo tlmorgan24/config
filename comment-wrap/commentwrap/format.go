@@ -7,7 +7,7 @@ import (
 
 // Options controls comment wrapping.
 type Options struct {
-	// BlockComments opts into block regions once a scanner and renderer support them.
+	// BlockComments enables formatting and editing supported block bodies.
 	BlockComments bool
 	Width         int
 	TabWidth      int
@@ -734,11 +734,7 @@ func leadingSpace(s string) string {
 }
 
 func lineIndent(line string, column int) string {
-	beforeComment := line
-	if column > 0 {
-		beforeComment = line[:column]
-	}
-	return leadingSpace(beforeComment)
+	return leadingSpace(line[:column])
 }
 
 func commentIndent(content string) string {
