@@ -15,9 +15,10 @@ import (
 	"unicode/utf8"
 )
 
-// The list shows the history as it will be once rebased. git draws it (with `git log --graph`) from copies of the
-// commits in the rebase, made on top of where the rebase puts them. The copies go in a temporary object directory,
-// which git reads alongside the repository's own objects, so the repository itself is never changed.
+// The list shows the history as it will be once rebased. git draws it (with `git log --graph`) from
+// copies of the commits in the rebase, made on top of where the rebase puts them. The copies go in
+// a temporary object directory, which git reads alongside the repository's own objects, so the
+// repository itself is never changed.
 
 // Kinds of row
 const (
@@ -27,7 +28,8 @@ const (
 )
 
 type row struct {
-	graph   string // The graph to the left of the commit (in git's colours), or all of a row with no commit
+	// The graph to the left of the commit (in git's colours), or all of a row with no commit
+	graph   string
 	hash    string // The commit's hash, or the original's for a copy ("" if the row has no commit)
 	short   string
 	refs    string
@@ -40,11 +42,14 @@ type row struct {
 // preview draws the history as it will be once rebased.
 type preview struct {
 	dir     string            // Temporary object directory for the copies
-	env     []string          // Environment that has git read the copies alongside the repository's objects
+	// Environment that has git read the copies alongside the repository's objects
+	env     []string
 	sha256  bool              // Whether the repository names objects by SHA-256 rather than SHA-1
 	now     int64             // Commit time of the copies, so git shows them above everything else
-	head    string            // How `git log --decorate` shows HEAD (e.g. "HEAD -> main"), to move it to the copies
-	exclude []string          // `git log` options to leave out HEAD and its branch, which the copies replace
+	// How `git log --decorate` shows HEAD (e.g. "HEAD -> main"), to move it to the copies
+	head    string
+	// `git log` options to leave out HEAD and its branch, which the copies replace
+	exclude []string
 	raw     map[string][]byte // Each entry's commit object by hash, as fetched from git
 }
 
@@ -83,13 +88,15 @@ func (v *preview) close() {
 	os.RemoveAll(v.dir)
 }
 
-// rows returns the first limit commits of the history (with the graph rows between them) as it will be once rebased,
-// and whether there are more. The commits the rebase copies also appear as they were, as ghosts, where other branches
-// still reach them, or (if it moves them onto a new base) where they were. HEAD's branch is drawn in branchLine.
+// rows returns the first limit commits of the history (with the graph rows between them) as it will
+// be once rebased, and whether there are more. The commits the rebase copies also appear as they
+// were, as ghosts, where other branches still reach them, or (if it moves them onto a new base)
+// where they were. HEAD's branch is drawn in branchLine.
 func (v *preview) rows(p *plan, limit int) ([]row, bool, error) {
 	size := p.size()
 	moves := p.moves(size)
-	// Leave red and blue out of the colours git draws the branches in, as they mean drop and HEAD's branch here.
+	// Leave red and blue out of the colours git draws the branches in, as they mean drop and HEAD's
+	// branch here.
 	args := []string{"-c", "log.graphColors=#a6e3a1,#f9e2af,#cba6f7,#fab387,#94e2d5,#f5c2e7", "log", "--graph",
 		"--color=always", "--no-show-signature", "--format=%x00%H%x00%h%x00%D%x00%s%x00%P",
 		fmt.Sprintf("--max-count=%d", limit)}
@@ -101,8 +108,8 @@ func (v *preview) rows(p *plan, limit int) ([]row, bool, error) {
 			return nil, false, err
 		}
 		if moves {
-			// HEAD's old commits stay in the list, to show where the rebase takes them from, so find out which of them
-			// nothing will reach once HEAD's branch is on the copies.
+			// HEAD's old commits stay in the list, to show where the rebase takes them from, so
+			// find out which of them nothing will reach once HEAD's branch is on the copies.
 			lostArgs := append(append([]string{"rev-list", "HEAD", "--not"}, v.exclude...), "--all", tip)
 			out, err := gitWith(v.env, lostArgs...)
 			if err != nil {
@@ -129,8 +136,9 @@ func (v *preview) rows(p *plan, limit int) ([]row, bool, error) {
 	}
 	var rows []row
 	commits := 0
-	// git keeps each commit's first parent in its column, so HEAD's branch runs down the leftmost column if its newest
-	// commit comes first (as copies do, being the newest commits), until its root commit.
+	// git keeps each commit's first parent in its column, so HEAD's branch runs down the leftmost
+	// column if its newest commit comes first (as copies do, being the newest commits), until its
+	// root commit.
 	onBranch := true
 	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
 		graph, rest, ok := strings.Cut(line, "\x00")
@@ -150,9 +158,11 @@ func (v *preview) rows(p *plan, limit int) ([]row, bool, error) {
 			lost: lost[fields[0]]}
 		if i, ok := copies[r.hash]; ok {
 			r.kind, r.entry, r.hash, r.short = copied, i, p.entries[i].hash, p.entries[i].short
-			r.refs = withoutHead(r.refs) // Only a kept commit has any, which other branches still point at.
+			// Only a kept commit has any, which other branches still point at.
+			r.refs = withoutHead(r.refs)
 			if i == 0 {
-				r.refs = strings.TrimSuffix(v.head+", "+r.refs, ", ") // The newest copy is where HEAD ends up.
+				// The newest copy is where HEAD ends up.
+				r.refs = strings.TrimSuffix(v.head+", "+r.refs, ", ")
 			}
 		} else {
 			if i, ok := entries[r.hash]; ok {
@@ -194,7 +204,8 @@ func recolourFirst(graph, colour string) string {
 	return colour + string(c) + "\x1b[m" + strings.TrimPrefix(rest[n:], "\x1b[m")
 }
 
-// withoutHead removes HEAD (and the branch it's on) from a commit's decoration, e.g. "HEAD -> main, origin/main".
+// withoutHead removes HEAD (and the branch it's on) from a commit's decoration, e.g. "HEAD -> main,
+// origin/main".
 func withoutHead(refs string) string {
 	var kept []string
 	for _, ref := range strings.Split(refs, ", ") {
@@ -205,10 +216,10 @@ func withoutHead(refs string) string {
 	return strings.Join(kept, ", ")
 }
 
-// copy writes copies of the entries in the rebase, in todo-list order on top of where the rebase puts them, recording
-// which entry each is a copy of in copies, and returns the hash of the newest. Like git, it keeps commits as they are
-// (rather than copying them) from the oldest up to the first that changes: by being marked with another action than
-// pick, or by getting a different parent.
+// copy writes copies of the entries in the rebase, in todo-list order on top of where the rebase
+// puts them, recording which entry each is a copy of in copies, and returns the hash of the newest.
+// Like git, it keeps commits as they are (rather than copying them) from the oldest up to the first
+// that changes: by being marked with another action than pick, or by getting a different parent.
 func (v *preview) copy(p *plan, size int, copies map[string]int) (string, error) {
 	var missing []string
 	for _, e := range p.entries[:size] {
@@ -277,12 +288,14 @@ func (v *preview) fetch(hashes []string) error {
 	return nil
 }
 
-// rebased returns a copy of the commit object raw with the given parent (or none, if ""), committed at the given time.
-// It keeps the tree, author, encoding and message, and drops anything else (e.g. a signature, which wouldn't match).
+// rebased returns a copy of the commit object raw with the given parent (or none, if ""), committed
+// at the given time. It keeps the tree, author, encoding and message, and drops anything else (e.g.
+// a signature, which wouldn't match).
 func rebased(raw []byte, parent string, committed int64) []byte {
 	header, message, _ := bytes.Cut(raw, []byte("\n\n"))
 	var lines []string
-	keep := false // Whether the last header is kept, for the lines continuing it (which start with a space)
+	// Whether the last header is kept, for the lines continuing it (which start with a space)
+	keep := false
 	for _, line := range strings.Split(string(header), "\n") {
 		if strings.HasPrefix(line, " ") {
 			if keep {

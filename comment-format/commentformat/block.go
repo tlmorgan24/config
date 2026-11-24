@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// BodyLine separates editable prose from source syntax. Before includes body
-// decoration; After includes a closing delimiter and its preceding whitespace.
+// BodyLine separates editable prose from source syntax. Before includes body decoration; After
+// includes a closing delimiter and its preceding whitespace.
 type BodyLine struct {
 	Line                   int
 	Before, Content, After string
@@ -18,8 +18,8 @@ type CommentBody struct {
 	Verbatim       bool
 }
 
-// MergeRegions preserves lexical order even when scanners collect different
-// comment kinds separately. Region boundaries remain independent.
+// MergeRegions preserves lexical order even when scanners collect different comment kinds
+// separately. Region boundaries remain independent.
 func MergeRegions(a, b []Region) []Region {
 	result := append(a, b...)
 	sort.SliceStable(result, func(i, j int) bool {
@@ -31,16 +31,16 @@ func MergeRegions(a, b []Region) []Region {
 	return result
 }
 
-// BlockRegion accepts byte columns from a lexer and exports editor coordinates.
-// Comments sharing a line with code are retained lexically but not rewritten:
-// introducing a newline there can change semantics (for example JS return).
-// allowAffixes lets a lexer approve a safe container around the delimiters.
+// BlockRegion accepts byte columns from a lexer and exports editor coordinates. Comments sharing a
+// line with code are retained lexically but not rewritten: introducing a newline there can change
+// semantics (for example JS return). allowAffixes lets a lexer approve a safe container around the
+// delimiters.
 func BlockRegion(lines []string, first, last, start, end int, closed, allowAffixes bool) Region {
 	return DelimitedRegion(lines, first, last, start, end, closed, allowAffixes, "/*", "*/", true)
 }
 
-// DelimitedRegion builds a body independently of a language's lexer. Decoration
-// is optional: HTML, for example, has delimiters but no leading star convention.
+// DelimitedRegion builds a body independently of a language's lexer. Decoration is optional: HTML,
+// for example, has delimiters but no leading star convention.
 func DelimitedRegion(lines []string, first, last, start, end int, closed, allowAffixes bool, opener, closer string, stars bool) Region {
 	lineAt := func(i int) string { return strings.TrimSuffix(strings.TrimSuffix(lines[i], "\n"), "\r") }
 	openingLine, closingLine := lineAt(first), lineAt(last)
@@ -108,8 +108,8 @@ func DelimitedRegion(lines []string, first, last, start, end int, closed, allowA
 		return r
 	}
 	if !decorated && strings.TrimSpace(openingLine[openEnd:firstEnd]) != "" {
-		// Inline prose establishes its own baseline. A wrapped bullet's
-		// hanging continuation must not become a deeper baseline on each save.
+		// Inline prose establishes its own baseline. A wrapped bullet's hanging continuation must
+		// not become a deeper baseline on each save.
 		b.Indent = base + strings.Repeat(" ", openEnd-start)
 	}
 	canonical := b.Indent + b.Prefix
@@ -150,8 +150,8 @@ func DelimitedRegion(lines []string, first, last, start, end int, closed, allowA
 	return r
 }
 
-// normalized runs share the existing prose parser. Tags and fenced examples
-// form protected boundaries, so prose cannot be joined into documentation syntax.
+// normalized runs share the existing prose parser. Tags and fenced examples form protected
+// boundaries, so prose cannot be joined into documentation syntax.
 func (b *CommentBody) runs() []Region {
 	if b.Verbatim {
 		return nil
@@ -164,27 +164,15 @@ func (b *CommentBody) runs() []Region {
 			current = nil
 		}
 	}
-	fence, tag := "", false
+	fence, tag := false, false
 	for _, ln := range b.Lines {
 		text := strings.TrimSpace(ln.Content)
-		marker := ""
-		if strings.HasPrefix(text, "```") || strings.HasPrefix(text, "~~~") {
-			length := 3
-			for length < len(text) && text[length] == text[0] {
-				length++
-			}
-			marker = text[:length]
-		}
-		if fence != "" {
+		marker := commentFence(text)
+		if fence || marker {
 			flush()
-			if len(marker) >= len(fence) && marker[0] == fence[0] && strings.TrimSpace(text[len(marker):]) == "" {
-				fence = ""
+			if marker {
+				fence = !fence
 			}
-			continue
-		}
-		if marker != "" {
-			flush()
-			fence = marker
 			continue
 		}
 		if text == "" {
@@ -223,8 +211,8 @@ func (b *CommentBody) line(number int) *BodyLine {
 	return &b.Lines[i]
 }
 
-// Reserve any extra width occupied by an opening or closing delimiter. Body
-// rendering can then reuse the same width calculation for every physical line.
+// Reserve any extra width occupied by an opening or closing delimiter. Body rendering can then
+// reuse the same width calculation for every physical line.
 func (b *CommentBody) options(options Options) Options {
 	before, after := 0, 0
 	for _, ln := range b.Lines {
@@ -238,8 +226,8 @@ func (b *CommentBody) options(options Options) Options {
 	return options
 }
 
-// render restores source syntax only at the ends of the replaced body span.
-// It also returns editable text spans for the editor's atomic whitespace edits.
+// render restores source syntax only at the ends of the replaced body span. It also returns
+// editable text spans for the editor's atomic whitespace edits.
 func (b *CommentBody) render(first, last int, normalized []string) ([]string, []TextSpan) {
 	output := make([]string, len(normalized))
 	spans := make([]TextSpan, len(normalized))

@@ -13,9 +13,9 @@ function moveOffset(offset, changes, right = true) {
   return offset + delta;
 }
 
-// Anchor edits to the actual comment characters, leaving words untouched.
-// Changing only the gaps lets VS Code track the caret atomically with the
-// edit, even when typing reaches the UI before its extension-host event.
+// Anchor edits to the actual comment characters, leaving words untouched. Changing only the gaps
+// lets VS Code track the caret atomically with the edit, even when typing reaches the UI before its
+// extension-host event.
 function spacingChanges(before, after, base, marker, beforeSpans, afterSpans) {
   function characters(text, spans) {
     const result = [];
@@ -101,8 +101,8 @@ class LiveReflow {
     state.enterChange = null;
   }
 
-  // Enter and a one-newline paste can have identical document changes. The
-  // continuation command identifies its exact planned edit before applying it.
+  // Enter and a one-newline paste can have identical document changes. The continuation command
+  // identifies its exact planned edit before applying it.
   protectEnter(document, change) {
     const state = this.state(document);
     state.enterChange = change;
@@ -135,20 +135,19 @@ class LiveReflow {
     const newline = changes.length === 1 && state.enterChange && sameChanges(changes, [state.enterChange])
       && /^\r?\n[^\r\n]*$/.test(changes[0].text) ? changes[0] : null;
     if (!newline && changes.some((change) => /[\r\n]/.test(change.text))) {
-      // Preserve multiline pastes and other bulk insertions exactly. Drop
-      // pending work and its scope so typing or leaving cannot format the paste
-      // later. Existing Enter boundaries still track their original paragraphs.
+      // Preserve multiline pastes and other bulk insertions exactly. Drop pending work and its
+      // scope so typing or leaving cannot format the paste later. Existing Enter boundaries still
+      // track their original paragraphs.
       state.affected = [];
       state.needsReflow = false;
       state.scope = null;
       state.enterChange = null;
       return;
     }
-    // Spaces and tabs are an in-progress spacing/indentation edit. In
-    // particular, after a bullet they change its alignment on every key; live
-    // wrapping would repeatedly orphan the continuation lines just created.
-    // The generation was already advanced, so earlier results cannot apply either.
-    // Keep pending edit ranges for the next text edit or explicit formatting.
+    // Spaces and tabs are an in-progress spacing/indentation edit. In particular, after a bullet
+    // they change its alignment on every key; live wrapping would repeatedly orphan the
+    // continuation lines just created. The generation was already advanced, so earlier results
+    // cannot apply either. Keep pending edit ranges for the next text edit or explicit formatting.
     if (changes.every((change) => change.rangeLength === 0 && /^[ \t]+$/.test(change.text))) {
       state.needsReflow = false;
       return;
@@ -160,9 +159,9 @@ class LiveReflow {
       state.breaks.push(boundary);
       this.schedule(editor, { inspect: true, target: document.positionAt(Math.max(0, boundary - eolLength)) });
     } else {
-      // Track every edit, including a zero-length point after deletion. The
-      // document event can precede its selection event, so the current cursor
-      // may still point at a different paragraph or even beyond the new EOF.
+      // Track every edit, including a zero-length point after deletion. The document event can
+      // precede its selection event, so the current cursor may still point at a different paragraph
+      // or even beyond the new EOF.
       state.needsReflow = true;
       for (const change of changes) {
         const start = moveOffset(change.rangeOffset, changes, false);
@@ -219,8 +218,8 @@ class LiveReflow {
     const state = this.state(editor.document);
     this.cancel(state);
     const generation = state.generation;
-    // Preserve the next-turn handoff so the editor finishes its text and
-    // cursor update before we take a snapshot. This is not a typing debounce.
+    // Preserve the next-turn handoff so the editor finishes its text and cursor update before we
+    // take a snapshot. This is not a typing debounce.
     state.scheduledReflow = setTimeout(() => {
       state.scheduledReflow = null;
       this.reflow(editor, options, generation).catch((error) => this.reportError(error));
@@ -291,14 +290,14 @@ class LiveReflow {
       first: document.positionAt(range.start).line, last: document.positionAt(range.end).line,
     }));
     if (!options.inspect && result?.edit) {
-      // A selection notification can be a real cursor move. Retry the edited
-      // ranges without formatting an unrelated paragraph at the new cursor.
+      // A selection notification can be a real cursor move. Retry the edited ranges without
+      // formatting an unrelated paragraph at the new cursor.
       const affected = !ranges.length || options.target || ranges.some((range) =>
         range.first <= result.edit.last && range.last >= result.edit.first);
       if (affected) edits.push({ ...result.edit, prefix: result.prefix });
     }
-    // Query whole logical paragraphs against one immutable snapshot, then
-    // apply all of their spacing changes in a single atomic editor edit.
+    // Query whole logical paragraphs against one immutable snapshot, then apply all of their
+    // spacing changes in a single atomic editor edit.
     for (const range of ranges) {
       for (let line = range.first; line <= range.last;) {
         const covered = inspected.find((range) => range.first <= line && range.last >= line);
@@ -325,19 +324,19 @@ class LiveReflow {
       const start = document.offsetAt(new vscode.Position(edit.first, 0));
       const end = document.offsetAt(document.lineAt(edit.last).range.end);
       const changes = spacingChanges(source.slice(start, end), edit.text, start, edit.prefix, edit.beforeSpans, edit.afterSpans);
-      // A break inserted exactly after the active word would carry the caret
-      // into the new comment prefix, splitting the next letters from that word.
-      // Leave this paragraph pending until further typing allows a safe wrap
-      // or the user leaves. Native tracking can then follow the word.
+      // A break inserted exactly after the active word would carry the caret into the new comment
+      // prefix, splitting the next letters from that word. Leave this paragraph pending until
+      // further typing allows a safe wrap or the user leaves. Native tracking can then follow the
+      // word.
       if (!options.flush && changes.some((change) =>
         change.rangeOffset === caret && /[\r\n]/.test(change.text),
       )) {
         deferred = true;
         return [];
       }
-      // Do not immediately restore a wrap at a gap the user is deleting.
-      // Keep this paragraph pending until typing resumes or the user leaves;
-      // wrapping elsewhere (including ordinary joined bullets) stays live.
+      // Do not immediately restore a wrap at a gap the user is deleting. Keep this paragraph
+      // pending until typing resumes or the user leaves; wrapping elsewhere (including ordinary
+      // joined bullets) stays live.
       if (!options.flush && state.deleting && changes.some((change) =>
         /[\r\n]/.test(change.text) && change.rangeOffset <= gapEnd
           && change.rangeOffset + change.rangeLength >= gapStart,
@@ -355,8 +354,8 @@ class LiveReflow {
     state.applying = true;
     state.expectedChanges = changes;
     try {
-      // No selection assignment after this await: a newer keystroke may
-      // already have reached VS Code even if we have not received its event.
+      // No selection assignment after this await: a newer keystroke may already have reached VS
+      // Code even if we have not received its event.
       const applied = await editor.edit((builder) => {
         for (const change of changes) {
           builder.replace(new vscode.Range(

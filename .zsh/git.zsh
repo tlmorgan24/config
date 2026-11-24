@@ -1,12 +1,14 @@
 # Convenient git shortcuts
 alias ga='git add'
 alias gaa='ga -u'  # Add tracked files (like the -a in `git commit -a`).
-alias gad='ga .'  # 'd' stands for 'dot' or 'directory', as stages entire current directory (except .gitignored)
+# 'd' stands for 'dot' or 'directory', as stages entire current directory (except .gitignored)
+alias gad='ga .'
 alias gap='ga -p .'  # Stage changes interactively, patch by patch (instead of entire files).
-# gaar and gadr are functions rather than aliases, because zsh expands an alias before completing it, so it would
-# complete the paths as `git restore --staged` does, offering only files already staged. Complete them instead as the
-# commands that offer the files the first step will stage: `git restore` for gaar (tracked files with unstaged changes,
-# as `git add -u` stages) and `git add` for gadr (modified and untracked files, as `git add .` stages).
+# gaar and gadr are functions rather than aliases, because zsh expands an alias before completing
+# it, so it would complete the paths as `git restore --staged` does, offering only files already
+# staged. Complete them instead as the commands that offer the files the first step will stage: `git
+# restore` for gaar (tracked files with unstaged changes, as `git add -u` stages) and `git add` for
+# gadr (modified and untracked files, as `git add .` stages).
 compdef _git gaar=git-restore
 gaar() { gaa && git restore --staged "$@"; }
 
@@ -17,7 +19,8 @@ alias gc='git commit -m'
 alias gca='gaa && gc'
 alias gcd='gad && gc'
 alias gcp='gap && gc'
-# gcf stands for 'git commit fixup', because its effect is equivalent to fixing up the previous commit.
+# gcf stands for 'git commit fixup', because its effect is equivalent to fixing up the previous
+# commit.
 alias gcf='git commit --amend --no-edit'
 alias gcaf='gaa && gcf'
 alias gcdf='gad && gcf'
@@ -29,10 +32,11 @@ alias gs='git status'
 
 # Usage: `push [<options>]`
 #
-# Push current branch to its upstream (if one is configured) or the same-name branch on origin (setting this as the
-# upstream). Options (e.g. `--tags`) are passed to `git push`, except -f/--force becomes --force-with-lease
-# --force-if-includes, so a force push can't overwrite commits on the remote that haven't been integrated locally. Run
-# `git push --force` directly to overwrite them anyway.
+# Push current branch to its upstream (if one is configured) or the same-name branch on origin
+# (setting this as the upstream). Options (e.g. `--tags`) are passed to `git push`, except
+# -f/--force becomes --force-with-lease --force-if-includes, so a force push can't overwrite commits
+# on the remote that haven't been integrated locally. Run `git push --force` directly to overwrite
+# them anyway.
 push() {
   local -a args lease=(--force-with-lease --force-if-includes)
   local arg pre post i
@@ -44,12 +48,14 @@ push() {
     elif [[ "$arg" == --force ]]; then
       args+=("${lease[@]}")
     elif [[ "$arg" == -[^-]* ]]; then
-      # Short flags can be bundled (e.g. -uf), and -o takes the rest of the bundle (or the next argument) as its value.
+      # Short flags can be bundled (e.g. -uf), and -o takes the rest of the bundle (or the next
+      # argument) as its value.
       pre="${${arg#-}%%o*}"  # Flags before any o
       post="${arg:$(( ${#pre} + 1 ))}"  # o and its value, if present
       if [[ "$pre" == *f* ]]; then
         pre="${pre//f}"
-        args+=("${lease[@]}")  # Before the rest of the bundle, which may end in an -o awaiting its value
+        # Before the rest of the bundle, which may end in an -o awaiting its value
+        args+=("${lease[@]}")
         [[ -n "$pre$post" ]] && args+=("-$pre$post")
       else
         args+=("$arg")
@@ -69,8 +75,8 @@ push() {
 
 # Usage: `pull [<options>]`
 #
-# Merge current branch's remote into local (assuming remote source is called "origin"). Options (e.g. `--rebase`) are
-# passed to `git pull`.
+# Merge current branch's remote into local (assuming remote source is called "origin"). Options
+# (e.g. `--rebase`) are passed to `git pull`.
 pull() {
   local branch="$(git branch --show-current)"
   if [[ -z "$branch" ]]; then
@@ -83,13 +89,14 @@ pull() {
 
 # Usage: `reset-origin <branch>`
 #
-# Reset chosen local branch to its corresponding remote branch (assumes remote source is called "origin"). The remote
-# branch is automatically fetched. If specified branch is current branch, uses `git reset --keep`. If specified branch
-# is NOT current branch, uses `git branch -f`. Both ensure uncommitted changes are preserved (but --keep does not
-# preserve whether a change is staged vs unstaged; all become unstaged).
+# Reset chosen local branch to its corresponding remote branch (assumes remote source is called
+# "origin"). The remote branch is automatically fetched. If specified branch is current branch, uses
+# `git reset --keep`. If specified branch is NOT current branch, uses `git branch -f`. Both ensure
+# uncommitted changes are preserved (but --keep does not preserve whether a change is staged vs
+# unstaged; all become unstaged).
 #
-# Before resetting, ask for confirmation if the local branch has commits that the remote branch doesn't, listing them,
-# as the reset drops them (leaving them only in the reflog).
+# Before resetting, ask for confirmation if the local branch has commits that the remote branch
+# doesn't, listing them, as the reset drops them (leaving them only in the reflog).
 reset-origin() {
   local target="$1"
   if [[ -z "$target" ]]; then
@@ -99,7 +106,8 @@ reset-origin() {
 
   local current_branch="$(git branch --show-current)"  # Empty if not currently on a branch
   if [[ "$target" == HEAD && -n "$current_branch" ]]; then
-    # Must use full branch name, not HEAD, as origin/HEAD refers to origin/main, not necessarily the intended branch.
+    # Must use full branch name, not HEAD, as origin/HEAD refers to origin/main, not necessarily the
+    # intended branch.
     target="$current_branch"
   elif [[ "$target" == HEAD ]]; then
     echo "reset-origin: supplied HEAD as the branch, but not currently on any branch" >&2
@@ -108,7 +116,8 @@ reset-origin() {
 
   git fetch origin "$target" || { echo "reset-origin: no remote branch fetched" >&2; return 1; }
 
-  local dropped  # Local commits not on the remote branch (empty if the local branch doesn't exist yet)
+  # Local commits not on the remote branch (empty if the local branch doesn't exist yet)
+  local dropped
   dropped="$(git log --oneline "origin/$target..refs/heads/$target" 2>/dev/null)"
   if [[ -n "$dropped" ]]; then
     echo "reset-origin: $target has commits that origin/$target doesn't, which the reset will drop:" >&2
@@ -132,8 +141,9 @@ reset-main() {
 
 # Usage: `rebase-origin <branch> [<options>]`
 #
-# Rebase current branch onto chosen remote branch (assumes remote source is called "origin"). The remote branch is
-# automatically fetched before the rebase. Options (e.g. `--autostash`) are passed to `git rebase`.
+# Rebase current branch onto chosen remote branch (assumes remote source is called "origin"). The
+# remote branch is automatically fetched before the rebase. Options (e.g. `--autostash`) are passed
+# to `git rebase`.
 rebase-origin() {
   local target="$1"
   if [[ -z "$target" ]]; then
@@ -158,8 +168,9 @@ rebase-main() {
 
 # Usage: `merge-origin <branch> [<options>]`
 #
-# Merge chosen remote branch into current branch (assumes remote source is called "origin"). The remote branch is
-# automatically fetched before the merge. Options (e.g. `--no-ff`) are passed to `git merge`.
+# Merge chosen remote branch into current branch (assumes remote source is called "origin"). The
+# remote branch is automatically fetched before the merge. Options (e.g. `--no-ff`) are passed to
+# `git merge`.
 merge-origin() {
   local source="$1"
   if [[ -z "$source" ]]; then
@@ -183,11 +194,11 @@ merge-main() {
 }
 
 # restore: like `git restore`, but defaults to --staged --worktree.
-#   restore <paths>              index + worktree (--source defaults to HEAD)
-#   restore --staged <paths>     index only (--source defaults to HEAD)
-#   restore --worktree <paths>   worktree only (--source defaults to index)
-# Snapshots tracked changes to refs/restore-snapshot (separate from `git stash`)
-# first, and asks for confirmation if untracked files would be overwritten.
+#   restore <paths>             index + worktree (--source defaults to HEAD)
+#   restore --staged <paths>    index only (--source defaults to HEAD)
+#   restore --worktree <paths>  worktree only (--source defaults to index)
+# Snapshots tracked changes to refs/restore-snapshot (separate from `git stash`) first, and asks for
+# confirmation if untracked files would be overwritten.
 #   List snapshots:  git reflog show refs/restore-snapshot
 #   Recover one:     git stash apply refs/restore-snapshot@{0}
 restore() {
@@ -231,8 +242,8 @@ restore() {
     s=1 w=1
   fi
 
-  # Snapshot tracked changes (staged + unstaged) to a private ref's reflog,
-  # so `git stash list` / `git stash pop` are unaffected. Skipped for -p.
+  # Snapshot tracked changes (staged + unstaged) to a private ref's reflog, so `git stash list` /
+  # `git stash pop` are unaffected. Skipped for -p.
   if [[ -z $p ]]; then
     local snap
     snap=$(git stash create 2>/dev/null)
@@ -240,9 +251,8 @@ restore() {
       refs/restore-snapshot "$snap"
   fi
 
-  # Untracked files get overwritten only if the worktree is restored from a
-  # tree that tracks a same-name file. With the index as the source this
-  # can't happen, so skip the check.
+  # Untracked files get overwritten only if the worktree is restored from a tree that tracks a
+  # same-name file. With the index as the source this can't happen, so skip the check.
   if [[ -n $w ]]; then
     local from=
     if [[ -n $src ]]; then from=$src
@@ -265,18 +275,20 @@ restore() {
   git restore "${orig[@]}"
 }
 
-# Make gh CLI prompt inputs more natural (otherwise, sending escape sequences like alt+backspace causes a crash).
+# Make gh CLI prompt inputs more natural (otherwise, sending escape sequences like alt+backspace
+# causes a crash).
 export GH_EXPERIMENTAL_PROMPTER=1
 
 # Usage: `pr [options]`
 #
-# Push current branch and create PR for it, using the .md file passed with `--md <filepath>` (or `--md=<filepath>`) and
-# taking its level-1 header as the PR title. Other options are passed to `gh pr create`.
-# If `--base` not specified, the branch to merge into will be the repository's default branch (i.e. main).
+# Push current branch and create PR for it, using the .md file passed with `--md <filepath>` (or
+# `--md=<filepath>`) and taking its level-1 header as the PR title. Other options are passed to `gh
+# pr create`. If `--base` not specified, the branch to merge into will be the repository's default
+# branch (i.e. main).
 #
-# Before pushing, refuse if the current branch is the base branch, has no commits that aren't in the base, or already has
-# an open PR, and ask for confirmation if the branch already exists on origin (e.g. it's someone else's branch you
-# checked out).
+# Before pushing, refuse if the current branch is the base branch, has no commits that aren't in the
+# base, or already has an open PR, and ask for confirmation if the branch already exists on origin
+# (e.g. it's someone else's branch you checked out).
 pr() {
   local filepath=""
   local base=""  # Branch to merge into
@@ -384,7 +396,8 @@ pr() {
 
   local tmp  # Temporary file with title removed, to use as PR body
   tmp=$(mktemp) || return 1
-  # Remove tmp afterwards with the `always` construct (`trap 'rm -f "$tmp"' RETURN` isn't valid zsh syntax).
+  # Remove tmp afterwards with the `always` construct (`trap 'rm -f "$tmp"' RETURN` isn't valid zsh
+  # syntax).
   {
     local title=""
     local line
@@ -414,13 +427,14 @@ pr() {
 
 # Usage: `repo [gh repo create options] <path>`
 #
-# Create a GitHub repo, set as the origin of the directory specified by `<path>` (and named as the part of the absolute
-# path after the final `/`). Private by default: pass --public or --internal to override. Other options are passed to
-# `gh repo create`. If the path is an existing directory (e.g. `.`), it's git initialised (if not already), and any
-# commits are pushed to the new GitHub repo. If the path doesn't exist, the new GitHub repo is cloned to that location.
-# gh doesn't allow --license, --gitignore or --template in the former case. In either case, the CWD becomes the
-# directory specified by <path> (i.e., the repo clone). Refuse if the directory already has an origin remote, before
-# creating anything.
+# Create a GitHub repo, set as the origin of the directory specified by `<path>` (and named as the
+# part of the absolute path after the final `/`). Private by default: pass --public or --internal to
+# override. Other options are passed to `gh repo create`. If the path is an existing directory (e.g.
+# `.`), it's git initialised (if not already), and any commits are pushed to the new GitHub repo. If
+# the path doesn't exist, the new GitHub repo is cloned to that location. gh doesn't allow
+# --license, --gitignore or --template in the former case. In either case, the CWD becomes the
+# directory specified by <path> (i.e., the repo clone). Refuse if the directory already has an
+# origin remote, before creating anything.
 repo() {
   local dir="$argv[-1]"
   if [[ $# -eq 0 || "$dir" == -* ]]; then
@@ -448,7 +462,8 @@ repo() {
     fi
   fi
 
-  # Check before creating anything, so a GitHub repo isn't created that can't then be set as the origin.
+  # Check before creating anything, so a GitHub repo isn't created that can't then be set as the
+  # origin.
   if [[ -d "$abs" && "$(git -C "$abs" rev-parse --show-toplevel 2>/dev/null)" == "${abs:A}" ]] &&
     git -C "$abs" remote get-url origin >/dev/null 2>&1; then
     echo "repo: $dir already has an origin remote" >&2
@@ -496,14 +511,15 @@ clonecd() {
     elif (( ${valued[(Ie)$arg]} )); then
       (( i++ ))
     elif [[ "$arg" =~ '^-[^obucj]*[obucj]$' ]]; then
-      (( i++ ))  # Short flags can be bundled, e.g. -qb main, and only the last one can take a value.
+      # Short flags can be bundled, e.g. -qb main, and only the last one can take a value.
+      (( i++ ))
     fi
   done
   [[ -n "${operands[1]}" ]] || { echo 'usage: clonecd [flags] repository [directory]' >&2; return 1 }
   local dir="${operands[2]}"
   if [[ -z "$dir" ]]; then
-    # Name it the way git does, e.g. https://github.com/user/repo.git/ and git@github.com:user/repo.git both give repo
-    # (or repo.git if bare).
+    # Name it the way git does, e.g. https://github.com/user/repo.git/ and
+    # git@github.com:user/repo.git both give repo (or repo.git if bare).
     dir="${operands[1]%%/##}"
     dir="${${${dir%/.git}%.git}%.bundle}"
     dir="${dir##*[/:]}"
@@ -519,8 +535,8 @@ cloneco() {
 
 # Usage: `switch [<git switch args>]`
 #
-# Custom git branch switcher that previews the log of each branch. With any arguments, just run `git switch` with them
-# instead (like `cd` with `browse`).
+# Custom git branch switcher that previews the log of each branch. With any arguments, just run `git
+# switch` with them instead (like `cd` with `browse`).
 switch() {
   if (( $# )); then
     git switch "$@"
@@ -531,11 +547,12 @@ switch() {
     echo 'switch: not in a git repository' >&2
     return 1
   fi
-  # List the branches in the order their tips appear in the preview's graph (--graph implies --topo-order), so down
-  # always moves down it. Date order would jump back up wherever a branch points into the middle of another's line (e.g.
-  # a stale or merged branch), as the graph shows that line in one go. awk numbers each commit by its row in the graph,
-  # then tags each branch with its tip's row, for sort to order them by (stably, so branches on the same commit stay
-  # in name order).
+  # List the branches in the order their tips appear in the preview's graph (--graph implies
+  # --topo-order), so down always moves down it. Date order would jump back up wherever a branch
+  # points into the middle of another's line (e.g. a stale or merged branch), as the graph shows
+  # that line in one go. awk numbers each commit by its row in the graph, then tags each branch with
+  # its tip's row, for sort to order them by (stably, so branches on the same commit stay in name
+  # order).
   local branches=$(
     awk 'NR == FNR { row[$1] = NR; next } { print row[$1], $2 }' \
       <(git log --all --topo-order --format=%H) \
@@ -548,17 +565,22 @@ switch() {
   fi
 
   local FZF_OPTS=(  # fzf options specific to this function, in addition to FZF_DEFAULT_OPTS
-    --preview='"$HOME/.local/share/git-tools/preview" {}'  # `{}` injects the branch name currently selected.
+    # `{}` injects the branch name currently selected.
+    --preview='"$HOME/.local/share/git-tools/preview" {}'
     --no-sort  # Keep the graph order while filtering, rather than ranking by match quality.
     --exact  # Match substrings only, as unsorted subsequence matches are mostly noise (see `zi`).
-    # fzf always keeps at least one list row, plus one more for each border line the preview window has, so hide the
-    # preview's border and the separator line to leave only the prompt and one list row above the preview. Then colour
-    # everything in that row with fzf's background colour (`bg` in FZF_DEFAULT_OPTS), so it looks like a gap. noinfo
-    # hides the preview's scroll position, as it's meant to be left at the top, with just up/down choosing the branch.
-    --preview-window=down,99%,border-none,noinfo  # Make preview window take up as much space as possible
+    # fzf always keeps at least one list row, plus one more for each border line the preview window
+    # has, so hide the preview's border and the separator line to leave only the prompt and one list
+    # row above the preview. Then colour everything in that row with fzf's background colour (`bg`
+    # in FZF_DEFAULT_OPTS), so it looks like a gap. noinfo hides the preview's scroll position, as
+    # it's meant to be left at the top, with just up/down choosing the branch.
+    #
+    # Make preview window take up as much space as possible
+    --preview-window=down,99%,border-none,noinfo
     --no-separator
     --color='fg+:#1e1e2e,bg+:#1e1e2e,hl+:#1e1e2e,pointer:#1e1e2e,gutter:#1e1e2e,scrollbar:#1e1e2e'
-    --color='preview-scrollbar:#585b70'  # Restore the `border` colour, as setting `scrollbar` also changed this.
+    # Restore the `border` colour, as setting `scrollbar` also changed this.
+    --color='preview-scrollbar:#585b70'
   )
 
   local reply

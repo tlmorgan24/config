@@ -1,10 +1,11 @@
 #!/bin/bash
 # Usage: `provide-all-contents [options] directory`
 #
-# Dependencies: fd. Like provide-contents, but for every file and directory below the directory (at any depth), not just
-# its own entries. Field 1 is the full path, field 2 the path relative to the directory (coloured by fd), tab-separated.
-# Hidden and git-ignored entries are left out (fd's defaults). If nothing is found, print `<directory>/<TAB><NEWLINE>`,
-# as provide-contents does, so browse-action still knows where we are.
+# Dependencies: fd. Like provide-contents, but for every file and directory below the directory (at
+# any depth), not just its own entries. Field 1 is the full path, field 2 the path relative to the
+# directory (coloured by fd), tab-separated. Hidden and git-ignored entries are left out (fd's
+# defaults). If nothing is found, print `<directory>/<TAB><NEWLINE>`, as provide-contents does, so
+# browse-action still knows where we are.
 
 options=()
 while [[ $# -gt 1 ]]; do
@@ -41,8 +42,9 @@ if [[ ! -d "$directory" ]]; then
 fi
 directory=$(realpath -- "$directory")
 
-# fd's output is streamed (rather than collected first, as in provide-contents), as there can be many entries. The full
-# path is the relative path with fd's colours (and the trailing / it gives directories) removed, after the directory.
+# fd's output is streamed (rather than collected first, as in provide-contents), as there can be
+# many entries. The full path is the relative path with fd's colours (and the trailing / it gives
+# directories) removed, after the directory.
 fd --color=always --base-directory "$directory" "${fd_options[@]}" |
   if [[ "$unsorted" == true ]]; then
     cat

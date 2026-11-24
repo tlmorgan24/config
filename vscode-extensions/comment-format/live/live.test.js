@@ -74,8 +74,8 @@ function harness(marked, language = "go", width = 24, tableGap = 2) {
       if (options) this.edits.push(options);
       const offsets = this.selections.map((selection) => ({ anchor: document.offsetAt(selection.anchor), active: document.offsetAt(selection.active) }));
       change(edits);
-      // Model the UI tracking selections as part of the same edit, before
-      // any later keystroke or extension-host selection command can run.
+      // Model the UI tracking selections as part of the same edit, before any later keystroke or
+      // extension-host selection command can run.
       const moveOffset = context.module.exports.moveOffset;
       this.selections = offsets.map((selection) => new Selection(
         document.positionAt(moveOffset(selection.anchor, edits)), document.positionAt(moveOffset(selection.active, edits)),
@@ -560,8 +560,8 @@ test("a key accepted by the UI before its document event cannot be overtaken by 
   let unreported;
   h.editor.edit = async (...args) => {
     await apply(...args);
-    // The UI has accepted another key, but its document-change notification
-    // is still in transit. The version/generation guards cannot see it yet.
+    // The UI has accepted another key, but its document-change notification is still in transit.
+    // The version/generation guards cannot see it yet.
     const start = h.editor.selection.active;
     const offset = h.document.offsetAt(start);
     unreported = { range: new Range(start, start), rangeOffset: offset, rangeLength: 0, text: "h" };
@@ -895,8 +895,8 @@ for (const laterSibling of [false, true]) {
     const rest = 'a range i-j, as shorthand for i,i+1,etc,j-1,j (if i < j) or i,i-1,etc,j+1,j (if i > j) or i (if i == j).';
     const suffix = laterSibling ? '\n#   * next item' : '';
     const h = harness(`${intro}\n${first}\n${prefix}|${rest}${suffix}`, 'shellscript', 100);
-    // Cmd+Backspace performs cursorHomeSelect then deleteLeft. A manual
-    // selection followed by Backspace produces these same native events.
+    // Cmd+Backspace performs cursorHomeSelect then deleteLeft. A manual selection followed by
+    // Backspace produces these same native events.
     const anchor = new Position(2, prefix.length), start = new Position(2, 0);
     h.editor.selection = new Selection(anchor, start);
     h.controller.selected({ textEditor: h.editor });

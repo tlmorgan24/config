@@ -145,8 +145,8 @@ test("numeric renumbering still fills gaps", () => {
   assert.equal(enter("# 1. one\n# 2. two|\n# 4. four"), "# 1. one\n# 2. two\n# 3. \n# 4. four");
 });
 
-// Exercise the general sibling rule across every language and bullet form,
-// rather than relying on the two originally reported examples.
+// Exercise the general sibling rule across every language and bullet form, rather than relying on
+// the two originally reported examples.
 const languages = {
   go: "//", shellscript: "#", python: "#", javascript: "//", javascriptreact: "//",
   typescript: "//", typescriptreact: "//", json: "//", jsonc: "//",
@@ -242,8 +242,8 @@ for (const [language, prefix] of Object.entries(languages)) {
       const continuation = `${prefix}   ${padding}wrapped`;
       const input = `${intro}${head}\n${continuation}|`;
       assert.equal(enter(input, language), input.replace("|", `\n${prefix}   ${next}`));
-      // Text below the split now belongs to the new sibling. Numeric markers
-      // can grow, which shifts that text to the new sibling's text alignment.
+      // Text below the split now belongs to the new sibling. Numeric markers can grow, which shifts
+      // that text to the new sibling's text alignment.
       const remaining = standard ? `${prefix}   ${" ".repeat(next.length)}wrapped` : continuation;
       assert.equal(enter(`${intro}${head}|\n${continuation}`, language),
         `${intro}${head}\n${prefix}   ${next}\n${remaining}`);
@@ -270,8 +270,8 @@ for (const marker of ["-", "*", "9.", "9)", "(9)"]) {
       const original = " ".repeat(width);
       const input = `# ${marker}|\n#${original}first\n#${canonical}second\n#${original}last`;
       assert.equal(enter(input), input.replace("|", `\n#${original}`));
-      // Once new content is typed, both original and normal alignments still
-      // belong to this item, so Enter after the last line creates its sibling.
+      // Once new content is typed, both original and normal alignments still belong to this item,
+      // so Enter after the last line creates its sibling.
       const typed = input.replace("|", `\n#${original}new content`);
       assert.equal(enter(typed + "|"), typed + `\n# ${next} `);
     }

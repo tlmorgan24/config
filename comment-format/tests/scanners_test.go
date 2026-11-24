@@ -21,8 +21,8 @@ func scan(t *testing.T, name, text string) []cf.Region {
 	return regions
 }
 
-// Every lexical exclusion is followed by a real comment. This catches both false
-// positives and scanners that swallow the rest of a valid document.
+// Every lexical exclusion is followed by a real comment. This catches both false positives and
+// scanners that swallow the rest of a valid document.
 func TestLexicalExclusions(t *testing.T) {
 	tests := []struct{ name, source, marker string }{
 		{"c", `const char *s = "/* fake */ // fake";`, "//"},

@@ -1,8 +1,8 @@
-// Copy the editor's selected lines as a grep-style reference to them, e.g. `src/main.go:12` for one line or
-// `src/main.go:12-18` for several, to paste anywhere (e.g. a Claude Code session or a doc). The path is relative to the
-// workspace folder (absolute for a file outside it), or always absolute if the command's args are
-// `{ "absolute": true }`. With no selection, the cursor's line is used. Each selection (multiple cursors) gets its own
-// line. Bound in keybindings.json.
+// Copy the editor's selected lines as a grep-style reference to them, e.g. `src/main.go:12` for one
+// line or `src/main.go:12-18` for several, to paste anywhere (e.g. a Claude Code session or a doc).
+// The path is relative to the workspace folder (absolute for a file outside it), or always absolute
+// if the command's args are `{ "absolute": true }`. With no selection, the cursor's line is used.
+// Each selection (multiple cursors) gets its own line. Bound in keybindings.json.
 const vscode = require('vscode');
 
 function activate(context) {
@@ -13,8 +13,8 @@ function activate(context) {
     const references = [];
     for (const selection of selections) {
       let lastLine = selection.end.line;
-      // A selection of whole lines (e.g. made with shift+down) ends at the start of the next line, which isn't
-      // selected.
+      // A selection of whole lines (e.g. made with shift+down) ends at the start of the next line,
+      // which isn't selected.
       if (selection.end.character === 0 && lastLine > selection.start.line) {
         lastLine--;
       }

@@ -67,8 +67,8 @@ func goScan(source []byte) ([]commentformat.Comment, []commentformat.Region) {
 				finish = start + 2 + n + 2
 				closed = true
 			}
-			// An unterminated comment may end before scanner has recorded the
-			// final newline in token.File's line table. Measure its raw span.
+			// An unterminated comment may end before scanner has recorded the final newline in
+			// token.File's line table. Measure its raw span.
 			span := source[start:finish]
 			lastLine := current.Line - 1 + bytes.Count(span, []byte{'\n'})
 			endColumn := current.Column - 1 + len(span)

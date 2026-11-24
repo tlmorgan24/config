@@ -20,8 +20,8 @@ const (
 	green  = "\x1b[32m"
 	yellow = "\x1b[33m"
 
-	// Exact colours from my terminal's Catppuccin Mocha theme (24-bit, as the theme's 16 ANSI colours don't include
-	// them)
+	// Exact colours from my terminal's Catppuccin Mocha theme (24-bit, as the theme's 16 ANSI
+	// colours don't include them)
 	rosewater = "\x1b[38;2;245;224;220m" // #f5e0dc
 	mauve     = "\x1b[38;2;203;166;247m" // #cba6f7
 )
@@ -30,14 +30,16 @@ const (
 //
 //	id<TAB>time<TAB>status<TAB>command
 //
-// Newlines in a command are shown as ↵ (and tabs as spaces) so each command stays on one line; `cmdlog get <id>` then
-// gives back the command exactly as typed. With --here, only commands run in the current directory are included.
-// Commands are coloured as zsh colours them if $CMDLOG_HIGHLIGHT is set (see highlight.go).
+// Newlines in a command are shown as ↵ (and tabs as spaces) so each command stays on one line;
+// `cmdlog get <id>` then gives back the command exactly as typed. With --here, only commands run in
+// the current directory are included. Commands are coloured as zsh colours them if
+// $CMDLOG_HIGHLIGHT is set (see highlight.go).
 func search(args []string) error {
 	dir := "" // Empty means any directory.
 	switch {
 	case len(args) == 1 && args[0] == "--here":
-		// Getwd gives $PWD when it's valid, so this matches the directory zsh recorded (e.g. /tmp, not /private/tmp).
+		// Getwd gives $PWD when it's valid, so this matches the directory zsh recorded (e.g. /tmp,
+		// not /private/tmp).
 		wd, err := os.Getwd()
 		if err != nil {
 			return err
@@ -83,8 +85,8 @@ func search(args []string) error {
 	return rows.Err()
 }
 
-// show prints a command's details, then its output (for fzf's preview). The command is coloured as zsh colours it if
-// $CMDLOG_HIGHLIGHT is set (see highlight.go).
+// show prints a command's details, then its output (for fzf's preview). The command is coloured as
+// zsh colours it if $CMDLOG_HIGHLIGHT is set (see highlight.go).
 func show(args []string) error {
 	db, id, err := openForID(args)
 	if err != nil {
@@ -191,8 +193,9 @@ func statusText(status sql.NullInt64, finished bool) string {
 	}
 }
 
-// suspended reports whether an exit status means the command was suspended (e.g. with ctrl+z) rather than finished.
-// zsh gives such a command the status 128 + the number of the signal that stopped it.
+// suspended reports whether an exit status means the command was suspended (e.g. with ctrl+z)
+// rather than finished. zsh gives such a command the status 128 + the number of the signal that
+// stopped it.
 func suspended(status int64) bool {
 	switch syscall.Signal(status - 128) {
 	case syscall.SIGTSTP, syscall.SIGTTIN, syscall.SIGTTOU, syscall.SIGSTOP:

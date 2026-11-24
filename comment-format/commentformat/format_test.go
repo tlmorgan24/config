@@ -228,8 +228,8 @@ func TestWordBulletRecognizesMarkers(t *testing.T) {
 	}
 }
 
-// formatText runs Format over a multi-line string of '#' comments, the way a
-// scanner would present them.
+// formatText runs Format over a multi-line string of '#' comments, the way a scanner would present
+// them.
 func formatText(src string, width int, options ...Options) string {
 	var lines []string
 	for _, l := range strings.SplitAfter(src, "\n") {
@@ -271,8 +271,8 @@ func checkFormat(t *testing.T, src, want string, width int) {
 }
 
 func TestFormatTableAlignsColumnsAndKeepsEditedContinuation(t *testing.T) {
-	// The continuation no longer lines up with any row's last column after the
-	// edit of the middle row, but is still part of the table.
+	// The continuation no longer lines up with any row's last column after the edit of the middle
+	// row, but is still part of the table.
 	src := "#  x  12345\n#  xyz  12345\n#       6789\n"
 	want := "#  x    12345\n#  xyz  12345 6789\n"
 	checkFormat(t, src, want, 100)
@@ -281,8 +281,8 @@ func TestFormatTableAlignsColumnsAndKeepsEditedContinuation(t *testing.T) {
 func TestFormatTableWrapsLastColumn(t *testing.T) {
 	src := "# -a, --all    include everything in the output listing\n" +
 		"# -b  short\n"
-	// The last column would be 21 wide, so it is widened to the minimum of 30
-	// and the table goes past the configured width.
+	// The last column would be 21 wide, so it is widened to the minimum of 30 and the table goes
+	// past the configured width.
 	want := "# -a, --all  include everything in the\n" +
 		"#            output listing\n" +
 		"# -b         short\n"
@@ -392,7 +392,7 @@ func TestFormatLineNumbersStayValidAfterEarlierRewrap(t *testing.T) {
 	src := "# this comment is long enough to wrap\ncode()  # trailing comment that is also long\n"
 	got := formatText(src, 24)
 	want := "# this comment is long\n# enough to wrap\n" +
-		"# trailing comment that\n# is also long\ncode()\n"
+		"#\n# trailing comment that\n# is also long\ncode()\n"
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}

@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// newCherryRepo changes to a new repository like newRepo's, but with main checked out, to cherry-pick topic's and
-// feature's commits onto, and returns a plan for cherry-picking onto it.
+// newCherryRepo changes to a new repository like newRepo's, but with main checked out, to
+// cherry-pick topic's and feature's commits onto, and returns a plan for cherry-picking onto it.
 func newCherryRepo(t *testing.T) *plan {
 	newRepo(t)
 	if _, err := git("switch", "-q", "main"); err != nil {
@@ -19,7 +19,8 @@ func newCherryRepo(t *testing.T) *plan {
 	return &plan{cherry: true, complete: true, base: head}
 }
 
-// subjects returns the subjects of p's entries, newest first, each followed by its action unless it's pick.
+// subjects returns the subjects of p's entries, newest first, each followed by its action unless
+// it's pick.
 func subjects(p *plan) string {
 	var s []string
 	for _, e := range p.entries {
@@ -73,7 +74,8 @@ func TestPick(t *testing.T) {
 	}
 	check("re-marking", "use parser in cli reword, add parser edit")
 
-	// ⇧p picks back to the last commit marked, keeping the history's order next to it, whichever is newer.
+	// ⇧p picks back to the last commit marked, keeping the history's order next to it, whichever is
+	// newer.
 	if err := back("topic~1"); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +183,8 @@ func TestPresetPick(t *testing.T) {
 	}
 }
 
-// TestCherryPreview checks the history drawn for cherry-picking, and that git carries the cherry-pick out.
+// TestCherryPreview checks the history drawn for cherry-picking, and that git carries the
+// cherry-pick out.
 func TestCherryPreview(t *testing.T) {
 	p := newCherryRepo(t)
 	if err := presetPick(p, []string{"feature..topic"}); err != nil {
@@ -203,7 +206,8 @@ func TestCherryPreview(t *testing.T) {
 			got = append(got, []string{"", "copy ", "ghost "}[r.kind]+r.subject+" "+r.refs)
 		}
 	}
-	// The copies are the newest commits; the rest are all within the same second, so only HEAD is sure to be next.
+	// The copies are the newest commits; the rest are all within the same second, so only HEAD is
+	// sure to be next.
 	for i, want := range []string{"copy use parser in cli HEAD -> main", "copy add cli flag ", "bump deps "} {
 		if i >= len(got) || got[i] != want {
 			t.Fatalf("rows %q, want %q first", got, want)

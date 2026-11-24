@@ -1,20 +1,22 @@
 vim9script
 # Colour a zsh command line being edited in Vim (after cmd+e, see edit-command-line-highlighted in
-# .zsh/line-editing.zsh) exactly as zsh colours it on the command line. Zsh gives Vim its context file (its aliases,
-# function names and options, which decide the colours) in $ZSH_HIGHLIGHT_CONTEXT, and Vim keeps
-# ~/.zsh/highlighting/highlight-commands.zsh running with it for the whole edit, asking it for the colours after
-# each change. These are laid over the text as text properties, replacing Vim's own zsh syntax colours (which still
-# show if the highlighter can't run).
+# .zsh/line-editing.zsh) exactly as zsh colours it on the command line. Zsh gives Vim its context
+# file (its aliases, function names and options, which decide the colours) in
+# $ZSH_HIGHLIGHT_CONTEXT, and Vim keeps ~/.zsh/highlighting/highlight-commands.zsh running with it
+# for the whole edit, asking it for the colours after each change. These are laid over the text as
+# text properties, replacing Vim's own zsh syntax colours (which still show if the highlighter
+# can't run).
 #
-# As zsh does, Vim waits for the colours before redrawing (~8ms for a typical command line), so they're never a
-# keystroke behind. If they ever take longer than 50ms, it stops waiting so that typing doesn't stutter, and applies
-# them when they arrive instead.
+# As zsh does, Vim waits for the colours before redrawing (~8ms for a typical command line), so
+# they're never a keystroke behind. If they ever take longer than 50ms, it stops waiting so that
+# typing doesn't stutter, and applies them when they arrive instead.
 
 if empty($ZSH_HIGHLIGHT_CONTEXT) || !has('textprop') || !has('job')
   finish
 endif
 const context = $ZSH_HIGHLIGHT_CONTEXT
-# Hide it from programs run from Vim (e.g. another Vim, which would otherwise colour its own file this way).
+# Hide it from programs run from Vim (e.g. another Vim, which would otherwise colour its own file
+# this way).
 unlet $ZSH_HIGHLIGHT_CONTEXT
 
 var channel: channel
@@ -28,7 +30,8 @@ def Start()
   bufnr = bufnr()
   const job = job_start(
     ['zsh', '-f', expand('~/.zsh/highlighting/highlight-commands.zsh'), '--ranges', context],
-    # A reply that ch_read() in Request() gave up waiting for comes here instead (Vim drops it if there's no callback).
+    # A reply that ch_read() in Request() gave up waiting for comes here instead (Vim drops it if
+    # there's no callback).
     {mode: 'nl', err_io: 'null', out_cb: (_, reply) => Receive(reply)}
   )
   if job_status(job) != 'run'
@@ -49,8 +52,8 @@ def Changed()
   endif
 enddef
 
-# Send the buffer to the highlighter, and apply the colours in its reply if it arrives within `timeout` milliseconds
-# (otherwise once it does).
+# Send the buffer to the highlighter, and apply the colours in its reply if it arrives within
+# `timeout` milliseconds (otherwise once it does).
 def Request(timeout: number)
   if ch_status(channel) != 'open'
     return
@@ -61,7 +64,8 @@ def Request(timeout: number)
   ch_sendraw(channel, $"{len(lines)}\n" .. join(lines, "\n") .. "\n")
   pending = true
   const reply = ch_read(channel, {timeout: timeout})
-  if reply != ''  # Otherwise it's late, and goes to Receive() via the channel's callback when it arrives.
+  # Otherwise it's late, and goes to Receive() via the channel's callback when it arrives.
+  if reply != ''
     Receive(reply)
   endif
 enddef
@@ -76,14 +80,16 @@ def Receive(reply: string)
   endif
 enddef
 
-# Colour the buffer as given by a reply from the highlighter (see highlight-commands.zsh for its format).
+# Colour the buffer as given by a reply from the highlighter (see highlight-commands.zsh for its
+# format).
 def Apply(reply: string)
   const ranges = split(reply)
   if empty(ranges) || str2nr(ranges[0]) != sent_lines
     return
   endif
   prop_clear(1, sent_lines, {bufnr: bufnr})
-  var positions: dict<list<list<number>>> = {}  # The positions to colour, for each text property type
+  # The positions to colour, for each text property type
+  var positions: dict<list<list<number>>> = {}
   var lnum = 0
   var text = ''
   for range in ranges[1 :]
@@ -93,7 +99,8 @@ def Apply(reply: string)
       lnum = row
       text = getbufline(bufnr, lnum)[0]
     endif
-    # The highlighter counts characters (code points, so composing characters separately), where Vim counts bytes.
+    # The highlighter counts characters (code points, so composing characters separately), where
+    # Vim counts bytes.
     const start = byteidxcomp(text, str2nr(fields[1]))
     const end = byteidxcomp(text, str2nr(fields[2]))
     if start < 0 || end < 0
@@ -110,7 +117,8 @@ def Apply(reply: string)
   endfor
 enddef
 
-# Return the text property type for a zle highlight spec (e.g. `fg=#cba6f7,italic`), creating it the first time.
+# Return the text property type for a zle highlight spec (e.g. `fg=#cba6f7,italic`), creating it
+# the first time.
 def Type(spec: string): string
   if !has_key(types, spec)
     const name = $'ZshCommandLine{len(types)}'
@@ -120,7 +128,8 @@ def Type(spec: string): string
       const key = part[: 1]
       const colour = part[3 :]
       if (key == 'fg' || key == 'bg') && part[2] == '=' && colour != 'default'
-        # Colours are `#rrggbb`, a name or a number (0-255). termguicolors is on, so numbers only apply without it.
+        # Colours are `#rrggbb`, a name or a number (0-255). termguicolors is on, so numbers only
+        # apply without it.
         if colour =~ '^\d\+$'
           colours->add($'cterm{key}={colour}')
         else

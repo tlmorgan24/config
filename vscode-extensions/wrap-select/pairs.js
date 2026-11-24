@@ -35,8 +35,8 @@ function brackets(text, from, to, pairs) {
   for (let i = from; i < to; i++) bracket(text, i, stack, pairs);
 }
 
-// Return the end of a string, even when it is unfinished. Its brackets always
-// have their own stack; a stray delimiter cannot consume an enclosing code pair.
+// Return the end of a string, even when it is unfinished. Its brackets always have their own stack;
+// a stray delimiter cannot consume an enclosing code pair.
 function quoted(text, from, to, language, multiline, pairs, prose = false) {
   const ch = text[from];
   const triple = language === 'python' && text.slice(from, from + 3) === ch.repeat(3);
@@ -54,8 +54,8 @@ function quoted(text, from, to, language, multiline, pairs, prose = false) {
     }
     end++;
   }
-  // An unmatched apostrophe/quotation mark in prose is ordinary punctuation,
-  // rather than an unfinished code string that owns the rest of the region.
+  // An unmatched apostrophe/quotation mark in prose is ordinary punctuation, rather than an
+  // unfinished code string that owns the rest of the region.
   if (prose) return from + delimiter.length;
   brackets(text, start, end, pairs);
   return end;
@@ -81,8 +81,8 @@ function lineEnd(text, from, to) {
   return end < 0 || end > to ? to : end;
 }
 
-// Replace continuation markers with spaces in a local copy, preserving every
-// document offset. An unmarked line (including an empty one) ends the region.
+// Replace continuation markers with spaces in a local copy, preserving every document offset. An
+// unmarked line (including an empty one) ends the region.
 function lineComment(text, from, to, marker) {
   let end = lineEnd(text, from, to);
   let body = text.slice(from + marker.length, end);
@@ -97,8 +97,8 @@ function lineComment(text, from, to, marker) {
   return { start: from + marker.length, end, body };
 }
 
-// Tags are scanned rather than matched with a flat regex so nested JSX
-// expressions and > inside quoted attributes do not end the opening tag early.
+// Tags are scanned rather than matched with a flat regex so nested JSX expressions and > inside
+// quoted attributes do not end the opening tag early.
 function tagAt(text, from, to) {
   const head = text.slice(from, to).match(/^<(\/?)([A-Za-z][\w:.-]*)(?=[\s/>])/);
   const fragment = text.startsWith('<>', from) || text.startsWith('</>', from);
@@ -151,8 +151,8 @@ function findPairs(text, language = 'plaintext', markup = false) {
     const rawClose = { script: /^<\/script\s*>/i, style: /^<\/style\s*>/i };
     for (let i = from; i < to;) {
       const ch = source[i];
-      // HTML script/style contents are raw text, so apparent tags in their
-      // strings or comparisons cannot become element-content pairs.
+      // HTML script/style contents are raw text, so apparent tags in their strings or comparisons
+      // cannot become element-content pairs.
       const tagAllowed = !rawTag || (ch === '<' && rawClose[rawTag].test(source.slice(i)));
       const currentSyntax = rawTag ? rawSyntax[rawTag] : syntax;
 
@@ -161,8 +161,8 @@ function findPairs(text, language = 'plaintext', markup = false) {
         const line = !block && currentSyntax.lines.find((marker) => source.startsWith(marker, i) &&
           !isEscaped(source, i) && !(language === 'shellscript' && i > 0 && !/[\s;(&|]/.test(source[i - 1])));
         if (block || line) {
-          // Skip comments in code while scanning their contents with fresh
-          // stacks. Remember their bounds so expansion inside stays local.
+          // Skip comments in code while scanning their contents with fresh stacks. Remember their
+          // bounds so expansion inside stays local.
           if (block) {
             const start = i + block[0].length;
             let end = source.indexOf(block[1], start);
@@ -221,8 +221,8 @@ function findPairs(text, language = 'plaintext', markup = false) {
         i = quoted(source, i, nextTag >= 0 ? Math.min(to, nextTag) : to, language, inComment, local, prose);
         continue;
       }
-      // Avoid interpreting //, /*, quotes or brackets inside a JS regex as
-      // code. This is a lexical heuristic, not a JavaScript grammar parser.
+      // Avoid interpreting //, /*, quotes or brackets inside a JS regex as code. This is a lexical
+      // heuristic, not a JavaScript grammar parser.
       if (!inComment && (JS.has(language) || rawTag === 'script') && ch === '/') {
         const before = source.slice(from, i).trimEnd();
         if (!before || /[=(:,!&|?;{\[\n]$/.test(before) || /\b(return|throw|case|yield|typeof|void|delete)$/.test(before)) {
@@ -240,8 +240,8 @@ function findPairs(text, language = 'plaintext', markup = false) {
   return pairs;
 }
 
-// Every range excludes its delimiters. Equal ranges are skipped so repeated
-// expansion always makes progress, with no intermediate delimiter selection.
+// Every range excludes its delimiters. Equal ranges are skipped so repeated expansion always makes
+// progress, with no intermediate delimiter selection.
 function enclosing(pairs, a, b) {
   const region = (commentRegions.get(pairs) || []).find(r =>
     r.start <= a && b <= r.end && (a < r.end || r.includeEnd));

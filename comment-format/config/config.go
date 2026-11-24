@@ -37,8 +37,8 @@ func Load() (Config, error) {
 		path = filepath.Join(home, "comment-format", "config.jsonc")
 	}
 
-	// Editor commands receive the same validated snapshot as live reflow and
-	// actions. Standalone commands continue to load the configured file.
+	// Editor commands receive the same validated snapshot as live reflow and actions. Standalone
+	// commands continue to load the configured file.
 	source := []byte(os.Getenv("COMMENT_FORMAT_CONFIG_SNAPSHOT"))
 	var err error
 	if len(source) > 0 {
@@ -78,8 +78,8 @@ func (c Config) Language(languageID string) (Language, error) {
 	if err := json.Unmarshal(source, &language); err != nil {
 		return Language{}, fmt.Errorf("parse %s: %w", languageID, err)
 	}
-	// The extension supplies the document's effective indentation, including
-	// workspace settings and detected indentation. Standalone commands use config.
+	// The extension supplies the document's effective indentation, including workspace settings and
+	// detected indentation. Standalone commands use config.
 	if value := os.Getenv("COMMENT_FORMAT_TAB_WIDTH"); value != "" {
 		width, err := strconv.Atoi(value)
 		if err != nil || width < 1 {
@@ -103,8 +103,8 @@ func (c Config) Language(languageID string) (Language, error) {
 	return language, nil
 }
 
-// LanguageID lets the editor select any configured language without passing a
-// positional argument that an underlying formatter could mistake for a filename.
+// LanguageID lets the editor select any configured language without passing a positional argument
+// that an underlying formatter could mistake for a filename.
 func LanguageID(fallback string) string {
 	if id := os.Getenv("COMMENT_FORMAT_LANGUAGE"); id != "" {
 		return id

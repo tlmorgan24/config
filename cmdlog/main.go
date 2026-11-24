@@ -1,5 +1,5 @@
-// cmdlog records every command run in an interactive zsh session (timestamp, directory, command, exit status and
-// output) into a SQLite database, and serves that history to my fzf-based ctrl+r.
+// cmdlog records every command run in an interactive zsh session (timestamp, directory, command,
+// exit status and output) into a SQLite database, and serves that history to my fzf-based ctrl+r.
 //
 // Usage:
 //
@@ -84,8 +84,8 @@ func dataDir() (string, error) {
 	return filepath.Join(home, ".local", "share", "cmdlog"), nil
 }
 
-// openDB opens (creating if needed) the database. Command output can contain secrets, so the directory and database are
-// only readable by the user.
+// openDB opens (creating if needed) the database. Command output can contain secrets, so the
+// directory and database are only readable by the user.
 func openDB() (*sql.DB, error) {
 	dir, err := dataDir()
 	if err != nil {
@@ -102,8 +102,8 @@ func openDB() (*sql.DB, error) {
 		f.Close()
 	}
 
-	// WAL lets ctrl+r read while recorders (one per open terminal) write. busy_timeout makes concurrent writers wait
-	// for each other instead of failing.
+	// WAL lets ctrl+r read while recorders (one per open terminal) write. busy_timeout makes
+	// concurrent writers wait for each other instead of failing.
 	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		return nil, err
@@ -115,8 +115,8 @@ func openDB() (*sql.DB, error) {
 	return db, nil
 }
 
-// openLog sends errors to ~/.local/share/cmdlog/errors.log, as the recorder can't print them without them appearing in
-// the middle of the terminal.
+// openLog sends errors to ~/.local/share/cmdlog/errors.log, as the recorder can't print them
+// without them appearing in the middle of the terminal.
 func openLog() {
 	dir, err := dataDir()
 	if err != nil {

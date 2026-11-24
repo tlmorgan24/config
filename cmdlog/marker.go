@@ -6,24 +6,27 @@ import (
 	"strings"
 )
 
-// Markers are escape sequences printed by zsh's preexec/precmd hooks (see .zsh/cmdlog.zsh), telling the recorder
-// where each command's output starts and ends:
+// Markers are escape sequences printed by zsh's preexec/precmd hooks (see .zsh/cmdlog.zsh), telling
+// the recorder where each command's output starts and ends:
 //
 //	ESC ] 7777 ; <secret> ; start ; <dir> ; <command> BEL
 //	ESC ] 7777 ; <secret> ; end ; <exit status> BEL
 //	ESC ] 7777 ; <secret> ; prompt BEL
 //
-// The prompt marker is embedded in zsh's PROMPT_EOL_MARK, printed before precmd. It ends output capture before zsh
-// draws its missing-newline indicator and padding; the end marker still supplies the command's exit status.
+// The prompt marker is embedded in zsh's PROMPT_EOL_MARK, printed before precmd. It ends output
+// capture before zsh draws its missing-newline indicator and padding; the end marker still supplies
+// the command's exit status.
 //
-// <dir> and <command> are percent-encoded by zsh, so they can't contain ';', BEL or newlines. <secret> is random per
-// session and only known to the recorder and its own zsh, so program output can't produce a valid marker by accident.
-// Valid markers are removed from the stream, so they never reach the terminal (or its scrollback), meaning no copy
-// exists anywhere for a program to replay. Anything that looks like a marker but has the wrong secret is passed through
-// untouched as ordinary output.
+// <dir> and <command> are percent-encoded by zsh, so they can't contain ';', BEL or newlines.
+// <secret> is random per session and only known to the recorder and its own zsh, so program output
+// can't produce a valid marker by accident. Valid markers are removed from the stream, so they
+// never reach the terminal (or its scrollback), meaning no copy exists anywhere for a program to
+// replay. Anything that looks like a marker but has the wrong secret is passed through untouched as
+// ordinary output.
 const markerPrefix = "\x1b]7777;"
 
-// A sequence longer than this without its closing BEL can't be one of ours, so stop holding it back.
+// A sequence longer than this without its closing BEL can't be one of ours, so stop holding it
+// back.
 const maxMarkerLen = 1 << 20
 
 type marker struct {
@@ -39,11 +42,13 @@ type event struct {
 
 type markerParser struct {
 	secret  string
-	pending []byte // Bytes held back because they might be the beginning of a marker split across reads
+	// Bytes held back because they might be the beginning of a marker split across reads
+	pending []byte
 }
 
-// feed takes the next chunk of the stream and returns, in stream order, the ordinary output and the markers found.
-// Bytes that could be the start of a marker are held back until a later chunk completes (or rules out) the marker.
+// feed takes the next chunk of the stream and returns, in stream order, the ordinary output and the
+// markers found. Bytes that could be the start of a marker are held back until a later chunk
+// completes (or rules out) the marker.
 func (p *markerParser) feed(chunk []byte) []event {
 	buf := append(p.pending, chunk...)
 	p.pending = nil
@@ -86,15 +91,17 @@ func (p *markerParser) feed(chunk []byte) []event {
 			outStart = end + 1
 			i = end + 1
 		} else {
-			// Not ours, so it stays in the output. Search again from just after its start (not its end), in case it is
-			// an unterminated look-alike whose BEL actually belongs to a real marker inside it.
+			// Not ours, so it stays in the output. Search again from just after its start (not its
+			// end), in case it is an unterminated look-alike whose BEL actually belongs to a real
+			// marker inside it.
 			i = j + 1
 		}
 	}
 }
 
-// flush gives up waiting for the rest of a possible marker, returning the held-back bytes as ordinary output. Called
-// when no more data has arrived for a while, so output (e.g. a lone ESC) is never held back indefinitely.
+// flush gives up waiting for the rest of a possible marker, returning the held-back bytes as
+// ordinary output. Called when no more data has arrived for a while, so output (e.g. a lone ESC) is
+// never held back indefinitely.
 func (p *markerParser) flush() []byte {
 	out := p.pending
 	p.pending = nil
@@ -124,7 +131,8 @@ func (p *markerParser) parse(body []byte) (*marker, bool) {
 	return m, true
 }
 
-// partialPrefixLen returns the length of the longest suffix of b that is a proper prefix of markerPrefix.
+// partialPrefixLen returns the length of the longest suffix of b that is a proper prefix of
+// markerPrefix.
 func partialPrefixLen(b []byte) int {
 	for k := min(len(markerPrefix)-1, len(b)); k > 0; k-- {
 		if bytes.HasSuffix(b, []byte(markerPrefix[:k])) {

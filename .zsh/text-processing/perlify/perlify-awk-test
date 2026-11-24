@@ -58,8 +58,8 @@ for my $fs (' ', ':', '*', '|', '\\t', '\\\\') {
         my $stage = parse_stage('--command', 'awk', '--', '-F', $fs, $program);
         my $script = pipeline_script(undef, $stage);
         for my $input (@inputs) {
-            # POSIX character classes depend on awk/libc locale tables. Regex compatibility
-            # with Perl is an explicit input precondition, as for the sed translator.
+            # POSIX character classes depend on awk/libc locale tables. Regex compatibility with
+            # Perl is an explicit input precondition, as for the sed translator.
             next if $program =~ /\[\[:alpha:\]\]/ && $input =~ /[\x80-\xff]/;
             my $expected = run_command($input, 'awk', '-F', $fs, $program);
             my $actual = run_command($input, $^X, '-e', $script);

@@ -50,8 +50,8 @@ def match(rows, query, prompt, sensitive, nth, scheme):
     rewritten = subprocess.run(
         ["zsh", "-f", str(HERE / "fzf-search-mode.zsh")], env=env,
         stdout=subprocess.PIPE, check=True).stdout.decode().rstrip("\n")
-    # fzf --filter --ansi removes colour escapes from output. Return row indexes
-    # instead, then emit the untouched rows so previews and coloured labels survive.
+    # fzf --filter --ansi removes colour escapes from output. Return row indexes instead, then emit
+    # the untouched rows so previews and coloured labels survive.
     indexed = b"".join(str(index).encode() + b"\t" + row for index, row in enumerate(rows))
     field = str(int(nth.rstrip(".")) + 1) + (".." if nth.endswith("..") else "")
     indexes = subprocess.run(

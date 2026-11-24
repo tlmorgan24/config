@@ -214,7 +214,8 @@ my $final_search = pipeline_script(undef,
 is_deeply(run_generated($final_search, "foo\nbar\nbaz\n"), ['', 1, ''],
     'an unfused final search keeps its no-match exit status without a saved status variable');
 
-# Literal rendering must keep regex data literal, even when it resembles Perl interpolation or source syntax.
+# Literal rendering must keep regex data literal, even when it resembles Perl interpolation or
+# source syntax.
 for my $case (
     ['foo/bar', "foo/bar\nother\n", "foo/bar\n"],
     ['a@b', "a\@b\nother\n", "a\@b\n"],
@@ -230,7 +231,8 @@ for my $case (
     is_deeply(run_generated($source, $input), [$expected, 0, ''], "compact regex rendering preserves $pattern");
 }
 
-# Compare exact bytes, including sed's delayed newline between repeated prints of an unterminated record.
+# Compare exact bytes, including sed's delayed newline between repeated prints of an unterminated
+# record.
 for my $case (
     [['p'], 'last', "last\nlast"],
     [['-n', 'p;p'], 'last', "last\nlast"],

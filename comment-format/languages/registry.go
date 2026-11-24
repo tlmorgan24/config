@@ -1,5 +1,5 @@
-// Package languages maps scanner families to syntax-aware comment scanners.
-// Language IDs and their scanner selection belong exclusively to config.jsonc.
+// Package languages maps scanner families to syntax-aware comment scanners. Language IDs and their
+// scanner selection belong exclusively to config.jsonc.
 package languages
 
 import (
@@ -9,8 +9,8 @@ import (
 	"github.com/tlmorgan24/config/comment-format/commentformat"
 )
 
-// Scanner implementations return lexical regions, allowing future block scanners
-// to attach their own boundaries and style without changing language registration.
+// Scanner implementations return lexical regions, allowing future block scanners to attach their
+// own boundaries and style without changing language registration.
 type Scanner struct {
 	Scan func([]byte) []commentformat.Region
 }

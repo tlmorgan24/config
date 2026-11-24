@@ -80,8 +80,8 @@ func legacyShellFormat(source []byte, options commentformat.Options) []byte {
 	return []byte(strings.Join(commentformat.Format(strings.SplitAfter(string(source), "\n"), lineComments(source, "shell"), commentformat.Style{Prefix: "#"}, options), ""))
 }
 
-// Feed scanner-confirmed line comments to the original line formatter for the
-// legacy output comparison, independently of the region-formatting path.
+// Feed scanner-confirmed line comments to the original line formatter for the legacy output
+// comparison, independently of the region-formatting path.
 func lineComments(source []byte, name string) []commentformat.Comment {
 	regions, err := languages.Regions(source, name)
 	if err != nil {

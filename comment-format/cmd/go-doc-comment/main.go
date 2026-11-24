@@ -1,5 +1,5 @@
-// go-doc-comment reads {source, line} from stdin and returns the declaration name
-// and documented names for the declaration starting on that one-based line.
+// go-doc-comment reads {source, line} from stdin and returns the declaration name and documented
+// names for the declaration starting on that one-based line.
 package main
 
 import (
@@ -32,9 +32,9 @@ func declarationAt(source string, line int) *signature {
 		lineStart := strings.LastIndexByte(source[:position.Offset], '\n') + 1
 		return strings.TrimSpace(source[lineStart:position.Offset]) == ""
 	}
-	// Specs inside grouped declarations start on their own line, whereas an
-	// ungrouped declaration starts at its type/var/const keyword. Inspecting the
-	// tree also covers local declarations, without mistaking fields for specs.
+	// Specs inside grouped declarations start on their own line, whereas an ungrouped declaration
+	// starts at its type/var/const keyword. Inspecting the tree also covers local declarations,
+	// without mistaking fields for specs.
 	var declaration *signature
 	ast.Inspect(file, func(node ast.Node) bool {
 		if iface, ok := node.(*ast.InterfaceType); ok && iface.Methods != nil {
@@ -98,8 +98,8 @@ func declarationAt(source string, line int) *signature {
 	return nil
 }
 
-// Both concrete functions and interface methods use the same validation and
-// name collection, so nested function types never contribute their own names.
+// Both concrete functions and interface methods use the same validation and name collection, so
+// nested function types never contribute their own names.
 func functionSignature(name string, fn *ast.FuncType, receiver *ast.FieldList) *signature {
 	if name == "_" {
 		return nil

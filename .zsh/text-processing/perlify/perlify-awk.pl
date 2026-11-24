@@ -1,5 +1,5 @@
-# Restricted awk frontend. Expressions are parsed, never evaluated as Perl source.
-# Generated closures preserve awk scalar types and the relationship between $0/NF/fields.
+# Restricted awk frontend. Expressions are parsed, never evaluated as Perl source. Generated
+# closures preserve awk scalar types and the relationship between $0/NF/fields.
 use strict;
 use warnings;
 

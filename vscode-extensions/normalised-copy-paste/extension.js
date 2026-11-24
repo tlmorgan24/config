@@ -9,13 +9,13 @@
 // extension solves the problem with the following approach:
 //
 // 1. If the selection starts anywhere before the first non-whitespace of its line, normalise it as
-// if all the line's leading whitespace was selected (if a selection instead starts AFTER the first
-// non-whitespace, do not intervene).
+//    if all the line's leading whitespace was selected (if a selection instead starts AFTER the
+//    first non-whitespace, do not intervene).
 // 2. Copy what you get from stripping common leading whitespace from every line of the normalised
-// selection.
+//    selection.
 // 3. On paste, if there is only whitespace before the cursor, get that whitespace (e.g. \t\t) and
-// apply it to every line of what is pasted EXCEPT entirely blank lines. Else (there is
-// non-whitespace before the cursor), do not intervene.
+//    apply it to every line of what is pasted EXCEPT entirely blank lines. Else (there is
+//    non-whitespace before the cursor), do not intervene.
 //
 // Full example: imagine \txxx\n\tyyy\n\t\tzzz. You select all three lines, copy (normalises to
 // \txxx\n\tyyy\n\t\tzzz regardless whether you selected it with the first line’s leading \t or not
@@ -26,16 +26,18 @@
 // Comment support: the same applies "through" line-comment marks.
 //
 // - Copy: a selection starting anywhere at or before the first text after a comment marker counts
-// as starting at the line's start. The comment marks stay in the clipboard text (so the copied text
-// is still a comment). The common indent before the marks is stripped as usual, and so is
-// the whitespace common to all text after the marks, leaving one space: "//    a\n//      b"
-// is copied as "// a\n//   b".
+//   as starting at the line's start. The comment marks stay in the clipboard text (so the copied
+//   text is still a comment). The common indent before the marks is stripped as usual, and so is
+//   the whitespace common to all text after the marks, leaving one space:
+//   ```text
+//   "//    a\n//      b" is copied as "// a\n//   b".
+//   ```
 // - Paste into code (only whitespace before the cursor): pasted as above, so it stays a comment.
 // - Paste into a comment (only whitespace + comment marker + whitespace before the cursor): if
-// every non-blank clipboard line is a comment, the markers are stripped first (so they are not
-// duplicated), then the cursor's whole prefix (indent + marker + spacing) is applied to every
-// following non-blank line. Blank lines get just the marker (no trailing whitespace), so paragraph
-// breaks in comments are preserved.
+//   every non-blank clipboard line is a comment, the markers are stripped first (so they are not
+//   duplicated), then the cursor's whole prefix (indent + marker + spacing) is applied to every
+//   following non-blank line. Blank lines get just the marker (no trailing whitespace), so
+//   paragraph breaks in comments are preserved.
 
 const vscode = require('vscode');
 
@@ -196,8 +198,11 @@ function stripCommentMarkers(text, markerRe) {
   return sawComment ? stripped.join('\n') : null;
 }
 
-// For a block where every non-blank line is a comment: strips the whitespace common to all the
-// text after the markers, leaving a single space (so "//    a\n//      b" becomes "// a\n//   b").
+// For a block where every non-blank line is a comment: strips the whitespace common to all the text
+// after the markers, leaving a single space:
+// ```text
+// "//    a\n//      b" becomes "// a\n//   b".
+// ```
 // Marker-only lines are untouched and ignored when finding the common whitespace.
 function normaliseCommentSpacing(text, markerRe) {
   const parsed = text.split('\n').map((line) => {

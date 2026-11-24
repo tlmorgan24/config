@@ -2,7 +2,9 @@
 {
   // Install with "Catppuccin for VS Code" extension:
   // https://marketplace.visualstudio.com/items?itemName=Catppuccin.catppuccin-vsc.
-  "workbench.colorTheme": "Catppuccin Mocha",  // Good base, from which I override selected parts below
+  //
+  // Good base, from which I override selected parts below
+  "workbench.colorTheme": "Catppuccin Mocha",
   // Install with "Catppuccin Icons for VS Code" extension:
   // https://marketplace.visualstudio.com/items?itemName=Catppuccin.catppuccin-vsc-icons.
   "workbench.iconTheme": "catppuccin-mocha",  // File icons
@@ -22,11 +24,12 @@
           }
         },
         {
-          // Operators, in all languages: sky (as in Catppuccin's style guide, and Vim's Catppuccin theme), instead of
-          // theme's teal. These are all the theme's teal scopes that are operators (teal is otherwise the guide's
-          // colour for enum members).
+          // Operators, in all languages: sky (as in Catppuccin's style guide, and Vim's Catppuccin
+          // theme), instead of theme's teal. These are all the theme's teal scopes that are
+          // operators (teal is otherwise the guide's colour for enum members).
           "scope": [
-            // The scopes from here to punctuation.separator.key-value are the theme's "Punctuation" group.
+            // The scopes from here to punctuation.separator.key-value are the theme's "Punctuation"
+            // group.
             "keyword.operator",
             "punctuation.accessor",
             "punctuation.definition.generic",
@@ -48,7 +51,8 @@
           }
         },
 
-        // Shell scripts: to match my Zsh command-line highlighting (~/.zsh/highlighting/syntax-highlighting.zsh) and Vim
+        // Shell scripts: to match my Zsh command-line highlighting
+        // (~/.zsh/highlighting/syntax-highlighting.zsh) and Vim
         {
           "scope": [  // `&&` and `&` (`||` and `|` are keyword.operators already).
             "punctuation.separator.statement.and.shell",
@@ -70,18 +74,20 @@
             "string.unquoted.shell"
           ],
           "settings": {
-            "foreground": "#cdd6f4"  // Text, instead of green (strings), so only quoted strings are green.
+            // Text, instead of green (strings), so only quoted strings are green.
+            "foreground": "#cdd6f4"
           }
         },
         {
           "scope": "source.shell constant.other.option",  // `-la`, `--color=auto` etc
           "settings": {
-            "foreground": "#fab387"  // Peach, instead of the green it otherwise gets from being in an argument
+            // Peach, instead of the green it otherwise gets from being in an argument
+            "foreground": "#fab387"
           }
         },
         {
-          // `$var`, `${var}`, `$?` etc. Positional parameters (`$1`, `${1}`, `$@`) keep the theme's maroon italic
-          // (parameters).
+          // `$var`, `${var}`, `$?` etc. Positional parameters (`$1`, `${1}`, `$@`) keep the theme's
+          // maroon italic (parameters).
           "scope": [
             "variable.other.normal.shell",
             // Override the theme's rule (text) for `$var` inside `"..."`.
@@ -91,7 +97,8 @@
             "source.shell meta.parameter-expansion"
           ],
           "settings": {
-            // Rosewater (the guide's colour for macros, which like variables get replaced before running)
+            // Rosewater (the guide's colour for macros, which like variables get replaced before
+            // running)
             "foreground": "#f5e0dc"
           }
         },
@@ -101,23 +108,27 @@
             "keyword.operator.glob.shell"
           ],
           "settings": {
-            "foreground": "#f5c2e7"  // Pink (the guide's colour for patterns), instead of text and sky (operators)
+            // Pink (the guide's colour for patterns), instead of text and sky (operators)
+            "foreground": "#f5c2e7"
           }
         },
         {
           "scope": "string.interpolated.process-substitution.shell",  // `<(command)`
           "settings": {
-            "foreground": "#cdd6f4"  // Text (the commands inside get their own colours), instead of green (strings).
+            // Text (the commands inside get their own colours), instead of green (strings).
+            "foreground": "#cdd6f4"
           }
         },
         {
-          "scope": [  // The backquotes around a backquoted command, and the `<( )` around `<(command)`
+          // The backquotes around a backquoted command, and the `<( )` around `<(command)`
+          "scope": [
             "punctuation.definition.evaluation.backticks.shell",
             "source.shell punctuation.section.interpolation",
             "string.interpolated.process-substitution.shell punctuation.definition.string"
           ],
           "settings": {
-            // Overlay 2 (delimiters), like the `$( )` around `$(command)`, instead of teal and green
+            // Overlay 2 (delimiters), like the `$( )` around `$(command)`, instead of teal and
+            // green
             "foreground": "#9399b2"
           }
         }
@@ -125,8 +136,8 @@
     }
   },
 
-  // Override colours other than editor syntax. Some borders and backgrounds are mauve ("#cba6f7") in theme default,
-  // which I find can stick out too much.
+  // Override colours other than editor syntax. Some borders and backgrounds are mauve ("#cba6f7")
+  // in theme default, which I find can stick out too much.
   "workbench.colorCustomizations": {
     "button.background": "#45475a",  // Default: "#cba6f7"
     "button.hoverBackground": "#585b70",  // Default: "#dec7fa"
@@ -149,8 +160,8 @@
     "extensionButton.prominentBackground": "#cba6f7",  // Default: "#cba6f7"
     "extensionButton.prominentHoverBackground": "#dec7fa",  // Default: "#dec7fa"
     "extensionButton.prominentForeground": "#11111b",  // Default: "#11111b"
-    // No 'extensionButton.prominentBorder' setting exists, so forced to have same border for regular extension buttons
-    // as for prominent ones.
+    // No 'extensionButton.prominentBorder' setting exists, so forced to have same border for
+    // regular extension buttons as for prominent ones.
 
     "notifications.border": "#6c7086",  // Default: "#cba6f7"
     "notificationToast.border": "#6c7086",  // Default: "#cba6f7"
@@ -163,8 +174,8 @@
     "inputOption.activeBorder": "#6c7086", // Default: "#cba6f7"
     "focusBorder": "#9399b2",  // Default: "#cba6f7"
 
-    // Bracket pair colours, by depth, skipping over red (to match my zsh syntax highlighting, which skips
-    // red to avoid it clashing with the colour for syntax errors).
+    // Bracket pair colours, by depth, skipping over red (to match my zsh syntax highlighting, which
+    // skips red to avoid it clashing with the colour for syntax errors).
     "editorBracketHighlight.foreground1": "#fab387",  // Default: "#f38ba8"
     "editorBracketHighlight.foreground2": "#f9e2af",  // Default: "#fab387"
     "editorBracketHighlight.foreground3": "#a6e3a1",  // Default: "#f9e2af"
@@ -175,14 +186,20 @@
   },
 
   // Install with `brew install --cask font-jetbrains-mono-nerd-font`.
-  "editor.fontFamily": "'JetBrainsMono Nerd Font'",  // Fontname with whitespace has to be single-quoted.
+  //
+  // Fontname with whitespace has to be single-quoted.
+  "editor.fontFamily": "'JetBrainsMono Nerd Font'",
   "editor.fontLigatures": true,  // E.g. `>` followed by `=` formats as `≥`.
-  "terminal.integrated.fontFamily": "'JetBrainsMono Nerd Font'",  // Fontname with whitespace has to be single-quoted.
+  // Fontname with whitespace has to be single-quoted.
+  "terminal.integrated.fontFamily": "'JetBrainsMono Nerd Font'",
   // Alternative font, installed with `brew install --cask font-fira-code-nerd-font`.
   //
-  // "editor.fontFamily": "'FiraCode Nerd Font'",  // Fontname with whitespace has to be single-quoted.
-  // "editor.fontLigatures": true,  // E.g. `>` followed by `=` formats as `≥`.
-  // "terminal.integrated.fontFamily": "'FiraCode Nerd Font'",  // Fontname with whitespace has to be single-quoted.
+  // "editor.fontFamily": "'FiraCode Nerd Font'",               // Fontname with whitespace has to
+  //                                                            be single-quoted.
+  // "editor.fontLigatures": true,                              // E.g. `>` followed by `=` formats
+  //                                                            as `≥`.
+  // "terminal.integrated.fontFamily": "'FiraCode Nerd Font'",  // Fontname with whitespace has to
+  //                                                            be single-quoted.
   "window.zoomLevel": 0.5,
   "editor.fontSize": 13,
   "editor.letterSpacing": 0,
@@ -194,26 +211,27 @@
   "autopairs-code.spacing.enableForBrackets": true,
   "autopairs-code.spacing.enableForParentheses": true,
 
-  "editor.insertSpaces": true, // By default, insert spaces when tab is pressed (language-specific overrides specified below)
+  // By default, insert spaces when tab is pressed (language-specific overrides specified below)
+  "editor.insertSpaces": true,
   "editor.tabSize": 4,  // Default number of spaces (language-specific overrides specified below)
 
   // Live formatting (only takes effect for languages supported by my comment-format tool).
   "commentFormat.liveReflow": true,
   "commentFormat.actions": true,
 
-  // Go
-  // Semantic highlighting from the language server, rather than simple regex-based textmate, so that e.g.
-  // parameters stay maroon italic inside the function body, not just in the declaration (as Pylance does for Python).
+  // Go Semantic highlighting from the language server, rather than simple regex-based textmate, so
+  // that e.g. parameters stay maroon italic inside the function body, not just in the declaration
+  // (as Pylance does for Python).
   "gopls": {
     "ui.semanticTokens": true,
-    // Leave strings and numbers to textmate, which keeps escapes (`\n`) pink, and runes (`'x'`) green rather than
-    // peach.
+    // Leave strings and numbers to textmate, which keeps escapes (`\n`) pink, and runes (`'x'`)
+    // green rather than peach.
     "ui.semanticTokenTypes": { "string": false, "number": false }
   },
   "[go]": {
     "editor.insertSpaces": false, // Go prefers tabs over spaces
-    // Go extension sets the Go formatter to the extension's own default. Override to instead
-    // use my custom extension which wraps comments, then runs golines with gofmt.
+    // Go extension sets the Go formatter to the extension's own default. Override to instead use my
+    // custom extension which wraps comments, then runs golines with gofmt.
     "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
@@ -274,7 +292,8 @@
     "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
-  "[jsonc]": {  // JSON with comments (this settings.json file is actually JSONC, hence why I can comment!).
+  // JSON with comments (this settings.json file is actually JSONC, hence why I can comment!).
+  "[jsonc]": {
     "editor.tabSize": 2,
     "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
@@ -332,10 +351,11 @@
 
   "terminal.integrated.cursorStyle": "line",  // Default: "block"
   "terminal.integrated.cursorBlinking": true,  // Default: false
-  "terminal.integrated.macOptionIsMeta": true,  // Default: false (when true, option+key sends alt+key).
-  // Default: "${process}", which would always be "cmdlog" (my command recorder, see .zshrc). cmdlog instead sends the
-  // name of the process running inside it (zsh, python etc) as a title sequence. Falls back to the process if no title
-  // is set.
+  // Default: false (when true, option+key sends alt+key).
+  "terminal.integrated.macOptionIsMeta": true,
+  // Default: "${process}", which would always be "cmdlog" (my command recorder, see .zshrc). cmdlog
+  // instead sends the name of the process running inside it (zsh, python etc) as a title sequence.
+  // Falls back to the process if no title is set.
   "terminal.integrated.tabs.title": "${sequence}",
 
   "workbench.editor.empty.hint": "hidden",

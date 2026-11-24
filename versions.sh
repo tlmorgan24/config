@@ -1,7 +1,8 @@
 #!/bin/bash
-# Record the version of every tool this config uses into VERSIONS.md, so there's a known-good version to go back to if
-# an upgrade breaks something. Run it once everything is confirmed working (e.g. after `brew upgrade`), then commit
-# VERSIONS.md. `git diff VERSIONS.md` beforehand shows exactly what changed since the last working record.
+# Record the version of every tool this config uses into VERSIONS.md, so there's a known-good
+# version to go back to if an upgrade breaks something. Run it once everything is confirmed working
+# (e.g. after `brew upgrade`), then commit VERSIONS.md. `git diff VERSIONS.md` beforehand shows
+# exactly what changed since the last working record.
 set -euo pipefail
 script_dir="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 out="$script_dir/VERSIONS.md"
@@ -13,8 +14,8 @@ first_line() {
   echo "${output%%$'\n'*}" | grep . || echo "not found"
 }
 
-# Homebrew version of each formula/cask that install.sh installs (read from install.sh itself, so the list never
-# drifts).
+# Homebrew version of each formula/cask that install.sh installs (read from install.sh itself, so
+# the list never drifts).
 brew_rows() {
   local kind name version
   grep -oE '^[[:space:]]*brew install( --cask)? [^ #]+' "$script_dir/install.sh" | while read -r _ _ kind name; do

@@ -13,9 +13,9 @@ type Position struct {
 	Character int `json:"character"`
 }
 
-// LiveResult describes one logical paragraph and, when needed, a replacement
-// for the active part of it. Protected boundaries divide a paragraph only for
-// editing; they do not change the parser's list or table context.
+// LiveResult describes one logical paragraph and, when needed, a replacement for the active part of
+// it. Protected boundaries divide a paragraph only for editing; they do not change the parser's
+// list or table context.
 type LiveResult struct {
 	Prefix string    `json:"prefix,omitempty"`
 	First  int       `json:"first"`
@@ -38,9 +38,9 @@ type TextSpan struct {
 	End   int `json:"end"`
 }
 
-// Live reuses the document formatter's scanner and renderer, but touches only
-// the block containing cursor. Code, directives, trailing comments and empty
-// comments are never rewritten. A protected line starts a new editing segment.
+// Live reuses the document formatter's scanner and renderer, but touches only the block containing
+// cursor. Code, directives, trailing comments and empty comments are never rewritten. A protected
+// line starts a new editing segment.
 func Live(source string, comments []Comment, style Style, options Options, cursor Position, protected []int) *LiveResult {
 	lines := strings.Split(source, "\n")
 	for i := range lines {
@@ -78,7 +78,7 @@ func Live(source string, comments []Comment, style Style, options Options, curso
 					result.First = c.Line + blocks[bi-1].first
 				}
 			}
-			if b.kind == kBlank {
+			if b.kind == kBlank || b.kind == kLiteral || b.kind == kBanner {
 				return result
 			}
 			prefix := indent + style.Prefix
@@ -87,9 +87,9 @@ func Live(source string, comments []Comment, style Style, options Options, curso
 			if column < len(prefix)+len(leadingSpace(strings.TrimPrefix(lines[cursor.Line], prefix))) {
 				return result
 			}
-			// A single-row table is most likely half-typed or a stray double space
-			// inside a paragraph. Leave it editable without restructuring text
-			// under the cursor; document formatting handles it on save.
+			// A single-row table is most likely half-typed or a stray double space inside a
+			// paragraph. Leave it editable without restructuring text under the cursor; document
+			// formatting handles it on save.
 			if b.kind == kTable && len(b.rows) == 1 {
 				return result
 			}
@@ -105,8 +105,8 @@ func Live(source string, comments []Comment, style Style, options Options, curso
 			}
 			part := *b
 			if lo != b.first || hi != b.last {
-				// Table alignment requires the complete table; defer it while a boundary
-				// within it is protected rather than accidentally joining across it.
+				// Table alignment requires the complete table; defer it while a boundary within it
+				// is protected rather than accidentally joining across it.
 				if b.kind == kTable {
 					return result
 				}
@@ -176,8 +176,8 @@ type liveChar struct {
 	start, end int
 }
 
-// Flatten only the comment content: prefixes are structural, never characters
-// to count when following a cursor through inserted and removed line breaks.
+// Flatten only the comment content: prefixes are structural, never characters to count when
+// following a cursor through inserted and removed line breaks.
 func liveText(lines []string, prefix string) (string, []liveChar) {
 	content := make([]string, len(lines))
 	for i, line := range lines {
@@ -233,13 +233,13 @@ func liveCursor(original, replacement []string, prefix string, cursor Position, 
 		outputGap := after[newEnd:newNext]
 		firstNewline := strings.IndexByte(gap, '\n')
 		if !preserveGap && n < len(oldChars) {
-			// Follow the next cell or word through table alignment, including
-			// when the cursor was inside padding that has been removed.
+			// Follow the next cell or word through table alignment, including when the cursor was
+			// inside padding that has been removed.
 			mapped = newNext
 		} else if firstNewline >= 0 && at-oldEnd <= firstNewline {
-			// The caret is in trailing horizontal whitespace before an
-			// existing newline. Preserve that typing gap on this line, even
-			// when a marker intentionally keeps its content on the next one.
+			// The caret is in trailing horizontal whitespace before an existing newline. Preserve
+			// that typing gap on this line, even when a marker intentionally keeps its content on
+			// the next one.
 			horizontal := gap[:firstNewline]
 			outputNewline := strings.IndexByte(outputGap, '\n')
 			if outputNewline >= 0 {
@@ -249,13 +249,13 @@ func liveCursor(original, replacement []string, prefix string, cursor Position, 
 			}
 			mapped = newEnd + (at - oldEnd)
 		} else if !strings.ContainsAny(gap, "\r\n") && !strings.ContainsAny(outputGap, "\r\n") {
-			// Preserve the horizontal gap being edited, including a newly typed space
-			// at the end of a paragraph.
+			// Preserve the horizontal gap being edited, including a newly typed space at the end of
+			// a paragraph.
 			after = after[:newEnd] + gap + after[newNext:]
 			mapped = newEnd + (at - oldEnd)
 		} else {
-			// A space became a line break. Continue at the next word, after its prefix
-			// and indentation, so the next typed character cannot damage the marker.
+			// A space became a line break. Continue at the next word, after its prefix and
+			// indentation, so the next typed character cannot damage the marker.
 			mapped = newNext
 		}
 	}

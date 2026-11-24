@@ -16,11 +16,13 @@ import (
 	"golang.org/x/term"
 )
 
-// Colours from FZF_DEFAULT_OPTS in .zsh/fzf/config.zsh (Catppuccin Mocha), so this looks like my fzf-based `switch`.
+// Colours from FZF_DEFAULT_OPTS in .zsh/fzf/config.zsh (Catppuccin Mocha), so this looks like my
+// fzf-based `switch`.
 var (
 	bg          = bgColour("#1e1e2e")
 	bgCursor    = bgColour("#313244")
-	bgPartner   = bgColour("#282839") // The other copy of the cursor's commit, when it's being moved
+	// The other copy of the cursor's commit, when it's being moved
+	bgPartner   = bgColour("#282839")
 	text        = fgColour("#cdd6f4")
 	dim         = fgColour("#6c7086")
 	helpText    = fgColour("#a6adc8")
@@ -47,8 +49,11 @@ var (
 
 const (
 	tabWidth   = 2  // As --tabstop in FZF_DEFAULT_OPTS
-	minPreview = 10 // Fewest rows the preview has by default, as it's hidden if its share of the space would be fewer
-	// Faint labels follow from the rest of the plan rather than being chosen, so their keys have nothing to undo.
+	// Fewest rows the preview has by default, as it's hidden if its share of the space would be
+	// fewer
+	minPreview = 10
+	// Faint labels follow from the rest of the plan rather than being chosen, so their keys have
+	// nothing to undo.
 	faint    = "\x1b[2m"
 	notFaint = "\x1b[22m"
 )
@@ -59,17 +64,19 @@ var help = []struct{ key, desc string }{
 	{"b", "base"}, {"c", "cutoff"}, {"⌥↑/↓", "swap"}, {"g/G", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
 }
 
-// cherryHelp is the help shown when cherry-picking, which leaves out d, as it only does what u does (see mark).
+// cherryHelp is the help shown when cherry-picking, which leaves out d, as it only does what u does
+// (see mark).
 var cherryHelp = []struct{ key, desc string }{
 	{"p", "pick"}, {"⇧p", "pick range"}, {"r", "reword"}, {"e", "edit"}, {"s", "squash"}, {"f", "fixup"},
 	{"u", "unmark"}, {"⌥↑/↓", "swap"}, {"g/G", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
 }
 
-// checkoutHelp is the help shown when choosing a commit to check out, which has none of the keys for arranging a
-// rebase.
+// checkoutHelp is the help shown when choosing a commit to check out, which has none of the keys
+// for arranging a rebase.
 var checkoutHelp = []struct{ key, desc string }{{"g/G", "top/bottom"}, {"enter", "checkout"}, {"esc", "quit"}}
 
-// previewHelp is the help for the preview, shown in the row above it (hiddenPreviewHelp instead while it's hidden).
+// previewHelp is the help for the preview, shown in the row above it (hiddenPreviewHelp instead
+// while it's hidden).
 var (
 	previewHelp       = []struct{ key, desc string }{{"⇧↑/↓", "scroll"}, {"⌥z", "wrap"}, {"⌘↑/↓", "resize"}}
 	hiddenPreviewHelp = []struct{ key, desc string }{{"⌘↑", "show"}}
@@ -79,7 +86,8 @@ type ui struct {
 	p        *plan
 	h        *history
 	v        *preview
-	checkout bool  // Whether the user is choosing a commit to check out (see checkout.go), rather than arranging p
+	// Whether the user is choosing a commit to check out (see checkout.go), rather than arranging p
+	checkout bool
 	rows     []row // The history as it will be once rebased
 	limit    int   // How many commits to load into rows
 	more     bool  // Whether there are more commits than rows has
@@ -89,19 +97,22 @@ type ui struct {
 	height   int
 	status   string              // Error shown under the help until the next key
 	scroll   int                 // Rows of the preview scrolled past
-	wrap     bool                // Whether the preview's long lines wrap onto more rows, rather than being cut off
-	listRows int                 // Rows the list has been resized to (0 for the default, see listHeight)
-	preview  map[string][]string // Each commit's preview lines by hash (nil while git is still producing them)
+	// Whether the preview's long lines wrap onto more rows, rather than being cut off
+	wrap     bool
+	// Rows the list has been resized to (0 for the default, see listHeight)
+	listRows int
+	// Each commit's preview lines by hash (nil while git is still producing them)
+	preview  map[string][]string
 	events   chan func(*ui)      // Updates from other goroutines, applied by the main loop
 	wake     *os.File            // Written to after sending an event, to wake the main loop up
 }
 
-// result is what the user confirmed: the todo list of the rebase and what it goes onto and stops at (see rebase), or
-// when checking out, the commit to check out. It's empty if they quit.
+// result is what the user confirmed: the todo list of the rebase and what it goes onto and stops at
+// (see rebase), or when checking out, the commit to check out. It's empty if they quit.
 type result struct{ todo, onto, cutoff, commit string }
 
-// choose shows the history for the user to arrange (or with checkout, to choose a commit to check out from), and
-// returns what they confirm.
+// choose shows the history for the user to arrange (or with checkout, to choose a commit to check
+// out from), and returns what they confirm.
 func choose(p *plan, h *history, checkout bool) (result, error) {
 	in, out := int(os.Stdin.Fd()), int(os.Stdout.Fd())
 	if !term.IsTerminal(in) || !term.IsTerminal(out) {
@@ -120,7 +131,9 @@ func choose(p *plan, h *history, checkout bool) (result, error) {
 	defer wakeWrite.Close()
 	u := &ui{p: p, h: h, v: v, checkout: checkout, limit: pageSize, preview: map[string][]string{},
 		events: make(chan func(*ui), 64), wake: wakeWrite}
-	start := "" // When cherry-picking, the newest commit in the list, which is more likely another branch's than HEAD
+	// When cherry-picking, the newest commit in the list, which is more likely another branch's
+	// than HEAD
+	start := ""
 	switch {
 	case checkout:
 		head, err := resolve("HEAD") // Starting from where the user already is
@@ -147,7 +160,8 @@ func choose(p *plan, h *history, checkout bool) (result, error) {
 		return result{}, err
 	}
 	defer term.Restore(in, state)
-	// Use the alternate screen (like fzf with --height=100%), and hide the cursor, as the cursor row shows where it is.
+	// Use the alternate screen (like fzf with --height=100%), and hide the cursor, as the cursor
+	// row shows where it is.
 	os.Stdout.WriteString("\x1b[?1049h\x1b[?25l")
 	defer os.Stdout.WriteString("\x1b[0m\x1b[?25h\x1b[?1049l")
 
@@ -169,8 +183,8 @@ func choose(p *plan, h *history, checkout bool) (result, error) {
 		}
 	}()
 
-	// Wait for keys and events with select(2), rather than a goroutine blocked reading stdin, which would keep reading
-	// after this returns and steal keys from git (e.g. its editor for a reword).
+	// Wait for keys and events with select(2), rather than a goroutine blocked reading stdin, which
+	// would keep reading after this returns and steal keys from git (e.g. its editor for a reword).
 	buf := make([]byte, 256)
 	wakeFd := int(wakeRead.Fd())
 	for {
@@ -211,7 +225,8 @@ func (u *ui) send(event func(*ui)) {
 	u.wake.Write([]byte{0})
 }
 
-// handle acts on a key, and returns whether the user has finished, with what they confirmed (if they didn't quit).
+// handle acts on a key, and returns whether the user has finished, with what they confirmed (if
+// they didn't quit).
 func (u *ui) handle(key string) (bool, result) {
 	u.status = ""
 	if u.navigate(key) {
@@ -249,7 +264,9 @@ func (u *ui) navigate(key string) bool {
 		u.moveCursor(-u.cursor)
 	case "end", "G":
 		u.moveCursor(len(u.rows))
-	case "alt-z": // As VS Code toggles wrapping, and my fzf tools do (see FZF_DEFAULT_OPTS in .zsh/fzf/config.zsh)
+	// As VS Code toggles wrapping, and my fzf tools do (see FZF_DEFAULT_OPTS in
+	// .zsh/fzf/config.zsh)
+	case "alt-z":
 		u.wrap = !u.wrap
 	case "shift-up":
 		u.scroll = max(u.scroll-1, 0)
@@ -259,8 +276,10 @@ func (u *ui) navigate(key string) bool {
 		u.scroll = max(u.scroll-u.previewHeight(), 0)
 	case "ctrl-f":
 		u.scroll += u.previewHeight()
-	case "cmd-up", "cmd-down": // As sent by Ghostty and VS Code (see their config), moving the separator up/down
-		// Step from the list's height as drawn, so each key acts straight away, even if the height was limited.
+	// As sent by Ghostty and VS Code (see their config), moving the separator up/down
+	case "cmd-up", "cmd-down":
+		// Step from the list's height as drawn, so each key acts straight away, even if the height
+		// was limited.
 		step := 3
 		if key == "cmd-up" {
 			step = -step
@@ -272,8 +291,8 @@ func (u *ui) navigate(key string) bool {
 	return true
 }
 
-// arrange acts on a key that arranges the rebase (or confirms it) with the cursor on row r, and returns whether the
-// user has finished, with what they confirmed.
+// arrange acts on a key that arranges the rebase (or confirms it) with the cursor on row r, and
+// returns whether the user has finished, with what they confirmed.
 func (u *ui) arrange(key string, r row) (bool, result) {
 	switch key {
 	case "u", "backspace":
@@ -349,8 +368,9 @@ func (u *ui) arrange(key string, r row) (bool, result) {
 	return false, result{}
 }
 
-// stay returns the kind of row to keep the cursor on after marking row r's commit: the same kind, except that when
-// cherry-picking, a commit just picked stays where it is (rather than following it to its copy), to go on to pick more.
+// stay returns the kind of row to keep the cursor on after marking row r's commit: the same kind,
+// except that when cherry-picking, a commit just picked stays where it is (rather than following it
+// to its copy), to go on to pick more.
 func (u *ui) stay(r row) int {
 	if u.p.cherry && r.kind == plain {
 		return ghost
@@ -358,8 +378,9 @@ func (u *ui) stay(r row) int {
 	return r.kind
 }
 
-// mark sets the action of row r's commit ("" to unmark it). When cherry-picking, that picks the commit if it isn't
-// already being picked, and unmarking (or dropping, which would be the same) takes it back out.
+// mark sets the action of row r's commit ("" to unmark it). When cherry-picking, that picks the
+// commit if it isn't already being picked, and unmarking (or dropping, which would be the same)
+// takes it back out.
 func (u *ui) mark(r row, action string) error {
 	if u.p.cherry && action != "" && action != "drop" {
 		return pickCommit(u.p, r.hash, r.short, action)
@@ -370,7 +391,8 @@ func (u *ui) mark(r row, action string) error {
 			what = "unmark"
 		}
 		err := fmt.Sprintf("%s, as %s", cant(what, r.short), u.outside())
-		// Point to the pick command for the actions that would bring the commit in, which only it can do.
+		// Point to the pick command for the actions that would bring the commit in, which only it
+		// can do.
 		if !u.p.cherry && action != "" && action != "drop" {
 			err += " (quit and run `pick` instead)"
 		}
@@ -392,9 +414,10 @@ func (u *ui) outside() string {
 	return "it isn't on the current branch"
 }
 
-// edit applies a change the user tried (see explain) to row r's commit, and shows the result, with the cursor on the
-// commit's row of the given kind (see load). If the change fails or leaves the plan not working, it's undone, and the
-// error shown instead, starting from what the user tried, so it says why they can't do it.
+// edit applies a change the user tried (see explain) to row r's commit, and shows the result, with
+// the cursor on the commit's row of the given kind (see load). If the change fails or leaves the
+// plan not working, it's undone, and the error shown instead, starting from what the user tried, so
+// it says why they can't do it.
 func (u *ui) edit(what string, change func() error, r row, kind int) {
 	saved := u.p.clone()
 	err := change()
@@ -407,14 +430,15 @@ func (u *ui) edit(what string, change func() error, r row, kind int) {
 		err = u.load(r.hash, kind)
 	}
 	if err != nil {
-		*u.p = *saved // The rows are still those of the saved plan, as load only replaces them if it succeeds.
+		// The rows are still those of the saved plan, as load only replaces them if it succeeds.
+		*u.p = *saved
 		u.status = err.Error()
 	}
 }
 
-// load redraws the rows from the plan, and puts the cursor on the given commit: on its row of the given kind if it
-// has one, and otherwise its other row (e.g. its copy, if it's just been added to the rebase). An empty hash puts it
-// on the first commit.
+// load redraws the rows from the plan, and puts the cursor on the given commit: on its row of the
+// given kind if it has one, and otherwise its other row (e.g. its copy, if it's just been added to
+// the rebase). An empty hash puts it on the first commit.
 func (u *ui) load(hash string, kind int) error {
 	if err := u.h.fill(u.p, u.limit+1); err != nil {
 		return err
@@ -438,7 +462,8 @@ func (u *ui) load(hash string, kind int) error {
 	return nil
 }
 
-// commitRow returns the nearest row to i that has a commit, looking downwards first if dir >= 0, else upwards.
+// commitRow returns the nearest row to i that has a commit, looking downwards first if dir >= 0,
+// else upwards.
 func (u *ui) commitRow(i, dir int) int {
 	step := 1
 	if dir < 0 {
@@ -485,9 +510,9 @@ func (u *ui) moved() {
 	}()
 }
 
-// The window has the header (the help then the messages, each on as many rows as it wraps onto), then the list, a
-// separator row and the preview. Unless resized, the list has 3/5 of the space, or all of it if the preview would
-// otherwise have fewer than minPreview rows.
+// The window has the header (the help then the messages, each on as many rows as it wraps onto),
+// then the list, a separator row and the preview. Unless resized, the list has 3/5 of the space, or
+// all of it if the preview would otherwise have fewer than minPreview rows.
 func (u *ui) listHeight() int {
 	space := u.height - 1 - len(u.header())
 	rows := space * 3 / 5
@@ -513,7 +538,8 @@ func (u *ui) header() []string {
 	return append(u.helpLines(), message...)
 }
 
-// helpLines wraps the help onto as many rows as it needs at the window's width, breaking only between items.
+// helpLines wraps the help onto as many rows as it needs at the window's width, breaking only
+// between items.
 func (u *ui) helpLines() []string {
 	const gap = "  "
 	var lines []string
@@ -526,7 +552,8 @@ func (u *ui) helpLines() []string {
 		items = cherryHelp
 	}
 	for _, h := range items {
-		descColour, ok := actionColours[strings.Fields(h.desc)[0]] // Including "pick range" in pick's colour
+		// Including "pick range" in pick's colour
+		descColour, ok := actionColours[strings.Fields(h.desc)[0]]
 		switch {
 		case h.desc == "base":
 			descColour = baseLabel
@@ -535,7 +562,8 @@ func (u *ui) helpLines() []string {
 		case !ok:
 			descColour = helpText
 		}
-		item := text + h.key + " " + descColour + h.desc // Labels in their colours, as a key to the list
+		// Labels in their colours, as a key to the list
+		item := text + h.key + " " + descColour + h.desc
 		itemWidth := utf8.RuneCountInString(h.key + " " + h.desc)
 		if width > 0 && width+len(gap)+itemWidth > u.width {
 			lines = append(lines, line)
@@ -590,12 +618,13 @@ func (u *ui) draw() {
 		}
 	}
 
-	// Bracket the frame in synchronised-output mode so the terminal shows it all at once, without flicker.
+	// Bracket the frame in synchronised-output mode so the terminal shows it all at once, without
+	// flicker.
 	os.Stdout.WriteString("\x1b[?2026h\x1b[H" + strings.Join(lines[:u.height], "\r\n") + "\x1b[?2026l")
 }
 
-// separator returns the row between the list and the preview, which has the preview's title at its left end and its
-// help at its right end, as far as they fit.
+// separator returns the row between the list and the preview, which has the preview's title at its
+// left end and its help at its right end, as far as they fit.
 func (u *ui) separator() string {
 	const title = "diff"
 	help := previewHelp
@@ -643,10 +672,12 @@ func (u *ui) message() string {
 const cherryHint = "Press p on each commit to cherry-pick onto HEAD, or ⇧p to pick every commit back to the last one " +
 	"picked"
 
-// messageRows returns how many rows to keep under the help for messages: enough for the longest of them (or the
-// current one, if a message from git is longer still), so the list doesn't move when one appears.
+// messageRows returns how many rows to keep under the help for messages: enough for the longest of
+// them (or the current one, if a message from git is longer still), so the list doesn't move when
+// one appears.
 func (u *ui) messageRows() int {
-	example := u.p.base.short // HEAD when cherry-picking, which has no entries until commits are picked
+	// HEAD when cherry-picking, which has no entries until commits are picked
+	example := u.p.base.short
 	if len(u.p.entries) > 0 {
 		example = u.p.entries[0].short
 	}
@@ -672,7 +703,8 @@ func (u *ui) messageRows() int {
 type labels struct {
 	base    string // Hash of the commit the rebase goes onto, labelled as its base ("" for none)
 	cutoff  string // Hash of the commit the rebase stops at, if it isn't labelled as the base
-	top     int    // First row of the arrow from moved commits' old positions to their copies (-1 for no arrow)
+	// First row of the arrow from moved commits' old positions to their copies (-1 for no arrow)
+	top     int
 	bottom  int    // Last row of the arrow
 	partner int    // Row of the cursor's commit's other copy, if it's being moved (else -1)
 }
@@ -691,7 +723,8 @@ func (u *ui) labels(size int) labels {
 			l.cutoff = cutoff
 		}
 	case u.p.cutoff != "":
-		l.cutoff = u.p.cutoff // The rebase goes onto it too, but it was chosen as the cutoff (so c undoes it, not b).
+		// The rebase goes onto it too, but it was chosen as the cutoff (so c undoes it, not b).
+		l.cutoff = u.p.cutoff
 	case size > 0:
 		l.base = cutoff
 	}
@@ -714,11 +747,12 @@ func (u *ui) labels(size int) labels {
 	return l
 }
 
-// commitMarks replaces the graph's * for the actions whose commits don't stay commits of their own once rebased.
+// commitMarks replaces the graph's * for the actions whose commits don't stay commits of their own
+// once rebased.
 var commitMarks = map[string]string{"drop": "×", "squash": "○", "fixup": "○"}
 
-// row draws row i of the list: the cursor's pointer, the arrow, the action or label, the graph, the hash, then the
-// refs and subject (in the order of `git log --oneline`).
+// row draws row i of the list: the cursor's pointer, the arrow, the action or label, the graph, the
+// hash, then the refs and subject (in the order of `git log --oneline`).
 func (u *ui) row(i, size int, l labels) string {
 	r := u.rows[i]
 	rowBg, mark := bg, " "
@@ -765,9 +799,11 @@ func (u *ui) row(i, size int, l labels) string {
 	case r.kind == ghost:
 		label = dim + "copied" // As another branch still has it (always, when cherry-picking)
 	case r.hash == l.base:
-		label = baseLabel + "base  " // Show where the rebase goes, as it isn't part of the rebase itself.
+		// Show where the rebase goes, as it isn't part of the rebase itself.
+		label = baseLabel + "base  "
 		if u.p.base.hash == "" || u.p.cherry {
-			label = faint + label + notFaint // Only where the rebase happens to stop, or HEAD when cherry-picking
+			// Only where the rebase happens to stop, or HEAD when cherry-picking
+			label = faint + label + notFaint
 		}
 	case r.hash == l.cutoff:
 		label = cutoffLabel + "cutoff"
@@ -789,7 +825,8 @@ func (u *ui) row(i, size int, l labels) string {
 	return u.line(start+text+graph+hashColour+r.short+" "+subject, rowBg)
 }
 
-// arrow draws row i's part (two columns and a space) of the arrow from moved commits' old positions to their copies.
+// arrow draws row i's part (two columns and a space) of the arrow from moved commits' old positions
+// to their copies.
 func (u *ui) arrow(i int, l labels) string {
 	if i < l.top || i > l.bottom {
 		return "   "
@@ -823,28 +860,32 @@ func (u *ui) line(s, lineBg string) string {
 	fitted, cols := fit(s, u.width, base)
 	clear := "\x1b[K"
 	if cols >= u.width {
-		// The row is already full, so there's nothing to clear. Clearing anyway would erase its last character, as the
-		// cursor stays on the last column (waiting to wrap) after it's written.
+		// The row is already full, so there's nothing to clear. Clearing anyway would erase its
+		// last character, as the cursor stays on the last column (waiting to wrap) after it's
+		// written.
 		clear = ""
 	}
 	return base + fitted + "\x1b[0m" + base + clear + "\x1b[0m"
 }
 
-// fit cuts s down to width columns, keeping its colours and expanding tabs, and returns it with how many columns it
-// takes up. Each colour reset in s (e.g. from git's colours) is followed by base, so the line keeps its background.
-// Other escape sequences are dropped, so they can't move the cursor and break the layout.
+// fit cuts s down to width columns, keeping its colours and expanding tabs, and returns it with how
+// many columns it takes up. Each colour reset in s (e.g. from git's colours) is followed by base,
+// so the line keeps its background. Other escape sequences are dropped, so they can't move the
+// cursor and break the layout.
 func fit(s string, width int, base string) (string, int) {
 	fitted, cols, _ := cut(s, width, base)
 	return fitted, cols
 }
 
-// fold splits s into rows of at most width columns, breaking anywhere (as fzf's preview does when wrapping). Each row
-// after the first starts with the colours set before it and since the last reset, so colours carry across rows.
+// fold splits s into rows of at most width columns, breaking anywhere (as fzf's preview does when
+// wrapping). Each row after the first starts with the colours set before it and since the last
+// reset, so colours carry across rows.
 func fold(s string, width int) []string {
 	var rows []string
 	for {
 		row, _, rest := cut(s, width, "")
-		if rest == "" || len(rest) == len(s) { // All of s fits, or none of it does (a character wider than the row).
+		// All of s fits, or none of it does (a character wider than the row).
+		if rest == "" || len(rest) == len(s) {
 			return append(rows, row)
 		}
 		rows = append(rows, row)
@@ -911,8 +952,9 @@ func cut(s string, width int, base string) (string, int, string) {
 
 var escapeSeq = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 
-// wrap splits s into rows of at most width columns, breaking at spaces (a word too long for a row is cut off when the
-// row is drawn). Each row after the first starts with the last colour set before it, so colours carry across rows.
+// wrap splits s into rows of at most width columns, breaking at spaces (a word too long for a row
+// is cut off when the row is drawn). Each row after the first starts with the last colour set
+// before it, so colours carry across rows.
 func wrap(s string, width int) []string {
 	var lines []string
 	line, col, colour := "", 0, ""
@@ -941,7 +983,8 @@ func wrap(s string, width int) []string {
 	return append(lines, line)
 }
 
-// resets returns whether the SGR parameters (e.g. "1;31") reset the foreground or background colour.
+// resets returns whether the SGR parameters (e.g. "1;31") reset the foreground or background
+// colour.
 func resets(params string) bool {
 	if params == "" {
 		return true
@@ -952,7 +995,8 @@ func resets(params string) bool {
 		case "", "0", "39", "49":
 			return true
 		case "38", "48", "58":
-			// Skip the colour's own parameters (5;N or 2;R;G;B), which could otherwise look like a reset.
+			// Skip the colour's own parameters (5;N or 2;R;G;B), which could otherwise look like a
+			// reset.
 			if i+1 < len(fields) && fields[i+1] == "5" {
 				i += 2
 			} else if i+1 < len(fields) && fields[i+1] == "2" {
@@ -963,8 +1007,8 @@ func resets(params string) bool {
 	return false
 }
 
-// runeWidth returns how many columns r takes up in the terminal: 2 for East Asian wide characters and most emoji, 0
-// for combining marks.
+// runeWidth returns how many columns r takes up in the terminal: 2 for East Asian wide characters
+// and most emoji, 0 for combining marks.
 func runeWidth(r rune) int {
 	switch {
 	case unicode.In(r, unicode.Mn, unicode.Me) || r == 0x200d || (r >= 0xfe00 && r <= 0xfe0f):
@@ -978,7 +1022,8 @@ func runeWidth(r rune) int {
 	return 1
 }
 
-// escapeKeys names the escape sequences (after the ESC) of the keys used, in the forms terminals commonly send.
+// escapeKeys names the escape sequences (after the ESC) of the keys used, in the forms terminals
+// commonly send.
 var escapeKeys = map[string]string{
 	"[A": "up", "OA": "up", "[B": "down", "OB": "down",
 	"[1;2A": "shift-up", "[1;2B": "shift-down", "[1;3A": "alt-up", "[1;3B": "alt-down",
@@ -986,8 +1031,8 @@ var escapeKeys = map[string]string{
 	"[5~": "pgup", "[6~": "pgdn", "[H": "home", "OH": "home", "[1~": "home", "[F": "end", "OF": "end", "[4~": "end",
 }
 
-// parseKey returns the name of the first key in b (e.g. "j", "enter", "ctrl-d", "up"), and the bytes after it.
-// Unrecognised escape sequences are named "".
+// parseKey returns the name of the first key in b (e.g. "j", "enter", "ctrl-d", "up"), and the
+// bytes after it. Unrecognised escape sequences are named "".
 func parseKey(b []byte) (string, []byte) {
 	if b[0] != 0x1b {
 		r, n := utf8.DecodeRune(b)
@@ -1015,7 +1060,8 @@ func parseKey(b []byte) (string, []byte) {
 		}
 		return escapeKeys[string(b[1:j+1])], b[j+1:]
 	}
-	// ESC before another key is how terminals send alt+key (when option is set to act as alt, on macOS).
+	// ESC before another key is how terminals send alt+key (when option is set to act as alt, on
+	// macOS).
 	key, rest := parseKey(b[1:])
 	return "alt-" + key, rest
 }

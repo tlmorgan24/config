@@ -1,22 +1,25 @@
 # Usage: `zsh -f highlight-commands.zsh [--ranges] <context file>`
 #
-# Colour commands as zsh-syntax-highlighting colours them on the command line (using syntax-highlighting.zsh), for
-# cmdlog's ctrl+r (see cmdlog-history-widget in .zsh/cmdlog.zsh) and for Vim when editing the command line with
-# cmd+e (see edit-command-line-highlighted in .zsh/line-editing.zsh, and ~/.vim/plugin/zsh-command-line.vim).
+# Colour commands as zsh-syntax-highlighting colours them on the command line (using
+# syntax-highlighting.zsh), for cmdlog's ctrl+r (see cmdlog-history-widget in .zsh/cmdlog.zsh) and
+# for Vim when editing the command line with cmd+e (see edit-command-line-highlighted in
+# .zsh/line-editing.zsh, and ~/.vim/plugin/zsh-command-line.vim).
 #
-# The context file should hold the aliases, function names and options (as zsyh_user_options) of the interactive shell,
-# as they decide how commands are coloured (e.g. without an alias, it's an unknown command, so red). See
-# _save_highlight_context in .zsh/highlighting/context.zsh.
+# The context file should hold the aliases, function names and options (as zsyh_user_options) of the
+# interactive shell, as they decide how commands are coloured (e.g. without an alias, it's an
+# unknown command, so red). See _save_highlight_context in .zsh/highlighting/context.zsh.
 #
-# Without --ranges, read `<directory>\0<command>\0` pairs on stdin, and for each print the coloured command (as text
-# with escape codes) followed by `\0`. Paths in the command are looked up relative to the directory (as when it ran).
-# Each line of a coloured command ends with a reset (`\e[0m`), so the lines can be shown separately.
+# Without --ranges, read `<directory>\0<command>\0` pairs on stdin, and for each print the coloured
+# command (as text with escape codes) followed by `\0`. Paths in the command are looked up relative
+# to the directory (as when it ran). Each line of a coloured command ends with a reset (`\e[0m`), so
+# the lines can be shown separately.
 #
-# With --ranges, read each command on stdin as a line holding its number of lines, then those lines. Paths in it are
-# looked up relative to the current directory. For each, print a line holding its number of lines again, then the
-# ranges of characters drawn in the same style, each as ` <line>:<start>:<end>:<style>`. The line counts from 1, start
-# and end count characters within the line from 0 (end not included), and the style is a zle highlight spec (e.g.
-# `fg=#cba6f7,italic`, or `none`). Every character except the newlines is in a range.
+# With --ranges, read each command on stdin as a line holding its number of lines, then those lines.
+# Paths in it are looked up relative to the current directory. For each, print a line holding its
+# number of lines again, then the ranges of characters drawn in the same style, each as `
+# <line>:<start>:<end>:<style>`. The line counts from 1, start and end count characters within the
+# line from 0 (end not included), and the style is a zle highlight spec (e.g. `fg=#cba6f7,italic`,
+# or `none`). Every character except the newlines is in a range.
 
 source ${0:A:h}/syntax-highlighting.zsh
 
@@ -44,9 +47,10 @@ _spec_to_sgr() {
   REPLY=$'\e[0'$codes'm'
 }
 
-# Put the style of each character of $BUFFER in $styles (both the caller's), as zle would draw it. Run the highlighters
-# as zsh-syntax-highlighting does (each one's results go in a cache that later ones can read), and give each character
-# the style of the last highlight covering it (as zle does), or zle_highlight's default if none does.
+# Put the style of each character of $BUFFER in $styles (both the caller's), as zle would draw it.
+# Run the highlighters as zsh-syntax-highlighting does (each one's results go in a cache that later
+# ones can read), and give each character the style of the last highlight covering it (as zle does),
+# or zle_highlight's default if none does.
 _highlight_styles() {
   local highlighter entry
   local default=${${zle_highlight[(r)default:*]#default:}:-none}
@@ -145,6 +149,7 @@ else
 fi
 # The context comes last, so its aliases can't change how the code above is read.
 [[ -r $1 ]] && source $1
-# zsh-syntax-highlighting runs with zsh's default options, so reads the user's from this (normally filling it itself).
+# zsh-syntax-highlighting runs with zsh's default options, so reads the user's from this (normally
+# filling it itself).
 (( $+zsyh_user_options )) || typeset -A zsyh_user_options=("${(kv)options[@]}")
 $_highlight_run

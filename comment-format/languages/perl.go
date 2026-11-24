@@ -12,9 +12,8 @@ type perlHeredoc struct {
 	indent bool
 }
 
-// Perl recognizes comments outside strings, quote-like operators, regexes,
-// heredocs, POD, and data sections. POD itself is documentation, not a block
-// comment, and is never rewritten.
+// Perl recognizes comments outside strings, quote-like operators, regexes, heredocs, POD, and data
+// sections. POD itself is documentation, not a block comment, and is never rewritten.
 func perlRegions(input []byte) []cf.Region {
 	text := string(input)
 	out := scan.NewSource(text)
@@ -149,7 +148,11 @@ func perlRegions(input []byte) []cf.Region {
 			if i < len(text) && text[i] == '#' {
 				i++
 			}
-			if i < len(text) && !scan.Word(text[i]) && text[i] != '{' {
+			// Dereferences such as @$q and $$s still end in a variable name.
+			for i < len(text) && text[i] == '$' {
+				i++
+			}
+			if i < len(text) && !scan.Word(text[i]) && text[i] != '{' && text[i] != ':' {
 				i++
 			} else {
 				for i < len(text) && (scan.Word(text[i]) || text[i] == ':') {
@@ -194,8 +197,8 @@ func perlRegions(input []byte) []cf.Region {
 					continue
 				}
 			}
-			// Barewords can be user-defined list operators. Prefer treating the
-			// following slash or perlHeredoc as a term when Perl's grammar is ambiguous.
+			// Barewords can be user-defined list operators. Prefer treating the following slash or
+			// perlHeredoc as a term when Perl's grammar is ambiguous.
 			expected = true
 			continue
 		}
@@ -213,6 +216,13 @@ func perlRegions(input []byte) []cf.Region {
 			continue
 		}
 		if text[i] == '\\' {
+			// A reference operator leaves the following variable as one lexical token. Skipping its
+			// sigil would misread names such as $s as quote operators.
+			if i+1 < len(text) && strings.ContainsRune("$@%", rune(text[i+1])) {
+				i++
+				expected = true
+				continue
+			}
 			i = min(i+2, len(text))
 			expected = false
 			continue

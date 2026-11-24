@@ -1,5 +1,5 @@
-// live-comment-format streams JSON requests and paragraph edits over stdin/stdout. It
-// deliberately never invokes the code formatter used by Format Document.
+// live-comment-format streams JSON requests and paragraph edits over stdin/stdout. It deliberately
+// never invokes the code formatter used by Format Document.
 package main
 
 import (
@@ -49,9 +49,9 @@ func regionsFor(r request) ([]commentformat.Region, error) {
 	return languages.Regions([]byte(r.Source), name)
 }
 
-// Keep one lexical snapshot, bounded to the latest source. Live reflow and
-// actions at that version share scanning work; repeated navigation also reuses
-// structural analysis. No filesystem access occurs for editor requests.
+// Keep one lexical snapshot, bounded to the latest source. Live reflow and actions at that version
+// share scanning work; repeated navigation also reuses structural analysis. No filesystem access
+// occurs for editor requests.
 type server struct {
 	analysisLines   []int
 	source, scanner string

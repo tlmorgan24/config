@@ -2,9 +2,10 @@
 use strict;
 use warnings;
 
-# GNU sed subset: requires -E; accepts -n, -e; s, p, d; optional single numeric or /regex/ address and !.
-# Regexes use ERE spelling, with shared Perl/POSIX matching semantics as an input precondition.
-# Alternation, empty regex reuse, multiline/hold-space, branching, file I/O and execution are rejected.
+# GNU sed subset: requires -E; accepts -n, -e; s, p, d; optional single numeric or /regex/ address
+# and !. Regexes use ERE spelling, with shared Perl/POSIX matching semantics as an input
+# precondition. Alternation, empty regex reuse, multiline/hold-space, branching, file I/O and
+# execution are rejected.
 sub sed_regex {
     my ($source, $ignore_case) = @_;
     length $source or stage_error('sed empty regex reuse is not supported');
@@ -177,7 +178,8 @@ sub emit_sed_stage {
     my ($s, $context) = @_;
     my @setup = ('my $sed_pending_newline = 0;', 'my $sed_line = 0;');
     my @record = ('++$sed_line;', 'my $sed_terminated = s/\n\z//;', 'utf8::decode($_);');
-    # GNU sed inserts a separator before the next print when the preceding output lacked its final newline.
+    # GNU sed inserts a separator before the next print when the preceding output lacked its final
+    # newline.
     my $print = 'do { my $bytes = $_; utf8::encode($bytes); ' . $context->{print} .
         ' join("", ($sed_pending_newline ? "\n" : ""), $bytes, ($sed_terminated ? "\n" : "")); $sed_pending_newline = !$sed_terminated; };';
     my $index = 0;

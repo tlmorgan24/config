@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// htmlRegions exposes HTML comments and delegates inline JavaScript/CSS bodies to the
-// same scanners used for standalone files. Attribute values remain HTML text.
+// htmlRegions exposes HTML comments and delegates inline JavaScript/CSS bodies to the same scanners
+// used for standalone files. Attribute values remain HTML text.
 func htmlRegions(input []byte) []cf.Region {
 	text := string(input)
 	lower := htmlAsciiLower(text)
@@ -86,8 +86,8 @@ func htmlAsciiLower(text string) string {
 	return string(bytes)
 }
 
-// Attribute names are case insensitive; the first duplicate wins, and character
-// references in values are decoded before deciding which scanner applies.
+// Attribute names are case insensitive; the first duplicate wins, and character references in
+// values are decoded before deciding which scanner applies.
 func htmlAttributes(text string, i int) (map[string]string, int, bool) {
 	attrs := map[string]string{}
 	for i < len(text) {
@@ -165,9 +165,9 @@ func htmlInlineJavaScript(attrs map[string]string) bool {
 	return false
 }
 
-// HTML closes raw text at an appropriate end tag even inside a JS/CSS string.
-// Script's legacy escaped and double-escaped states affect which end tag counts.
-// See https://html.spec.whatwg.org/multipage/parsing.html#script-data-state.
+// HTML closes raw text at an appropriate end tag even inside a JS/CSS string. Script's legacy
+// escaped and double-escaped states affect which end tag counts. See
+// https://html.spec.whatwg.org/multipage/parsing.html#script-data-state.
 func htmlRawEnd(lower string, i int, name string) int {
 	state := 0 // script data, escaped, double escaped
 	closing := "</" + name
@@ -205,8 +205,8 @@ func htmlRawEnd(lower string, i int, name string) int {
 	return i
 }
 
-// Legacy HTML comment wrappers have different JS lexical rules. Preserve those
-// script bodies, while still locating their HTML end tags correctly.
+// Legacy HTML comment wrappers have different JS lexical rules. Preserve those script bodies, while
+// still locating their HTML end tags correctly.
 func htmlLegacyScript(body string) bool {
 	if strings.Contains(body, "<!--") {
 		return true
@@ -219,9 +219,9 @@ func htmlLegacyScript(body string) bool {
 	return false
 }
 
-// Only complete physical comment lines are exposed. Replacing a line containing
-// an opening/closing HTML tag would otherwise erase that tag. This also prevents
-// an unterminated embedded comment from consuming a closing tag during editing.
+// Only complete physical comment lines are exposed. Replacing a line containing an opening/closing
+// HTML tag would otherwise erase that tag. This also prevents an unterminated embedded comment from
+// consuming a closing tag during editing.
 func htmlAppendEmbedded(s *scan.Source, start, end int, regions []cf.Region) {
 	s.Flush()
 	first, _ := s.Position(start)

@@ -1,18 +1,22 @@
 import type { EngineInterface, Register, RenderInput } from 'claude-code'
 
-// Ctrl+Up/Down: scroll the transcript so the previous/next prompt I sent sits at the top of the screen, as the terminal
-// does between shell prompts. Ctrl+Up from partway through a turn goes to that turn's own prompt first. Only works
-// where the terminal lets Ctrl+Up/Down through to Claude Code (see Terminal in the README).
+// Ctrl+Up/Down: scroll the transcript so the previous/next prompt I sent sits at the top of the
+// screen, as the terminal does between shell prompts. Ctrl+Up from partway through a turn goes to
+// that turn's own prompt first. Only works where the terminal lets Ctrl+Up/Down through to Claude
+// Code (see Terminal in the README).
 //
-// Claude Code only lays out the rows near the screen, so the mod can't learn the order of the prompts from what it
-// sees. It instead reads that order from the session's transcript file, and finds where the screen is by the rows
-// Claude Code reports on screen. The keys reach the mod through hidden buttons naming otherwise unused Claude Code
-// actions that keybindings.json binds to them.
+// Claude Code only lays out the rows near the screen, so the mod can't learn the order of the
+// prompts from what it sees. It instead reads that order from the session's transcript file, and
+// finds where the screen is by the rows Claude Code reports on screen. The keys reach the mod
+// through hidden buttons naming otherwise unused Claude Code actions that keybindings.json binds to
+// them.
 
-// The transcript's row ids, tool call ids and marks of a prompt I sent (typed, or released by my hold-queued mod)
+// The transcript's row ids, tool call ids and marks of a prompt I sent (typed, or released by my
+// hold-queued mod)
 const PATTERN = String.raw`"uuid":"[^"]+"|"id":"toolu_[^"]+"|"origin":\{"kind":"human"|"asUser":true`
 
-// The transcript rows that report which of their rows are on screen and have their id in the transcript file
+// The transcript rows that report which of their rows are on screen and have their id in the
+// transcript file
 const TRACKED = /^(UserMessage|AssistantMessage|ToolUse|ToolResult|ToolGroup|TurnDuration)$/
 
 const RESCROLL_DELAY_MS = 100
@@ -20,8 +24,8 @@ const RESCROLL_DELAY_MS = 100
 type Prompt = { line: number; id: string }
 type Order = { lineOf: Map<string, number>; prompts: Prompt[] }
 
-// Keep the transcript path in the session's state, not a module variable, so that it survives a reload of the mod (which
-// clears module variables and doesn't fire `classic.SessionStart` again).
+// Keep the transcript path in the session's state, not a module variable, so that it survives a
+// reload of the mod (which clears module variables and doesn't fire `classic.SessionStart` again).
 const transcriptPath = { plugin: 'prompt-jump', key: 'transcriptPath' } as const
 // Rows on screen by id, each with how many of its rows are scrolled off the top
 const shown = new Map<string, number>()
@@ -73,8 +77,9 @@ async function readOrder($: EngineInterface): Promise<Order | undefined> {
   return { lineOf, prompts }
 }
 
-// Find the prompt to jump to: the one before/after the row at the top of the screen, or that row's own prompt if it is
-// partly scrolled off. A press before Claude Code has reported where the last jump landed steps on from that jump.
+// Find the prompt to jump to: the one before/after the row at the top of the screen, or that row's
+// own prompt if it is partly scrolled off. A press before Claude Code has reported where the last
+// jump landed steps on from that jump.
 function findTarget(order: Order, isDown: boolean): Prompt | undefined {
   const { prompts } = order
   if (lastJump?.reports === reports) {
@@ -101,9 +106,10 @@ function findTarget(order: Order, isDown: boolean): Prompt | undefined {
   return prompts.findLast(prompt => prompt.line < line || (prompt.line === line && scrolledOff > 0))
 }
 
-// Scroll the target prompt to the top of the screen. Claude Code doesn't always report rows that a jump takes off the
-// screen, so start the record of what is on screen afresh, from the prompt now at the top. The first scroll can land a
-// few rows short of a prompt whose surroundings weren't laid out yet, so scroll again once they are.
+// Scroll the target prompt to the top of the screen. Claude Code doesn't always report rows that a
+// jump takes off the screen, so start the record of what is on screen afresh, from the prompt now
+// at the top. The first scroll can land a few rows short of a prompt whose surroundings weren't
+// laid out yet, so scroll again once they are.
 async function jump($: EngineInterface, isDown: boolean) {
   const order = await readOrder($)
   const target = order === undefined ? undefined : findTarget(order, isDown)
@@ -150,7 +156,8 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Mount the (hidden) buttons carrying the keys, after whatever else is drawn above the prompt box.
+  // Mount the (hidden) buttons carrying the keys, after whatever else is drawn above the prompt
+  // box.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const below = await next(e)
     if (e.props.hasSurvey) {

@@ -20,7 +20,7 @@ func TestBlockCommentsAcrossPipelines(t *testing.T) {
 			"/*\n   1. alpha beta gamma delta epsilon zeta eta theta\n   2. second item\n*/",
 			"/**\n * alpha beta gamma delta epsilon zeta eta theta\n *\n * @param value This documentation tag and its spacing must remain exactly as written.\n *   continuation of the tag\n */",
 			"/**\n * alpha beta gamma delta epsilon zeta eta theta\n * ```js\n * const value = 'this code must stay on its original line';\n * ```\n */",
-			"/**\n * alpha beta gamma delta epsilon zeta eta theta\n * ````md\n * ```js\n * const value = 'this code must stay on its original line';\n * ```\n * ````\n */",
+			"/**\n * alpha beta gamma delta epsilon zeta eta theta\n * ````js\n * const value = 'this code must stay on its original line';\n * ```closing\n */",
 			"/* alpha beta gamma delta epsilon zeta eta theta",
 			"/**\n * alpha beta gamma delta epsilon zeta eta theta",
 			"/**\n * alpha beta gamma delta epsilon zeta eta theta\n * key    a long description that wraps to several lines\n * other  another long description with more words\n */",

@@ -1,10 +1,11 @@
-# Pipeline planning and stream/lifecycle composition, loaded by perlify-gen.
-# Command parsing and source fragments belong in perlify-commands.pl. This file does not name commands.
+# Pipeline planning and stream/lifecycle composition, loaded by perlify-gen. Command parsing and
+# source fragments belong in perlify-commands.pl. This file does not name commands.
 use strict;
 use warnings;
 
-# A missing capability means a boundary. Compatible zero-or-one-record steps share a loop, optionally ending
-# in another consumer accepting their record contract. The last step keeps its normal output and exit status.
+# A missing capability means a boundary. Compatible zero-or-one-record steps share a loop,
+# optionally ending in another consumer accepting their record contract. The last step keeps its
+# normal output and exit status.
 sub plan_pipeline {
     my @stages = @_;
     my @groups;
@@ -60,7 +61,8 @@ sub emit_group {
         { direct => $direct, filtered => @$group > 1, suffix => scalar @$group,
           last => $last, read_record => $direct ? '<>' : $first ? '<$_perlify_source>' : '<$_perlify_input>',
           print => $direct || $final ? 'print' : 'print {$_perlify_output}' });
-    # Appending a newline only to chomp it again is an identity. Remove adapters that become redundant on fusion.
+    # Appending a newline only to chomp it again is an identity. Remove adapters that become
+    # redundant on fusion.
     my @record;
     for my $fragment (@records, fragments($plan, 'record')) {
         if (defined $stage->{rs} && $stage->{rs} eq "\n" && $fragment eq 'chomp;' &&
@@ -145,8 +147,9 @@ sub pipeline_script {
         my $prepare = command_definition($s->{kind})->{prepare};
         $prepare->($s) if $prepare;
     }
-    # A byte-for-byte identity needs no loop or boundary, even if its neighbors use different record readers.
-    # A trailing identity still owns the pipeline's zero exit status; do not expose an upstream no-match status.
+    # A byte-for-byte identity needs no loop or boundary, even if its neighbors use different record
+    # readers. A trailing identity still owns the pipeline's zero exit status; do not expose an
+    # upstream no-match status.
     my $last_identity = $stages[-1]{capabilities}{byte_identity};
     my @effective = grep { !$_->{capabilities}{byte_identity} } @stages;
     @stages = @effective ? @effective : ($stages[0]);

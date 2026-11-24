@@ -5,31 +5,34 @@
 #   2. Register a parser and emitter below. Keep executable checks in the shell helper.
 #   3. Add differential cases to perlify-test.
 #
-# Parsers return data: kind, operands, rs/ors, command options, and optional capabilities.
-# Registry prepare callbacks validate composed stages; standalone callbacks optionally retain a dedicated single-stage path.
-# Emitters return arrays of source fragments in setup, begin, state, record, continue, finish, end, dependencies.
-# setup precedes BEGIN; state precedes the loop; finish follows the loop; end implements END.
-# loop defaults to true; condition defaults to reading the next record. A non-loop stage runs record once.
-# dependencies are top-level module loads; package imports and lexical pragmas belong in setup.
-# The composer owns handles, buffering, namespaces, separators, lifecycle ordering, and dependency deduplication.
-# Emitter context: direct (no boundary), filtered (upstream filters fused), suffix (unique within this group),
-# last (the pipeline's final stage), and read_record (the input expression for a custom loop condition).
-# Record hooks operate on $_. An optional exit_status expression preserves a command's success/no-match result.
-# Default I/O state and the supported text-input preconditions need no generated checks or declarations.
-# Plans may opt out of namespace/local_topic/local_line_number isolation (conservative defaults are true).
-# explicit_output means prints use context->{print}; changes_ors requests localized output separator state.
-# reads_input may be false for a non-loop stage that ignores its input entirely.
-# preserves_io_defaults promises not to change I/O globals beyond the stage's declared settings.
-# context->{read_record} names the actual input; context->{print} targets the actual output.
+# Parsers return data: kind, operands, rs/ors, command options, and optional capabilities. Registry
+# prepare callbacks validate composed stages; standalone callbacks optionally retain a dedicated
+# single-stage path. Emitters return arrays of source fragments in setup, begin, state, record,
+# continue, finish, end, dependencies. setup precedes BEGIN; state precedes the loop; finish follows
+# the loop; end implements END. loop defaults to true; condition defaults to reading the next
+# record. A non-loop stage runs record once. dependencies are top-level module loads; package
+# imports and lexical pragmas belong in setup. The composer owns handles, buffering, namespaces,
+# separators, lifecycle ordering, and dependency deduplication. Emitter context: direct (no
+# boundary), filtered (upstream filters fused), suffix (unique within this group), last (the
+# pipeline's final stage), and read_record (the input expression for a custom loop condition).
+# Record hooks operate on $_. An optional exit_status expression preserves a command's
+# success/no-match result. Default I/O state and the supported text-input preconditions need no
+# generated checks or declarations. Plans may opt out of namespace/local_topic/local_line_number
+# isolation (conservative defaults are true). explicit_output means prints use context->{print};
+# changes_ors requests localized output separator state. reads_input may be false for a non-loop
+# stage that ignores its input entirely. preserves_io_defaults promises not to change I/O globals
+# beyond the stage's declared settings. context->{read_record} names the actual input;
+# context->{print} targets the actual output.
 #
-# Fusion is opt-in: record_filter/output_records describe a zero-or-one-record step's output contract;
-# accepts_filters/input_records describe a consumer accepting that contract. A filter must register emit_filter,
-# must emit no lifecycle output, and must isolate matcher captures. Setup may initialize counters or queues.
-# Its record hook may skip via next LINE or stop via last, and
-# must leave exactly the bytes downstream would read in $_. Omitted capabilities always keep a byte boundary.
-# A filter emitter supplies only setup, record, and dependencies. Consumers must tolerate skipped records reaching
-# the loop's continue block; Perl -p therefore does not advertise accepts_filters.
-# byte_identity means exact byte passthrough with zero success status; such steps need no generated code.
+# Fusion is opt-in: record_filter/output_records describe a zero-or-one-record step's output
+# contract; accepts_filters/input_records describe a consumer accepting that contract. A filter must
+# register emit_filter, must emit no lifecycle output, and must isolate matcher captures. Setup may
+# initialize counters or queues. Its record hook may skip via next LINE or stop via last, and must
+# leave exactly the bytes downstream would read in $_. Omitted capabilities always keep a byte
+# boundary. A filter emitter supplies only setup, record, and dependencies. Consumers must tolerate
+# skipped records reaching the loop's continue block; Perl -p therefore does not advertise
+# accepts_filters. byte_identity means exact byte passthrough with zero success status; such steps
+# need no generated code.
 use strict;
 use warnings;
 require 'perlify-awk.pl';
@@ -201,8 +204,9 @@ sub parse_search_stage {
     return $s;
 }
 
-# The shell shares shuffle's parser/code builder with the live function. Its normalized settings become
-# lexical constants, so generated scripts neither depend on SH_* environment variables nor modify them.
+# The shell shares shuffle's parser/code builder with the live function. Its normalized settings
+# become lexical constants, so generated scripts neither depend on SH_* environment variables nor
+# modify them.
 sub parse_shuffle_stage {
     my ($rs, $code, $count, @args) = @_;
     defined $count && $count =~ /^\d+$/ && @args >= 2 * $count
@@ -226,7 +230,8 @@ sub emit_shuffle_stage {
     my $plan = emit_perl_stage($s, $context);
     unshift @{$plan->{setup}}, @{$s->{shuffle_setup}};
     unless ($context->{last}) {
-        # An upstream shuffle failure still feeds its partial output to the next command, as a shell pipe does.
+        # An upstream shuffle failure still feeds its partial output to the next command, as a shell
+        # pipe does.
         s/\bexit 1;/last;/g for @{$plan->{record}};
         $plan->{begin} = ['my $shuffle_ready = eval {', @{$plan->{begin}}, '1; };',
             'warn $@ unless $shuffle_ready;'];
@@ -250,7 +255,8 @@ sub prepare_perl_stage {
     defined $s->{inplace} and stage_error('in-place editing is not supported in pipelines');
     @{$s->{use}} || @{$s->{lib}} and stage_error('module and library switches are not yet supported in pipelines');
     my $doc = PPI::Document->new(\$s->{body}) or stage_error('could not parse Perl pipeline stage');
-    # These restrictions apply only to composed stages. Ordinary variables live in a separate package per stage.
+    # These restrictions apply only to composed stages. Ordinary variables live in a separate
+    # package per stage.
     for my $token ($doc->tokens) {
         my $text = $token->content;
         if ($token->isa('PPI::Token::Word')) {
@@ -286,7 +292,8 @@ sub prepare_perl_stage {
     extract_perl_lifecycle($s, $doc);
 }
 
-# Trusted command templates can reuse lifecycle extraction without the restrictions on user Perl stages.
+# Trusted command templates can reuse lifecycle extraction without the restrictions on user Perl
+# stages.
 sub extract_perl_lifecycle {
     my ($s, $doc) = @_;
     $doc ||= PPI::Document->new(\$s->{body}) or stage_error('could not parse Perl stage');
@@ -376,7 +383,8 @@ sub emit_tail_stage {
     );
 }
 
-# Retain the last N records, either printing records as they leave the queue or printing the queue at EOF.
+# Retain the last N records, either printing records as they leave the queue or printing the queue
+# at EOF.
 sub emit_record_queue {
     my ($s, $keep_tail, $context) = @_;
     return controlled_plan(
@@ -387,8 +395,9 @@ sub emit_record_queue {
     );
 }
 
-# Prefer a literal regex. Use a quoted pattern for interpolation-sensitive source, Unicode, extended-mode comments,
-# or exhausted delimiters. Compilation in parse_rg_stage has already rejected regex code assertions.
+# Prefer a literal regex. Use a quoted pattern for interpolation-sensitive source, Unicode,
+# extended-mode comments, or exhausted delimiters. Compilation in parse_rg_stage has already
+# rejected regex code assertions.
 sub rg_match {
     my ($s, $context) = @_;
     my $pattern = $s->{pattern};
@@ -396,8 +405,9 @@ sub rg_match {
     my $unescaped = $pattern;
     $unescaped =~ s/\\.//gs;
     my $needs_variable = $unescaped =~ /\@|\$(?!\z)/ || $pattern =~ /[^\x00-\x7f]|\(\?(?:#|[a-z-]*x)/;
-    # ASCII literals, anchors and grouping do not need character decoding. Dots, classes, escapes, Unicode and
-    # embedded regex flags are conservatively matched as characters, then returned to bytes for the next stage.
+    # ASCII literals, anchors and grouping do not need character decoding. Dots, classes, escapes,
+    # Unicode and embedded regex flags are conservatively matched as characters, then returned to
+    # bytes for the next stage.
     my $unicode = $s->{ignore_case} || $pattern =~ /[^\x00-\x7f]|[.\\\[]|\(\?/;
     my (@setup, $match);
     my ($delimiter) = grep { index($pattern, $_) < 0 } ('/', '!', '~', '#', '%');
@@ -417,7 +427,8 @@ sub emit_rg_filter {
     my ($setup, $match, $unicode) = rg_match($s, $context);
     my @record = ('chomp;');
     push @record, 'utf8::decode($_);' if $unicode;
-    # Only patterns that might capture need a scope to keep $1, etc. out of the downstream Perl body.
+    # Only patterns that might capture need a scope to keep $1, etc. out of the downstream Perl
+    # body.
     my $test = index($s->{pattern}, '(') >= 0 ? "do { $match }" : $match;
     push @record, 'next ' . ($s->{invert} ? 'if' : 'unless') . " $test;";
     push @record, 'utf8::encode($_);' if $unicode;

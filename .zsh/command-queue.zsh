@@ -1,15 +1,18 @@
-# Queue commands to run after the current one. While a command runs, press ctrl+z to suspend it, type the next command
-# and press cmd+enter: this adds it to the queue and resumes the suspended command (with `fg`). Once that finishes
-# successfully, each queued command runs in turn as if typed (so each gets its own history entry and cmdlog record).
-# Ctrl+z works on these too, to queue more. If one fails (or is stopped with ctrl+c), the rest of the queue is dropped.
+# Queue commands to run after the current one. While a command runs, press ctrl+z to suspend it,
+# type the next command and press cmd+enter: this adds it to the queue and resumes the suspended
+# command (with `fg`). Once that finishes successfully, each queued command runs in turn as if typed
+# (so each gets its own history entry and cmdlog record). Ctrl+z works on these too, to queue more.
+# If one fails (or is stopped with ctrl+c), the rest of the queue is dropped.
 typeset -ga _queue  # Commands waiting to run, in order
 typeset -ga _queue_dropped  # The last queue dropped or cleared, for `requeue` to restore
-typeset -gi _queue_follow  # Whether the next queued command should run once the current command succeeds
+# Whether the next queued command should run once the current command succeeds
+typeset -gi _queue_follow
 typeset -gi _queue_starting  # Whether the command about to run is the next one from the queue
-typeset -gi _queue_autorun  # Whether the next prompt should run the next queued command instead of waiting for input
+# Whether the next prompt should run the next queued command instead of waiting for input
+typeset -gi _queue_autorun
 
-# Cmd+enter on an empty line adds nothing, but still resumes the suspended command (or starts the queue if there's no
-# job left to wait for, e.g. after killing it).
+# Cmd+enter on an empty line adds nothing, but still resumes the suspended command (or starts the
+# queue if there's no job left to wait for, e.g. after killing it).
 queue-command() {
   [[ -n "${BUFFER//[[:space:]]/}" ]] && _queue+=("$BUFFER")
   if (( $#jobstates )); then
@@ -29,7 +32,8 @@ queue-command() {
 }
 
 zle -N queue-command
-bindkey $'\e[13;9u' queue-command # custom bound cmd+enter to this escape sequence in my Ghostty and VS Code configs
+# custom bound cmd+enter to this escape sequence in my Ghostty and VS Code configs
+bindkey $'\e[13;9u' queue-command
 
 # Clear the queue manually, printing what was dropped.
 unqueue() {
@@ -39,9 +43,10 @@ unqueue() {
   _queue=()
 }
 
-# Put the last dropped queue back (ahead of anything queued since), and carry on with it once the suspended
-# job finishes, or straight away if there's none. E.g. after a queued command fails, fix the problem and run
-# `<failed command> && requeue` to retry it and continue with the queue you had previously set up.
+# Put the last dropped queue back (ahead of anything queued since), and carry on with it once the
+# suspended job finishes, or straight away if there's none. E.g. after a queued command fails, fix
+# the problem and run `<failed command> && requeue` to retry it and continue with the queue you had
+# previously set up.
 requeue() {
   if (( ! $#_queue_dropped )); then
     print -r -- "requeue: nothing to restore" >&2
@@ -52,8 +57,9 @@ requeue() {
   (( $#jobstates )) || _queue_autorun=1
 }
 
-# Run just before each command, with $1 as the command exactly as typed. Only follow the queue after a queued command
-# or one that resumes a job (`fg`, `%1` etc), so e.g. killing the suspended job doesn't start the queue.
+# Run just before each command, with $1 as the command exactly as typed. Only follow the queue after
+# a queued command or one that resumes a job (`fg`, `%1` etc), so e.g. killing the suspended job
+# doesn't start the queue.
 _queue_preexec() {
   if (( _queue_starting )) || [[ "$1" == (fg|fg[[:space:]]*|%*) ]]; then
     _queue_follow=1
@@ -81,9 +87,11 @@ _queue_precmd() {
   return $cmd_status  # Leave $? as it was for any later precmd hooks.
 }
 
-# Run when each prompt starts accepting input, to run the next queued command if _queue_precmd said to.
+# Run when each prompt starts accepting input, to run the next queued command if _queue_precmd said
+# to.
 _queue_line_init() {
-  (( _queue_autorun )) || return 0  # Must succeed, or add-zle-hook-widget skips later line-init hooks (e.g. Ghostty's).
+  # Must succeed, or add-zle-hook-widget skips later line-init hooks (e.g. Ghostty's).
+  (( _queue_autorun )) || return 0
   _queue_autorun=0
   BUFFER=$_queue[1]
   shift _queue

@@ -10,8 +10,8 @@ func javascriptRegions(source []byte) []commentformat.Region {
 	return javascriptScanRegions(source, false)
 }
 
-// javascriptRegionsJSX also excludes literal JSX text and attribute values. JSX comment
-// containers are expressions, so their comments still reach the shared engine.
+// javascriptRegionsJSX also excludes literal JSX text and attribute values. JSX comment containers
+// are expressions, so their comments still reach the shared engine.
 func javascriptRegionsJSX(source []byte) []commentformat.Region {
 	return javascriptScanRegions(source, true)
 }
@@ -220,7 +220,8 @@ func javascriptScan(source []byte, jsx bool) ([]commentformat.Comment, []comment
 						regexAllowed = false
 					}
 				} else if (char == '+' || char == '-') && column+1 < len(line) && line[column+1] == char {
-					column++ // Prefix/postfix increment does not change javascriptExpression context.
+					// Prefix/postfix increment does not change javascriptExpression context.
+					column++
 				} else {
 					regexAllowed = !(char == ')' || char == ']' || char == '}' || char >= '0' && char <= '9' || char == '.')
 				}

@@ -2,11 +2,11 @@ package commentformat
 
 import "strings"
 
-// Region is one lexical comment boundary. Separate regions must never be joined,
-// even when they occupy adjacent source lines. Ranges use UTF-16 editor positions.
-// Block bodies map normalized prose back to source without treating delimiters
-// or body decoration as editable text. Line documentation comments may also
-// provide a Body to protect tags and examples while retaining their line kind.
+// Region is one lexical comment boundary. Separate regions must never be joined, even when they
+// occupy adjacent source lines. Ranges use UTF-16 editor positions. Block bodies map normalized
+// prose back to source without treating delimiters or body decoration as editable text. Line
+// documentation comments may also provide a Body to protect tags and examples while retaining their
+// line kind.
 type Region struct {
 	Kind             string
 	Start, End       Position
@@ -22,6 +22,21 @@ type SourceRange struct {
 }
 
 func LineRegions(comments []Comment, style Style) []Region {
+	// Fence protection ends at code or a physical gap, independently of changes to the comment
+	// marker's indentation. Runs can then keep their existing lexical boundaries and prefixes.
+	fenced, previous := false, -2
+	for i := range comments {
+		c := &comments[i]
+		if !c.Standalone || c.Line != previous+1 {
+			fenced = false
+		}
+		marker := c.Standalone && commentFence(c.Content)
+		c.Verbatim = c.Standalone && (fenced || marker)
+		if marker {
+			fenced = !fenced
+		}
+		previous = c.Line
+	}
 
 	boundary := func(i int) bool {
 		return i == 0 || !comments[i].Standalone || !comments[i-1].Standalone ||
@@ -51,18 +66,20 @@ func LineRegions(comments []Comment, style Style) []Region {
 func FormatRegions(source []byte, regions []Region, options Options) []byte {
 	lines := strings.SplitAfter(string(source), "\n")
 
-	// Collect source-ordered edits and write the document once. Repeatedly
-	// replacing a full document slice would copy its tail for every comment run.
+	// Collect source-ordered edits and write the document once. Repeatedly replacing a full
+	// document slice would copy its tail for every comment run.
 	var output strings.Builder
 	output.Grow(len(source))
 	next := 0
+	var preceding []Comment
 	for _, r := range regions {
 		var edits []edit
 		if r.Body != nil && (r.Kind == "line" || options.BlockComments) {
 			edits = r.Body.format(options)
 		} else if r.Kind == "line" {
-			edits = formatEdits(r.Lines, r.Style, options)
+			edits = formatEdits(r.Lines, r.Style, options, preceding...)
 		}
+		preceding = r.Lines
 		for _, e := range edits {
 			for _, line := range lines[next:e.first] {
 				output.WriteString(line)
@@ -96,8 +113,8 @@ func LiveRegions(source string, regions []Region, options Options, cursor Positi
 	return nil
 }
 
-// RegionsAt restricts structural analysis to comments touched by editor cursors.
-// Lexical scanning still sees the complete source so strings remain excluded.
+// RegionsAt restricts structural analysis to comments touched by editor cursors. Lexical scanning
+// still sees the complete source so strings remain excluded.
 func RegionsAt(regions []Region, lines []int) []Region {
 	if len(lines) == 0 {
 		return regions

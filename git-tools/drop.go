@@ -1,20 +1,21 @@
 package main
 
-// drop is an interactive way to remove commits from history, built from the same program as rebase (under the name
-// drop, see main), as it's a rebase whose list starts off with the commits to drop already marked. Everything else is
-// as in rebase: the drops can be changed, other commits marked or moved, and the rebase starts just below the oldest
-// commit marked or moved.
+// drop is an interactive way to remove commits from history, built from the same program as rebase
+// (under the name drop, see main), as it's a rebase whose list starts off with the commits to drop
+// already marked. Everything else is as in rebase: the drops can be changed, other commits marked
+// or moved, and the rebase starts just below the oldest commit marked or moved.
 //
 // Usage:
 //
 //	drop [<commit> | <upstream>..<commit>]...
 //
-// The arguments are commits and ranges, as in `git cherry-pick`, and start the list off with the commits they name
-// marked drop: `drop HEAD` drops the newest commit, and `drop HEAD~3..` the newest three (following first parents).
+// The arguments are commits and ranges, as in `git cherry-pick`, and start the list off with the
+// commits they name marked drop: `drop HEAD` drops the newest commit, and `drop HEAD~3..` the
+// newest three (following first parents).
 //
-// Once confirmed, the todo list is handed to `git rebase -i --autostash`, so git carries out the drops as a rebase:
-// stopping at conflicts (from later commits that depend on a dropped one) for `git rebase --continue` or
-// `git rebase --abort`.
+// Once confirmed, the todo list is handed to `git rebase -i --autostash`, so git carries out the
+// drops as a rebase: stopping at conflicts (from later commits that depend on a dropped one) for
+// `git rebase --continue` or `git rebase --abort`.
 
 import (
 	"cmp"
@@ -39,8 +40,9 @@ func dropMain() {
 	os.Exit(status)
 }
 
-// presetDrop marks the commits that revs (as in `git cherry-pick <revs>`) name drop, as if the user had marked them,
-// so they can be changed as usual. Each must be one of the current branch's commits (following first parents).
+// presetDrop marks the commits that revs (as in `git cherry-pick <revs>`) name drop, as if the user
+// had marked them, so they can be changed as usual. Each must be one of the current branch's
+// commits (following first parents).
 func (h *history) presetDrop(p *plan, revs []string) error {
 	for _, rev := range revs {
 		_, commits, err := revCommits(rev, "drop")
@@ -55,7 +57,8 @@ func (h *history) presetDrop(p *plan, revs []string) error {
 			if err := h.fill(p, n+1); err != nil {
 				return err
 			}
-			// Otherwise it isn't one of HEAD's first parents, so isn't in the list (n is then where it was merged).
+			// Otherwise it isn't one of HEAD's first parents, so isn't in the list (n is then where
+			// it was merged).
 			if n >= len(p.entries) || p.entries[n].hash != c.hash {
 				return fmt.Errorf("can't drop %s, as it isn't one of the current branch's commits", c.short)
 			}
@@ -68,9 +71,9 @@ func (h *history) presetDrop(p *plan, revs []string) error {
 	return nil
 }
 
-// revCommits returns the commit that rev (a commit, or a range a..b with either side HEAD if left out) names, or the
-// range's b, and the commits it names (newest first): b's first-parent commits that a doesn't have. An empty range is
-// an error saying there's nothing to do (verb, e.g. drop).
+// revCommits returns the commit that rev (a commit, or a range a..b with either side HEAD if left
+// out) names, or the range's b, and the commits it names (newest first): b's first-parent commits
+// that a doesn't have. An empty range is an error saying there's nothing to do (verb, e.g. drop).
 func revCommits(rev, verb string) (commit, []commit, error) {
 	upstream, tip, isRange := strings.Cut(rev, "..")
 	if !isRange {

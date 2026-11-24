@@ -1,8 +1,8 @@
 const { spawn } = require("child_process");
 
-// One persistent helper avoids process startup on every keystroke. Requests
-// run serially; a document can have at most one pending snapshot, replaced by
-// its newest edit. LiveReflow rejects results for obsolete document versions.
+// One persistent helper avoids process startup on every keystroke. Requests run serially; a
+// document can have at most one pending snapshot, replaced by its newest edit. LiveReflow rejects
+// results for obsolete document versions.
 class LiveFormatter {
   constructor(executable, { timeout = 2000 } = {}) {
     Object.assign(this, { executable, timeout, pending: new Map(), child: null, active: null, disposed: false });

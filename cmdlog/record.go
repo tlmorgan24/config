@@ -24,23 +24,24 @@ const maxCapture = 4 << 20
 // Total bytes typed into the terminal, to tell whether keys were pressed while a command ran
 var typed atomic.Int64
 
-// How long to wait for the rest of a possible marker before passing the held-back bytes to the terminal
+// How long to wait for the rest of a possible marker before passing the held-back bytes to the
+// terminal
 const flushDelay = 20 * time.Millisecond
 
-// How often to check which process is in the foreground, to keep VS Code's terminal title up to date (the same as VS
-// Code itself checks)
+// How often to check which process is in the foreground, to keep VS Code's terminal title up to
+// date (the same as VS Code itself checks)
 const titleInterval = 200 * time.Millisecond
 
 // record runs the shell under a pty, sitting between it and the terminal:
 //
 //	terminal  <->  cmdlog record (this)  <->  shell
 //
-// Keystrokes pass to the shell unchanged. Output passes to the terminal unchanged except that markers (see marker.go)
-// are removed: they tell us where each command starts and ends, and while a command runs, its output is captured to be
-// saved to the database when it finishes.
+// Keystrokes pass to the shell unchanged. Output passes to the terminal unchanged except that
+// markers (see marker.go) are removed: they tell us where each command starts and ends, and while a
+// command runs, its output is captured to be saved to the database when it finishes.
 //
-// If anything goes wrong before the shell starts, the shell is run directly instead (unrecorded), so a broken cmdlog
-// never leaves you without a shell.
+// If anything goes wrong before the shell starts, the shell is run directly instead (unrecorded),
+// so a broken cmdlog never leaves you without a shell.
 func record(args []string) error {
 	if len(args) != 1 {
 		return errors.New("usage: cmdlog record <shell>")
@@ -50,7 +51,8 @@ func record(args []string) error {
 
 	fallback := func(err error) error {
 		logger.Printf("recording disabled for this session: %v", err)
-		env := append(os.Environ(), "CMDLOG_SESSION=off") // Stop .zshrc from trying to start cmdlog again.
+		// Stop .zshrc from trying to start cmdlog again.
+		env := append(os.Environ(), "CMDLOG_SESSION=off")
 		return syscall.Exec(shell, []string{shell}, env)
 	}
 
@@ -70,7 +72,8 @@ func record(args []string) error {
 		return fallback(err)
 	}
 
-	// From here on, the shell is running: errors are logged, and recording carries on as best it can.
+	// From here on, the shell is running: errors are logged, and recording carries on as best it
+	// can.
 
 	// Keep the shell's window size in step with the terminal's.
 	winch := make(chan os.Signal, 1)
@@ -84,8 +87,8 @@ func record(args []string) error {
 	}()
 	winch <- syscall.SIGWINCH
 
-	// Switch to raw mode, so every keystroke (including ctrl+c etc) goes straight through to the shell's pty, whose own
-	// terminal settings then decide what it means.
+	// Switch to raw mode, so every keystroke (including ctrl+c etc) goes straight through to the
+	// shell's pty, whose own terminal settings then decide what it means.
 	oldState, err := term.MakeRaw(int(os.Stdin.Fd()))
 	if err != nil {
 		logger.Printf("raw mode: %v", err)
@@ -148,9 +151,10 @@ func record(args []string) error {
 		}
 	}
 
-	// VS Code names a terminal after the process in the foreground of its pty, which is always this one (cmdlog). So
-	// tell it the name of the process in the foreground of the shell's pty instead, as a title sequence, which VS Code
-	// shows when its terminal.integrated.tabs.title setting is "${sequence}".
+	// VS Code names a terminal after the process in the foreground of its pty, which is always this
+	// one (cmdlog). So tell it the name of the process in the foreground of the shell's pty
+	// instead, as a title sequence, which VS Code shows when its terminal.integrated.tabs.title
+	// setting is "${sequence}".
 	var titleTicker <-chan time.Time
 	if os.Getenv("TERM_PROGRAM") == "vscode" {
 		titleTicker = time.Tick(titleInterval)
@@ -199,8 +203,8 @@ loop:
 			output(parser.flush())
 			flushTimer = nil
 		case <-titleTicker:
-			// Only set the title once output has paused, so it can't land in the middle of the program's own escape
-			// sequences.
+			// Only set the title once output has paused, so it can't land in the middle of the
+			// program's own escape sequences.
 			if time.Since(lastOutput) < titleInterval/4 || len(parser.pending) > 0 {
 				continue
 			}
@@ -209,8 +213,8 @@ loop:
 				writeAll(os.Stdout, []byte("\x1b]2;"+name+"\a"))
 			}
 		case <-shellDone:
-			// Normally the pty closes straight after, ending the loop. But a background job that is still running can
-			// keep the pty open, so don't wait for it for long.
+			// Normally the pty closes straight after, ending the loop. But a background job that is
+			// still running can keep the pty open, so don't wait for it for long.
 			shellDone = nil
 			exitTimer = time.After(200 * time.Millisecond)
 		case <-exitTimer:
@@ -267,7 +271,8 @@ type command struct {
 	typedAt     int64 // Value of `typed` when the command started
 	output      []byte
 	truncated   bool
-	outputEnded bool // zsh has started drawing the prompt; wait for precmd's end marker to save the status.
+	// zsh has started drawing the prompt; wait for precmd's end marker to save the status.
+	outputEnded bool
 }
 
 func (c *command) capture(data []byte) {
@@ -278,7 +283,8 @@ func (c *command) capture(data []byte) {
 	}
 }
 
-// writer does all database work on its own goroutine, so a slow write can never hold up the terminal.
+// writer does all database work on its own goroutine, so a slow write can never hold up the
+// terminal.
 type writer struct {
 	db      *sql.DB
 	session string
@@ -349,7 +355,8 @@ func (w *writer) finish(c *command, status *int) {
 	})
 }
 
-// close waits for outstanding writes, giving up after a few seconds so the terminal can always close.
+// close waits for outstanding writes, giving up after a few seconds so the terminal can always
+// close.
 func (w *writer) close() {
 	close(w.jobs)
 	select {

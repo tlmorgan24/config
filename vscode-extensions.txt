@@ -1,5 +1,5 @@
-# VS Code extensions installed by install.sh (one ID per line, # for comments). Only list top-level extensions:
-# packs/dependencies pull in the rest automatically.
+# VS Code extensions installed by install.sh (one ID per line, # for comments). Only list top-level
+# extensions: packs/dependencies pull in the rest automatically.
 
 catppuccin.catppuccin-vsc  # Theme
 catppuccin.catppuccin-vsc-icons  # File icons

@@ -16,7 +16,8 @@ func dropped(p *plan) string {
 	return strings.Join(s, ", ")
 }
 
-// TestPresetDrop checks the commits that drop's arguments start the list off with marked drop, in a real repository.
+// TestPresetDrop checks the commits that drop's arguments start the list off with marked drop, in a
+// real repository.
 func TestPresetDrop(t *testing.T) {
 	newRepo(t)
 	// Entries are "use parser in cli", "add cli flag", "add tests", "add parser" and "init".
@@ -31,7 +32,8 @@ func TestPresetDrop(t *testing.T) {
 		{[]string{"HEAD~3", "HEAD~1"}, "add cli flag, add parser", "", 4},
 		{[]string{"HEAD~2.."}, "use parser in cli, add cli flag", "", 2},
 		{[]string{"main..feature"}, "add tests, add parser", "", 4},
-		{[]string{"HEAD~1", "HEAD~2..", "HEAD"}, "use parser in cli, add cli flag", "", 2}, // Only once each
+		// Only once each
+		{[]string{"HEAD~1", "HEAD~2..", "HEAD"}, "use parser in cli, add cli flag", "", 2},
 		{[]string{"HEAD.."}, "", "nothing to drop", 0},
 		{[]string{"main"}, "", "can't drop", 0},
 		{[]string{"nope"}, "", "nope isn't a commit", 0},

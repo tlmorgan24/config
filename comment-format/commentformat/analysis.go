@@ -53,8 +53,8 @@ type Analysis struct {
 	TabWidth int                  `json:"tabWidth"`
 }
 
-// Analyze exposes the formatter's structural interpretation to editor actions.
-// Only scanner-confirmed standalone comments can receive action edits.
+// Analyze exposes the formatter's structural interpretation to editor actions. Only
+// scanner-confirmed standalone comments can receive action edits.
 func Analyze(regions []Region, options Options) Analysis {
 	result := Analysis{Lines: map[int]*CommentLine{}, TabWidth: options.TabWidth}
 	for regionID, region := range regions {
@@ -103,9 +103,9 @@ func Analyze(regions []Region, options Options) Analysis {
 		var ancestors []*BulletContext
 		for _, b := range blocks {
 			if b.kind == kBlank {
-				// Manual lists continue with an empty indented line instead of a
-				// repeated marker. Preserve its list ancestry so Enter can exit
-				// one level, just as it does on an empty standard bullet.
+				// Manual lists continue with an empty indented line instead of a repeated marker.
+				// Preserve its list ancestry so Enter can exit one level, just as it does on an
+				// empty standard bullet.
 				for j := len(ancestors) - 1; j >= 0; j-- {
 					ctx := ancestors[j]
 					if displayWidthAt(ctx.Separator, prefixCols, options) == parsed[b.first].indent {
@@ -150,8 +150,8 @@ func Analyze(regions []Region, options Options) Analysis {
 					ctx.TextSeparator = &v
 				}
 			} else {
-				// Spaces must reach the marker's visual text column, including
-				// any tabs in its gap. Editor offsets are mapped separately.
+				// Spaces must reach the marker's visual text column, including any tabs in its gap.
+				// Editor offsets are mapped separately.
 				v := b.lead + spaces(b.contPad)
 				ctx.TextSeparator = &v
 			}
@@ -164,8 +164,8 @@ func Analyze(regions []Region, options Options) Analysis {
 					}
 				}
 			}
-			// A half-typed single-word item is an own-line marker for Enter even
-			// before its first content line exists. Rendering remains unchanged.
+			// A half-typed single-word item is an own-line marker for Enter even before its first
+			// content line exists. Rendering remains unchanged.
 			if b.ws && len(strings.Fields(parsed[b.first].text)) == 1 {
 				ctx.OwnLine = true
 				ctx.TextSeparator = nil

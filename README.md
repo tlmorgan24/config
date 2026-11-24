@@ -373,7 +373,7 @@ A line is "overfull" if it goes beyond MAX_WIDTH. A line is "underfull" if the n
 
 #### The basic rules
 
-If a trailing comment (i.e., on the same line as actual code) is overfull, it gets moved to the line above the code. The rest of the rules relate only to comments already on (or just moved to) their own entire line.
+If a trailing comment (i.e., on the same line as actual code) is overfull, it gets moved to the line above the code. If this would place it directly after another comment paragraph, a blank comment separates them so subsequent formatting cannot merge them. The rest of the rules relate only to comments already on their own entire line.
 
 An overfull line is never allowed and will be reflowed onto the next line, unless a single word is longer than the entire MAX_WIDTH. In this case (as we never break up words), it is given its own line and we accept that it must go beyond MAX_WIDTH. The only other situation where we accept going beyond MAX_WIDTH is in certain tables (see below).
 
@@ -386,7 +386,14 @@ Other clarifications:
 
 - Indent level is preserved. Eg if the current line is "//   hello…overflow", when it wraps onto the line below, that line should be "//   overflow" (not "// overflow")
 -	Outside the above exceptions, \n and a space are assumed interchangeable. I.e., if the current line is short and the line below is long, the \n converts into a space. If the current line is long, the space converts into \n.
-- If a single word is longer than the entire MAX_WIDTH, it cannot be broken up. It is given its own line and we accept that it must go beyond MAX_WIDTH. This and certain tables (below) are the only situation where we accept going beyond MAX_WIDTH.
+
+#### Exceptions
+
+If a single word is longer than the entire MAX_WIDTH, it cannot be broken up. It is given its own line and we accept that it must go beyond MAX_WIDTH.
+
+If a comment line starts with 3+ backticks, this is assumed to signal a "fenced code example". So, text is not reformatted between this and the next comment line starting with 3+ backticks, or until the next non-comment line (whichever is sooner).
+
+If a comment line's non-whitespace text consists entirely of the same character, this character is `-`, `_` `=`, `*`, `~`, `#`, or `/`, and there are 3 or more of them, this is assumed to be a separator line (e.g. `---------`), so stays on its own line. If this pattern is satisfied at the start AND end of the line (using the same character), but there is arbitrary text in between, this is assumed to be a heading line (e.g. `--- Helpers ---`), so also stays on its line. The trailing filler characters are shortened to fit the width when at least three filler characters can remain.
 
 #### Special cases
 

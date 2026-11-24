@@ -16,7 +16,8 @@ ERROR = "fg=#f38ba8"
 
 class OutputHighlighting(unittest.TestCase):
     def test_runtime_escape_rules(self):
-        # Check the semantic differences that the colouring relies on, against the actual builtin implementations.
+        # Check the semantic differences that the colouring relies on, against the actual builtin
+        # implementations.
         cases = [
             (r"print '\h'", b"h\n"),
             (r"echo '\h'", b"\\h\n"),

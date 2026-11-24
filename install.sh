@@ -47,21 +47,25 @@ if ! grep -Fqx "$BREW_SHELLENV" "$ZPROFILE" 2>/dev/null; then
   echo "$BREW_SHELLENV" >> "$ZPROFILE"
 fi
 
-# Now, `brew` will be added to PATH, and subsequent `brew install`ed programs will also be discoverable through PATH.
+# Now, `brew` will be added to PATH, and subsequent `brew install`ed programs will also be
+# discoverable through PATH.
 
 # Handy CLI tools
 brew install ripgrep  # Better grep (command is `rg`)
 brew install fd  # Better find
 brew install eza  # More visual ls
 brew install bat  # More user-friendly cat
-brew install zoxide  # Smart cd to most likely directory (command is `z`), paired with `eval "$(zoxide init zsh)"` in ~/.zshrc
+# Smart cd to most likely directory (command is `z`), paired with `eval "$(zoxide init zsh)"` in
+# ~/.zshrc
+brew install zoxide
 brew install fzf  # Fuzzy find
 # JSON processor. macOS 15+ includes it, so only install it if missing.
 if ! command -v jq >/dev/null; then
   brew install jq
 fi
 
-# GNU utilities to use instead of macOS's default BSD utilities (e.g. gsed for GNU sed instead of BSD sed)
+# GNU utilities to use instead of macOS's default BSD utilities (e.g. gsed for GNU sed instead of
+# BSD sed)
 brew install gnu-sed
 brew install grep
 brew install findutils
@@ -80,7 +84,9 @@ brew install go
 brew install python  # But executable is python3 (I alias it back to python in .zshrc).
 
 # Go packages
-go install -v github.com/go-delve/delve/cmd/dlv@latest # required for debugging Go programs in VS Code
+#
+# required for debugging Go programs in VS Code
+go install -v github.com/go-delve/delve/cmd/dlv@latest
 go install github.com/segmentio/golines@latest # for line wrapping
 
 # Python packages used for the tools in this repo
@@ -93,19 +99,22 @@ brew install --cask claude-code  # but command is just `claude`
 
 # My preferred font (alternative: `brew install --cask font-fira-code-nerd-font`)
 brew install --cask font-jetbrains-mono-nerd-font
-# Terminal options (plus VS Code, installed below). Choose whichever, all configs are in this repo, pros/cons in README.
+# Terminal options (plus VS Code, installed below). Choose whichever, all configs are in this repo,
+# pros/cons in README.
 brew install --cask ghostty
 brew install --cask kitty
-# My preferred prompt customiser (i.e. to replace "user@MacBook"). powerlevel10k is an alternative, but not actively
-# maintained.
+# My preferred prompt customiser (i.e. to replace "user@MacBook"). powerlevel10k is an alternative,
+# but not actively maintained.
 brew install starship
 
 # My preferred IDE
 brew install --cask visual-studio-code  # open with `code` command
-# Install VS Code extensions (strip comments and blank lines, then install each ID). Must come after installation of VS
-# Code.
+# Install VS Code extensions (strip comments and blank lines, then install each ID). Must come after
+# installation of VS Code.
 sed -e 's/#.*//' -e 's/[[:space:]]//g' "$script_dir/vscode-extensions.txt" | grep . | xargs -L1 code --install-extension
 
 # Other tools with specific use cases
-brew install poppler  # For working with pdfs, e.g. merge with `pdfunite`, extract text with `pdftotext`
+#
+# For working with pdfs, e.g. merge with `pdfunite`, extract text with `pdftotext`
+brew install poppler
 brew install pdfcpu  # Crop PDF pages

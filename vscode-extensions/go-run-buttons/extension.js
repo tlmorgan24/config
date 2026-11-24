@@ -1,7 +1,6 @@
-// Add a "run" button to Go files, similarly to what the Python extension already does
-// for Python files (including dropdown to choose between simple run or run+debug).
-// A simple run does `go run .` in the directory of the current file, while
-// run+debug starts VS Code's debugger.
+// Add a "run" button to Go files, similarly to what the Python extension already does for Python
+// files (including dropdown to choose between simple run or run+debug). A simple run does `go run
+// .` in the directory of the current file, while run+debug starts VS Code's debugger.
 const path = require('path');
 const vscode = require('vscode');
 

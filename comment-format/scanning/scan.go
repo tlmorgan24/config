@@ -6,8 +6,8 @@ import (
 	cf "github.com/tlmorgan24/config/comment-format/commentformat"
 )
 
-// Options describes comment syntax and supplies language-owned literal and
-// translation rules. Literal returns its input offset when no literal matches.
+// Options describes comment syntax and supplies language-owned literal and translation rules.
+// Literal returns its input offset when no literal matches.
 type Options struct {
 	LineComments, DocumentationLines, InnerDocumentation bool
 	NestedBlocks, Preprocessor, Shebang, DigitSeparators bool
@@ -15,16 +15,16 @@ type Options struct {
 	Transform                                            func(string) Projection
 }
 
-// Projection maps a lexer's translated bytes back to the original source.
-// Nil Offsets is the identity map. ProtectedLines cannot receive edits.
+// Projection maps a lexer's translated bytes back to the original source. Nil Offsets is the
+// identity map. ProtectedLines cannot receive edits.
 type Projection struct {
 	Text           string
 	Offsets        []int
 	ProtectedLines map[int]bool
 }
 
-// Scanner lets a language's literal parser delegate interpolation expressions
-// back to the shared scanner while retaining its source and comment boundaries.
+// Scanner lets a language's literal parser delegate interpolation expressions back to the shared
+// scanner while retaining its source and comment boundaries.
 type Scanner struct {
 	Text       string
 	out        *Source
@@ -64,8 +64,8 @@ func (c *Scanner) protected(start, end int) bool {
 	return false
 }
 
-// Scan stops after a matching } when expression is true. Language literals can
-// recursively call Scan for interpolation without exposing literal text to edits.
+// Scan stops after a matching } when expression is true. Language literals can recursively call
+// Scan for interpolation without exposing literal text to edits.
 func (c *Scanner) Scan(i int, expression bool) int {
 	text := c.Text
 	if i == 0 && c.options.Shebang && strings.HasPrefix(text, "#!") && !strings.HasPrefix(strings.TrimSpace(text[2:]), "[") {

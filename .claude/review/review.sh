@@ -1,33 +1,37 @@
 #!/bin/bash
-# Usage: `review.sh start <spec-file> [--rounds <n>] [--model <model>] [--base <commit>]`, then `review.sh respond`,
-# then `review.sh summary`
+# Usage: `review.sh start <spec-file> [--rounds <n>] [--model <model>] [--base <commit>]`, then
+# `review.sh respond`, then `review.sh summary`
 #
-# Have an independent reviewer (a separate headless Claude Code with read-only tools) check the changes made in the
-# current Claude Code session against a spec I wrote. The writer (the session's Claude) runs this through `/review` (see
-# `~/.claude/commands/review.md`). The reviewer's prompt is built here rather than by the writer, so the reviewer only
-# ever sees the spec, the diff and the repo's files, never the writer's conversation or reasoning.
+# Have an independent reviewer (a separate headless Claude Code with read-only tools) check the
+# changes made in the current Claude Code session against a spec I wrote. The writer (the session's
+# Claude) runs this through `/review` (see `~/.claude/commands/review.md`). The reviewer's prompt is
+# built here rather than by the writer, so the reviewer only ever sees the spec, the diff and the
+# repo's files, never the writer's conversation or reasoning.
 #
-# The diff is against a snapshot of the repo taken when the session started (by `review.sh baseline`, a SessionStart
-# hook), so changes I'd made before then are left out, but any I make by hand during the session are included. Pass
-# --base to diff against a commit instead (e.g. for a session started before the hook was installed).
+# The diff is against a snapshot of the repo taken when the session started (by `review.sh
+# baseline`, a SessionStart hook), so changes I'd made before then are left out, but any I make by
+# hand during the session are included. Pass --base to diff against a commit instead (e.g. for a
+# session started before the hook was installed).
 #
-# The spec file can be a relative path, which is resolved against the current directory. --model is passed straight to
-# `claude -p --model`, so it takes an alias for the latest model of a family (`sonnet`, the default, `opus`, `haiku` or
-# `fable`), or a full model ID (e.g. `claude-opus-5-5`).
+# The spec file can be a relative path, which is resolved against the current directory. --model is
+# passed straight to `claude -p --model`, so it takes an alias for the latest model of a family
+# (`sonnet`, the default, `opus`, `haiku` or `fable`), or a full model ID (e.g. `claude-opus-5-5`).
 #
-# `start` runs the first review and prints the findings. The writer then fixes or disputes each one, and passes its
-# answers to `respond` on stdin, one per line (`F1 fixed <what it changed>`, or `F2 disputed <reason>`). That's one fix
-# round, and it's always followed by another review, which checks the fixes and looks for new problems in them, so every
-# fix is checked. The writer's description of each fix only goes to my summary, never to the reviewer, so that the
-# reviewer checks whether the problem is gone rather than whether the described change was made.
-# --rounds is the most fix rounds the writer gets (default 1). With 0, the writer never sees the findings, and they all
-# go straight to my summary. Problems found by the last review go to my summary too, as do disputed findings, which
-# never go back to the reviewer (it would tend to be talked round by the writer's argument).
+# `start` runs the first review and prints the findings. The writer then fixes or disputes each one,
+# and passes its answers to `respond` on stdin, one per line (`F1 fixed <what it changed>`, or `F2
+# disputed <reason>`). That's one fix round, and it's always followed by another review, which
+# checks the fixes and looks for new problems in them, so every fix is checked. The writer's
+# description of each fix only goes to my summary, never to the reviewer, so that the reviewer
+# checks whether the problem is gone rather than whether the described change was made. --rounds is
+# the most fix rounds the writer gets (default 1). With 0, the writer never sees the findings, and
+# they all go straight to my summary. Problems found by the last review go to my summary too, as do
+# disputed findings, which never go back to the reviewer (it would tend to be talked round by the
+# writer's argument).
 #
-# At the end, the summary is printed for the writer to show me as it is. It's also saved, so that `review.sh summary`
-# prints the original, as the script wrote it (e.g. as `! ~/.claude/review/review.sh summary` in Claude Code).
-# The spec is copied when the review starts, so that changes to the original during review (by Claude or me) don't
-# affect anything.
+# At the end, the summary is printed for the writer to show me as it is. It's also saved, so that
+# `review.sh summary` prints the original, as the script wrote it (e.g. as `!
+# ~/.claude/review/review.sh summary` in Claude Code). The spec is copied when the review starts, so
+# that changes to the original during review (by Claude or me) don't affect anything.
 set -euo pipefail
 
 prompt_file=~/.claude/review/reviewer-prompt.md
@@ -72,7 +76,8 @@ schema='{
   "required": ["checks", "findings"]
 }'
 
-# Whether (in jq) the writer has findings to answer, i.e. there are some, and it has fix rounds left.
+# Whether (in jq) the writer has findings to answer, i.e. there are some, and it has fix rounds
+# left.
 writer_turn='.reviews <= .rounds and any(.findings[]; .status == "open")'
 
 # Format a finding (in jq) for printing.
@@ -83,19 +88,21 @@ die() {
   exit 1
 }
 
-# Print the hash of a git tree holding the working tree, including untracked files that aren't ignored, without
-# touching the real index. Run from the repo root.
+# Print the hash of a git tree holding the working tree, including untracked files that aren't
+# ignored, without touching the real index. Run from the repo root.
 snapshot() {
   local tmp
   tmp=$(mktemp -d)
-  # Start from a copy of the real index, so git only re-reads files that changed since it was last updated.
+  # Start from a copy of the real index, so git only re-reads files that changed since it was last
+  # updated.
   cp "$(git rev-parse --git-path index)" "$tmp/index" 2>/dev/null || true
   GIT_INDEX_FILE=$tmp/index git add -A
   GIT_INDEX_FILE=$tmp/index git write-tree
   rm -rf "$tmp"
 }
 
-# Snapshot the repo at the start of a session (the SessionStart hook). Reads the hook's input on stdin.
+# Snapshot the repo at the start of a session (the SessionStart hook). Reads the hook's input on
+# stdin.
 baseline() {
   [[ -z ${CLAUDE_REVIEWER:-} ]] || return 0  # The reviewer's own session
   local input session cwd dir root tree
@@ -139,7 +146,8 @@ start() {
   fi
 
   mkdir -p "$dir"
-  # Copy the spec so the writer can't change it between reviews, and remove any earlier review's summary.
+  # Copy the spec so the writer can't change it between reviews, and remove any earlier review's
+  # summary.
   cp "$spec" "$dir/spec.md"
   rm -f "$dir/summary.md"
   jq -n --arg spec "$spec" --arg model "$model" --argjson rounds "$rounds" --arg root "$root" --arg base "$base" \
@@ -149,8 +157,8 @@ start() {
   run_review
 }
 
-# Run the next review, then print the findings for the writer to answer, or the summary if there are none or the writer
-# has had all its fix rounds.
+# Run the next review, then print the findings for the writer to answer, or the summary if there are
+# none or the writer has had all its fix rounds.
 run_review() {
   local review rounds model root base last now diff prompt spec to_check reported out result
   review=$(( $(jq .reviews "$state") + 1 ))
@@ -168,8 +176,8 @@ run_review() {
     return
   fi
 
-  # Write the reviewer's prompt. The heredocs expand variables and `$(...)` (but not inside the values they insert), so
-  # backticks in the text are escaped.
+  # Write the reviewer's prompt. The heredocs expand variables and `$(...)` (but not inside the
+  # values they insert), so backticks in the text are escaped.
   prompt=$dir/prompt-$review.md
   spec=$(< "$dir/spec.md")
   cat > "$prompt" <<EOF
@@ -223,8 +231,8 @@ EOF
   jq -r '"The reviewer took \(.duration_ms / 1000 | round)s and cost $\(.total_cost_usd * 1000 | round / 1000)."' \
     <<<"$out" >&2
 
-  # Record the checks (fixed → confirmed, or back to open with the reviewer's note) and add the new findings, most
-  # severe first.
+  # Record the checks (fixed → confirmed, or back to open with the reviewer's note) and add the new
+  # findings, most severe first.
   jq --argjson result "$result" --argjson review "$review" --arg now "$now" '
     ($result.checks | map({key: .id, value: .}) | from_entries) as $checks
     | (.findings | length) as $count
@@ -288,8 +296,9 @@ respond() {
   ' "$state")
   [[ -z $problems ]] || die "$problems"
 
-  # A fix replaces any earlier attempt at fixing the finding, and the reviewer's note saying that attempt didn't work, so
-  # the summary never pairs a fix with the check of a different one. A dispute keeps them, as the history behind it.
+  # A fix replaces any earlier attempt at fixing the finding, and the reviewer's note saying that
+  # attempt didn't work, so the summary never pairs a fix with the check of a different one. A
+  # dispute keeps them, as the history behind it.
   jq --argjson answers "$answers" '
     ($answers | map({key: .id, value: .}) | from_entries) as $a
     | .fix_rounds += 1
@@ -310,8 +319,8 @@ respond() {
 # Save the summary for me (`review.sh summary` prints it), and print it for the writer to show me.
 finish() {
   jq -r "$show_finding"'
-    # The fix by the writer, the check of it by the reviewer, and the dispute by the writer, in the order they happened,
-    # where present.
+    # The fix by the writer, the check of it by the reviewer, and the dispute by the writer, in the
+    # order they happened, where present.
     def details:
       (if .fix then "\n- **Fix:** \(.fix)" else "" end)
       + (if .note then "\n- **Check:** \(.note)" else "" end)
@@ -328,9 +337,9 @@ finish() {
     section("Fixed by the writer, but not covered by the last review"; .status == "fixed"),
     section("Fixed, and confirmed by the reviewer"; .status == "confirmed")
   ' "$state" > "$dir/summary.md"
-  # Print the text for step 4 of `/review` (`~/.claude/commands/review.md`), which says what the writer does with it, with
-  # this session's path filled in. The heredoc expands variables and `$(...)` (but not inside the values they insert),
-  # so backticks in the text are escaped.
+  # Print the text for step 4 of `/review` (`~/.claude/commands/review.md`), which says what the
+  # writer does with it, with this session's path filled in. The heredoc expands variables and
+  # `$(...)` (but not inside the values they insert), so backticks in the text are escaped.
   cat <<EOF
 The review has finished.
 <message>
@@ -341,8 +350,8 @@ $(< "$dir/summary.md")
 EOF
 }
 
-# Print the summary of this session's last finished review, or of the newest one if not run from inside a Claude Code
-# session.
+# Print the summary of this session's last finished review, or of the newest one if not run from
+# inside a Claude Code session.
 summary() {
   local file
   if [[ -n ${CLAUDE_CODE_SESSION_ID:-} ]]; then

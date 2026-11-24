@@ -1,7 +1,8 @@
-# Auto-pair quotes and brackets (typing " inserts "", typing the closing " skips over it, backspace between "" deletes
-# both), after `brew install zsh-autopair`. It normally binds those keys (and backspace) itself, which would replace the
-# selection-aware typing/backspace widgets below, so stop it binding anything and call its widgets from those instead.
-# Its fallback widgets are set to zle's own, since mine (which would otherwise be picked up) call autopair's.
+# Auto-pair quotes and brackets (typing " inserts "", typing the closing " skips over it, backspace
+# between "" deletes both), after `brew install zsh-autopair`. It normally binds those keys (and
+# backspace) itself, which would replace the selection-aware typing/backspace widgets below, so stop
+# it binding anything and call its widgets from those instead. Its fallback widgets are set to zle's
+# own, since mine (which would otherwise be picked up) call autopair's.
 AUTOPAIR_INHIBIT_INIT=1
 AUTOPAIR_SPC_WIDGET=self-insert
 AUTOPAIR_BKSPC_WIDGET=backward-delete-char
@@ -10,15 +11,16 @@ zle -N autopair-insert
 zle -N autopair-close
 zle -N autopair-delete
 
-# The shortcuts below make editing the current terminal command resemble the behaviour of non-terminal text editors.
-# They are coded based off either:
-#   - The exact key sequences Ghostty & VS Code send when pressing the shortcuts at the time of writing (so far, both
-#     always agree with each other, but may not work with other terminals/configs).
-#   - For key sequences intercepted by the app/terminal before reaching the command-line program, explicitly provided
-#     keybindings in VS Code's keybindings.json and Ghostty's config.ghostty
+# The shortcuts below make editing the current terminal command resemble the behaviour of
+# non-terminal text editors. They are coded based off either:
+#   - The exact key sequences Ghostty & VS Code send when pressing the shortcuts at the time of
+#     writing (so far, both always agree with each other, but may not work with other
+#     terminals/configs).
+#   - For key sequences intercepted by the app/terminal before reaching the command-line program,
+#     explicitly provided keybindings in VS Code's keybindings.json and Ghostty's config.ghostty
 
-# Do not consider '/' as part of a word (word splitting is not impacted). E.g. if command populated with
-# folder/subfolder/file123.txt, deleting word becomes folder/subfolder/.
+# Do not consider '/' as part of a word (word splitting is not impacted). E.g. if command populated
+# with folder/subfolder/file123.txt, deleting word becomes folder/subfolder/.
 WORDCHARS=${WORDCHARS//\//}
 
 # Shift+left: select previous character.
@@ -176,20 +178,23 @@ delete-selection-or-backspace() {
     delete-active-selection
     zle redisplay
   else
-    zle autopair-delete  # backward-delete-char, but also deletes the closing half of an empty pair, e.g. `"|"`.
+    # backward-delete-char, but also deletes the closing half of an empty pair, e.g. `"|"`.
+    zle autopair-delete
   fi
 }
 
 zle -N delete-selection-or-backspace
 bindkey '^?' delete-selection-or-backspace
 
-# Typing: delete selection if there is one, then insert the typed character (auto-paired, if it's a quote or bracket).
+# Typing: delete selection if there is one, then insert the typed character (auto-paired, if it's a
+# quote or bracket).
 self-insert-or-replace-selection() {
   if (( REGION_ACTIVE )); then
     delete-active-selection
   fi
   if [[ -n ${AUTOPAIR_PAIRS[$KEYS]} ]]; then
-    zle autopair-insert  # Opening character (quotes, brackets, and space, which pairs to { | } inside brackets)
+    # Opening character (quotes, brackets, and space, which pairs to { | } inside brackets)
+    zle autopair-insert
   elif (( ${${(v)AUTOPAIR_PAIRS}[(Ie)$KEYS]} )); then
     zle autopair-close  # Closing bracket
   else
@@ -270,7 +275,8 @@ end-of-line-cancel-selection() {
 zle -N end-of-line-cancel-selection
 bindkey $'^E' end-of-line-cancel-selection
 
-# Up: cancel any selection, then move up a line (or to the previous history entry if on the first line).
+# Up: cancel any selection, then move up a line (or to the previous history entry if on the first
+# line).
 up-cancel-selection() {
   REGION_ACTIVE=0
   zle up-line-or-history
@@ -280,7 +286,8 @@ zle -N up-cancel-selection
 bindkey $'\e[A' up-cancel-selection
 bindkey $'\eOA' up-cancel-selection
 
-# Down: cancel any selection, then move down a line (or to the next history entry if on the last line).
+# Down: cancel any selection, then move down a line (or to the next history entry if on the last
+# line).
 down-cancel-selection() {
   REGION_ACTIVE=0
   zle down-line-or-history
@@ -313,7 +320,8 @@ delete-backward-line() {
   local line_start=${BUFFER[1,$CURSOR]##*$'\n'}
   local count=${#line_start}
   if (( count > 0 )); then
-    # Computed before assigning BUFFER, since that clamps CURSOR to the new length if the cursor was at the end.
+    # Computed before assigning BUFFER, since that clamps CURSOR to the new length if the cursor was
+    # at the end.
     local target=$(( CURSOR - count ))
     BUFFER="${BUFFER[1,$target]}${BUFFER[$((CURSOR + 1)),-1]}"
     CURSOR=$target
@@ -323,8 +331,9 @@ delete-backward-line() {
 zle -N delete-backward-line
 bindkey $'^U' delete-backward-line
 
-# Cmd+c: copy active selection to clipboard. In Ghostty / VS Code, I actually only send if press cmd+shift+c, because
-# cmd+c is already used by them to mean copy TERMINAL's selection (e.g. following mouse drag) rather than ZSH's.
+# Cmd+c: copy active selection to clipboard. In Ghostty / VS Code, I actually only send if press
+# cmd+shift+c, because cmd+c is already used by them to mean copy TERMINAL's selection (e.g.
+# following mouse drag) rather than ZSH's.
 copy-selection-to-clipboard() {
   if (( REGION_ACTIVE )); then
     local start=$MARK
@@ -366,15 +375,15 @@ cut-selection-to-clipboard() {
 zle -N cut-selection-to-clipboard
 bindkey $'\e[120;9u' cut-selection-to-clipboard
 
-# Cmd+e: edit the command line in $EDITOR. Zsh's temp file ends in .zsh, so Vim highlights it as zsh. 
-# Saving and quitting puts the edited text back on the command line, without running it. 
-# With a selection active, only the selection is edited.
-# Vim then colours it exactly as the command line is coloured (see ~/.vim/plugin/zsh-command-line.vim), given this
-# shell's context in $ZSH_HIGHLIGHT_CONTEXT. Vim starts in normal mode at the cursor (zsh's edit-command-line puts it
+# Cmd+e: edit the command line in $EDITOR. Zsh's temp file ends in .zsh, so Vim highlights it as
+# zsh. Saving and quitting puts the edited text back on the command line, without running it. With a
+# selection active, only the selection is edited. Vim then colours it exactly as the command line is
+# coloured (see ~/.vim/plugin/zsh-command-line.vim), given this shell's context in
+# $ZSH_HIGHLIGHT_CONTEXT. Vim starts in normal mode at the cursor (zsh's edit-command-line puts it
 # there), or in insert mode if the command line is empty (see ~/.vim/plugin/insert-when-empty.vim).
 #
-# Vim leaves the terminal's default cursor shape (a block in Ghostty), so put back the line the prompt has (as in
-# _vscode_reset_cursor_precmd in ~/.zshrc).
+# Vim leaves the terminal's default cursor shape (a block in Ghostty), so put back the line the
+# prompt has (as in _vscode_reset_cursor_precmd in ~/.zshrc).
 autoload -Uz edit-command-line
 edit-command-line-highlighted() {
   local REPLY

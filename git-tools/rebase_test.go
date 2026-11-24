@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// explain returns the error for doing what to the entry with the given hash, which has left p as it is, or "" if p
-// works.
+// explain returns the error for doing what to the entry with the given hash, which has left p as it
+// is, or "" if p works.
 func explain(p *plan, what, hash string) string {
 	if c := p.check(); c != nil {
 		return p.explain(*c, what, hash, strings.TrimPrefix(hash, "h"))
@@ -16,7 +16,8 @@ func explain(p *plan, what, hash string) string {
 	return ""
 }
 
-// expect fails t unless doing what to the entry with the given hash, which has left p as it is, gives the error want.
+// expect fails t unless doing what to the entry with the given hash, which has left p as it is,
+// gives the error want.
 func expect(t *testing.T, p *plan, what, hash, want string) {
 	t.Helper()
 	if got := explain(p, what, hash); got != want {
@@ -24,7 +25,8 @@ func expect(t *testing.T, p *plan, what, hash, want string) {
 	}
 }
 
-// newPlan returns a plan of commits named by subjects, newest first, each with a hash of "h" + its subject.
+// newPlan returns a plan of commits named by subjects, newest first, each with a hash of "h" + its
+// subject.
 func newPlan(complete bool, subjects ...string) *plan {
 	p := &plan{complete: complete}
 	var commits []commit
@@ -49,8 +51,8 @@ func TestSizeAndCutoff(t *testing.T) {
 		t.Fatalf("cutoff %q, want hb", cutoff)
 	}
 
-	// Moving e down below b covers all of e..b, and unmarking c then mustn't shrink the rebase past the moved commit,
-	// or it would lose commits.
+	// Moving e down below b covers all of e..b, and unmarking c then mustn't shrink the rebase past
+	// the moved commit, or it would lose commits.
 	p.swap(0, 1)
 	p.swap(1, 2)
 	p.swap(2, 3)
@@ -72,7 +74,8 @@ func TestSizeAndCutoff(t *testing.T) {
 }
 
 func TestSizeIncludesFoldTarget(t *testing.T) {
-	// Moving the fix d down to just above b and marking it fixup folds it into b, so b must be in the rebase too.
+	// Moving the fix d down to just above b and marking it fixup folds it into b, so b must be in
+	// the rebase too.
 	p := newPlan(false, "d", "c", "b", "a")
 	p.entries[0].action = "fixup"
 	p.swap(0, 1)
@@ -127,7 +130,8 @@ func TestBaseAndCutoff(t *testing.T) {
 	if n := p.size(); n != 2 {
 		t.Fatalf("size with a cutoff %d, want 2", n)
 	}
-	// Each error starts from the key pressed, whether it marked the commit or set the cutoff above it.
+	// Each error starts from the key pressed, whether it marked the commit or set the cutoff above
+	// it.
 	expect(t, p, "reword", "hb", "can't reword b while it's below the cutoff c")
 	expect(t, p, "cutoff", "hc", "can't make c the cutoff while b below it is marked")
 	p.entries[3].action = ""
@@ -169,7 +173,8 @@ func TestSetBaseAndCutoff(t *testing.T) {
 	if n := p.size(); p.cutoff != "" || n != 1 {
 		t.Fatalf("base above the cutoff left cutoff %q, size %d", p.cutoff, n)
 	}
-	// Commits picked only because they were in the rebase drop out of it, but one marked with pick keeps it there.
+	// Commits picked only because they were in the rebase drop out of it, but one marked with pick
+	// keeps it there.
 	p.setBase(commit{hash: "hb", short: "b"}, 3)
 	p.entries[2].action = "pick"
 	p.setBase(d, 1)
@@ -211,7 +216,8 @@ func TestSetBaseAndCutoff(t *testing.T) {
 		t.Fatalf("cutoff below the base left base %q, size %d", p.base.hash, n)
 	}
 
-	// But a base below the cutoff, or on another branch, moves the rebase onto it, keeping the cutoff.
+	// But a base below the cutoff, or on another branch, moves the rebase onto it, keeping the
+	// cutoff.
 	p.setBase(commit{hash: "ha", short: "a"}, 4)
 	if size := p.size(); p.cutoff != "hb" || size != 3 || !p.moves(size) {
 		t.Fatalf("base below the cutoff left cutoff %q, size %d, moves %v", p.cutoff, size, p.moves(size))
@@ -261,7 +267,8 @@ func TestTodoErrors(t *testing.T) {
 }
 
 func TestMergeErrors(t *testing.T) {
-	// Whatever brings the merge commit b into the rebase is refused, rather than leaving it to the todo list.
+	// Whatever brings the merge commit b into the rebase is refused, rather than leaving it to the
+	// todo list.
 	p := newPlan(false, "c", "b", "a")
 	p.entries[1].parents = 2
 	p.entries[1].action = "pick"
@@ -301,8 +308,8 @@ func TestRebased(t *testing.T) {
 	}
 }
 
-// newRepo changes to a new repository for the rest of the test, with topic (checked out) branching off feature, which
-// branches off main, and main moved on since.
+// newRepo changes to a new repository for the rest of the test, with topic (checked out) branching
+// off feature, which branches off main, and main moved on since.
 func newRepo(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -349,7 +356,8 @@ func TestParseArgs(t *testing.T) {
 	}
 }
 
-// TestPreset checks the base and cutoff that `git rebase` arguments start the list off with, in a real repository.
+// TestPreset checks the base and cutoff that `git rebase` arguments start the list off with, in a
+// real repository.
 func TestPreset(t *testing.T) {
 	newRepo(t)
 	orphan, err := git("commit-tree", "-m", "orphan", "HEAD^{tree}")
@@ -461,8 +469,8 @@ func TestPreview(t *testing.T) {
 		}
 	}
 
-	// A commit that another branch still has isn't lost, nor are the ones below it, even once moved. Stopping at "add
-	// parser" leaves it to feature alone.
+	// A commit that another branch still has isn't lost, nor are the ones below it, even once
+	// moved. Stopping at "add parser" leaves it to feature alone.
 	if _, err := git("branch", "keep", p.entries[1].hash); err != nil {
 		t.Fatal(err)
 	}
@@ -487,7 +495,8 @@ func TestPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The order of commits on different branches depends on their times, which are all within the same second.
+	// The order of commits on different branches depends on their times, which are all within the
+	// same second.
 	lines := strings.Split(describe(rows), "\n")
 	slices.Sort(lines)
 	got := strings.TrimLeft(strings.Join(lines, "\n"), "\n")
@@ -514,7 +523,8 @@ func TestPreview(t *testing.T) {
 		}
 	}
 
-	// Commits below the first change are kept as they are, like git does, so picking them all changes nothing.
+	// Commits below the first change are kept as they are, like git does, so picking them all
+	// changes nothing.
 	p.entries[1].action = ""
 	before, _, err := v.rows(p, pageSize)
 	if err != nil {
@@ -576,8 +586,8 @@ func TestFit(t *testing.T) {
 	}
 }
 
-// TestLineFull checks that a row filling the window isn't cleared after it's written, which would erase its last
-// character, as the cursor is still on it.
+// TestLineFull checks that a row filling the window isn't cleared after it's written, which would
+// erase its last character, as the cursor is still on it.
 func TestLineFull(t *testing.T) {
 	u := &ui{width: 5}
 	if got := u.line("hello", bg); strings.Contains(got, "\x1b[K") {
@@ -605,8 +615,10 @@ func TestFold(t *testing.T) {
 		{"", 4, []string{""}},
 		{"\x1b[1m\x1b[32m+abcdef\x1b[m tail", 4, // Colours carry onto the next row, until reset.
 			[]string{"\x1b[1m\x1b[32m+abc", "\x1b[1m\x1b[32mdef\x1b[m ", "\x1b[mtail"}},
-		{"日本語", 3, []string{"日", "本", "語"}}, // A wide character that doesn't fit goes onto the next row.
-		{"日本", 1, []string{""}},             // One too wide for any row cuts off the rest, rather than looping forever.
+		// A wide character that doesn't fit goes onto the next row.
+		{"日本語", 3, []string{"日", "本", "語"}},
+		// One too wide for any row cuts off the rest, rather than looping forever.
+		{"日本", 1, []string{""}},
 	}
 	for _, tt := range tests {
 		if got := fold(tt.in, tt.width); strings.Join(got, "|") != strings.Join(tt.want, "|") {
@@ -615,8 +627,8 @@ func TestFold(t *testing.T) {
 	}
 }
 
-// TestMarkOutside checks the error for marking a commit that isn't an entry, which points to the pick command for the
-// actions that would bring it in.
+// TestMarkOutside checks the error for marking a commit that isn't an entry, which points to the
+// pick command for the actions that would bring it in.
 func TestMarkOutside(t *testing.T) {
 	r := row{hash: "ha", short: "a", entry: -1}
 	hint := " (quit and run `pick` instead)"
@@ -637,8 +649,8 @@ func TestMarkOutside(t *testing.T) {
 	}
 }
 
-// TestCheckoutKeys checks that when checking out, the keys that arrange a rebase do nothing, and enter chooses the
-// cursor's commit.
+// TestCheckoutKeys checks that when checking out, the keys that arrange a rebase do nothing, and
+// enter chooses the cursor's commit.
 func TestCheckoutKeys(t *testing.T) {
 	u := &ui{p: &plan{complete: true}, checkout: true, width: 80, height: 24,
 		rows: []row{{hash: "ha", short: "a", entry: -1}, {graph: "|", entry: -1}, {hash: "hb", short: "b", entry: -1}},

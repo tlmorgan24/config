@@ -39,8 +39,8 @@ function activate(context) {
     vscode.commands.registerTextEditorCommand('wrapSelect.expand', expand),
     vscode.commands.registerTextEditorCommand('wrapSelect.shrink', shrink),
     vscode.window.onDidChangeTextEditorSelection(({ textEditor, selections }) => {
-      // Retain the initial cursor so Shrink can restore it, but discard the
-      // whole history as soon as a later selection collapses or is moved.
+      // Retain the initial cursor so Shrink can restore it, but discard the whole history as soon
+      // as a later selection collapses or is moved.
       const stack = history.get(textEditor);
       if (selections.every(s => s.isEmpty) || (stack && !same(stack[stack.length - 1], selections))) {
         history.delete(textEditor);

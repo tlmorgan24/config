@@ -49,8 +49,8 @@ func (s *Source) Flush() {
 }
 
 func (s *Source) Line(start, end int, prefix string, doc bool) {
-	// Compiler, formatter, analyzer and interpreter directives are executable
-	// configuration rather than prose, even when written as comments.
+	// Compiler, formatter, analyzer and interpreter directives are executable configuration rather
+	// than prose, even when written as comments.
 	content := strings.TrimSpace(strings.TrimPrefix(s.text[start:end], prefix))
 	for _, directive := range []string{"!", "+", "line ", "clang-format", "rustfmt", "NOLINT", "noinspection", "language=", "region", "endregion", "sourceMappingURL", "sourceURL"} {
 		if strings.HasPrefix(content, directive) {
@@ -60,16 +60,16 @@ func (s *Source) Line(start, end int, prefix string, doc bool) {
 	}
 	first, column := s.Position(start)
 	last, _ := s.Position(end)
-	// A line comment produced by a translated newline cannot be edited as a
-	// physical line comment. Its original spelling is retained verbatim.
+	// A line comment produced by a translated newline cannot be edited as a physical line comment.
+	// Its original spelling is retained verbatim.
 	if first != last || !strings.HasPrefix(s.text[start:end], prefix) {
 		s.Flush()
 		return
 	}
 	line := strings.TrimRight(s.lines[first], "\r\n")
-	// The shared renderer splits physical lines on LF. An isolated CR can
-	// terminate multiple lexer comments on that same renderer line; keep it
-	// verbatim instead of producing overlapping whole-line edits.
+	// The shared renderer splits physical lines on LF. An isolated CR can terminate multiple lexer
+	// comments on that same renderer line; keep it verbatim instead of producing overlapping
+	// whole-line edits.
 	if strings.ContainsRune(line, '\r') {
 		s.Flush()
 		return
@@ -137,8 +137,8 @@ func LineEnd(text string, i int) int {
 	return i
 }
 
-// BlockEnd recognizes nested delimiters where the language permits them. Nested
-// bodies are protected as a whole: they often contain commented-out source.
+// BlockEnd recognizes nested delimiters where the language permits them. Nested bodies are
+// protected as a whole: they often contain commented-out source.
 func BlockEnd(text string, i int, nested bool) (end int, closed, nesting bool) {
 	depth := 1
 	for j := i + 2; j+1 < len(text); j++ {

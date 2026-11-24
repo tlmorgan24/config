@@ -28,8 +28,8 @@ function runFormatter(document, language, options) {
         resolve(stdout);
       }
     });
-    // A formatter that exits before consuming stdin reports its useful error via
-    // execFile's callback; don't let a subsequent EPIPE crash the extension host.
+    // A formatter that exits before consuming stdin reports its useful error via execFile's
+    // callback; don't let a subsequent EPIPE crash the extension host.
     command.stdin.on("error", () => {});
     command.stdin.end(document.getText());
   });

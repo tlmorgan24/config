@@ -2,9 +2,9 @@ package scanning
 
 import "strings"
 
-// Splice removes escaped line endings before lexing, preserving original byte
-// positions and protecting affected physical lines. A language may supply raw
-// literal and numeric separator rules to suspend splicing within raw literals.
+// Splice removes escaped line endings before lexing, preserving original byte positions and
+// protecting affected physical lines. A language may supply raw literal and numeric separator rules
+// to suspend splicing within raw literals.
 func Splice(text string, rawLiteral func(text string, i int, emitted string) int, separator func(string) bool) Projection {
 	if !strings.Contains(text, "\\") {
 		return Projection{Text: text}

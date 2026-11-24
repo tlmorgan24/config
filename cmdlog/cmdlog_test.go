@@ -134,7 +134,8 @@ func TestHighlighterFailures(t *testing.T) {
 }
 
 func TestSuspended(t *testing.T) {
-	stopped := 128 + int64(syscall.SIGTSTP) // What zsh gives a command suspended with ctrl+z (146 on macOS)
+	// What zsh gives a command suspended with ctrl+z (146 on macOS)
+	stopped := 128 + int64(syscall.SIGTSTP)
 	for status, want := range map[int64]bool{stopped: true, 0: false, 1: false, 130: false, 137: false} {
 		if got := suspended(status); got != want {
 			t.Errorf("status %d: got %v", status, got)

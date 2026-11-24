@@ -263,7 +263,8 @@ print -r -- "$LBUFFER"
         self.wait_for(0)
         self.request("trigger(ctrl-i)")
         self.wait_for(1)
-        os.write(self.master, b"\x12")  # The binding uses FZF_KEY to distinguish Ctrl+r from Ctrl+t.
+        # The binding uses FZF_KEY to distinguish Ctrl+r from Ctrl+t.
+        os.write(self.master, b"\x12")
         self.wait_for(1)
         for mode in ["words", "phrase", "regex"]:
             self.request("trigger(ctrl-s)")

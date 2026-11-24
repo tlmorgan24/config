@@ -3,9 +3,9 @@ const vscode = require("vscode");
 let services;
 function configure(value) { services = value; }
 
-// Untouched markerless items and indentation after a colon get temporary
-// Enter/Backspace behavior. Document versions also invalidate edits undone back
-// to the same text; selection events invalidate moving away and returning.
+// Untouched markerless items and indentation after a colon get temporary Enter/Backspace behavior.
+// Document versions also invalidate edits undone back to the same text; selection events invalidate
+// moving away and returning.
 let emptyItem;
 function clearEmptyItem() { emptyItem = null; }
 function freshEmptyItem(editor, position) {
@@ -39,11 +39,10 @@ async function prepare(editor) {
   };
 }
 
-// Recognises `-`, `*`, `(1)`, `1)` and `1.`, followed by whitespace and text or
-// by nothing (a bare marker). `marker` includes all whitespace after the
-// marker, so its length gives the source offset to the text, not its display
-// width when tabs are present. `empty`
-// is true if there is no text after the marker.
+// Recognises `-`, `*`, `(1)`, `1)` and `1.`, followed by whitespace and text or by nothing (a bare
+// marker). `marker` includes all whitespace after the marker, so its length gives the source offset
+// to the text, not its display width when tabs are present. `empty` is true if there is no text
+// after the marker.
 function bulletMarker(content) {
   const trimmed = content.trimStart();
   let match = trimmed.match(/^([-*])(\s+|$)/);
@@ -101,8 +100,8 @@ function bulletContext(document, lineNumber) {
   return parseCommentLine(document, lineNumber)?.context || null;
 }
 
-// Only whitespace, comment prefixes, and numeric markers are measured here.
-// Source edit positions still use UTF-16 offsets; alignment uses visual columns.
+// Only whitespace, comment prefixes, and numeric markers are measured here. Source edit positions
+// still use UTF-16 offsets; alignment uses visual columns.
 function columnAfter(document, text, column = 0) {
   const tabWidth = document.analysis.tabWidth || 4;
   for (const character of text) {
@@ -116,8 +115,8 @@ function separatorLevel(document, comment, separator = comment.separator) {
   return columnAfter(document, separator, start) - start;
 }
 
-// Capture the enclosing columns before edits remove the marker or its context.
-// Keep source whitespace (including tabs) while comparing visual columns.
+// Capture the enclosing columns before edits remove the marker or its context. Keep source
+// whitespace (including tabs) while comparing visual columns.
 function indentationStops(document, comment, context, initial = []) {
   const candidates = [...initial];
   let root;
@@ -157,8 +156,8 @@ function resizedSeparator(document, comment, targetLevel) {
   return separator + " ".repeat(start + targetLevel - column);
 }
 
-// Whether the given line is a (non-bullet) continuation line of a bullet whose
-// text starts at textLevel.
+// Whether the given line is a (non-bullet) continuation line of a bullet whose text starts at
+// textLevel.
 function continuesBullet(document, lineNumber, prefix, indentation, textLevel) {
   if (lineNumber >= document.lineCount) {
     return false;
@@ -173,8 +172,8 @@ function continuesBullet(document, lineNumber, prefix, indentation, textLevel) {
   );
 }
 
-// When a bullet's marker changes width (e.g. 9. -> 10.), the text moves, and
-// the continuation lines below it must move too or they stop being part of it.
+// When a bullet's marker changes width (e.g. 9. -> 10.), the text moves, and the continuation lines
+// below it must move too or they stop being part of it.
 function shiftEdits(document, prefix, startLine, indentation, oldTextLevel, delta, alternateLevel = null) {
   const edits = [];
   for (let lineNumber = startLine; lineNumber < document.lineCount; lineNumber++) {
@@ -191,10 +190,9 @@ function shiftEdits(document, prefix, startLine, indentation, oldTextLevel, delt
   return edits;
 }
 
-// Numbers the later siblings of a numeric list consecutively, starting from
-// firstNumber. Nested (more indented) items and continuation lines are skipped,
-// blank comments do not end the list, and it stops at anything else at the
-// list's own indentation or less.
+// Numbers the later siblings of a numeric list consecutively, starting from firstNumber. Nested
+// (more indented) items and continuation lines are skipped, blank comments do not end the list, and
+// it stops at anything else at the list's own indentation or less.
 function renumberEdits(document, prefix, startLine, list, firstNumber) {
   const edits = [];
   let number = firstNumber;
@@ -238,8 +236,8 @@ function renumberEdits(document, prefix, startLine, list, firstNumber) {
   return edits;
 }
 
-// Reuse the first following paragraph's indentation if it is deeper than the
-// intro's text. Blank comments separate paragraphs without ending an intro.
+// Reuse the first following paragraph's indentation if it is deeper than the intro's text. Blank
+// comments separate paragraphs without ending an intro.
 function colonSeparator(document, lineNumber, prefix, comment, textSeparator) {
   for (let nextLine = lineNumber + 1; nextLine < document.lineCount; nextLine++) {
     const next = parseCommentLine(document, nextLine);
@@ -258,9 +256,9 @@ function colonSeparator(document, lineNumber, prefix, comment, textSeparator) {
   return textSeparator + " ".repeat(indentSize);
 }
 
-// Infer item spacing from the nearest preceding sibling, or the following
-// sibling for the first item. A gap after the intro alone is not evidence of
-// spacing between items; neither are blank paragraphs inside an item's body.
+// Infer item spacing from the nearest preceding sibling, or the following sibling for the first
+// item. A gap after the intro alone is not evidence of spacing between items; neither are blank
+// paragraphs inside an item's body.
 function ownLineSpacing(document, context) {
   const marker = parseCommentLine(document, context.line);
   const style = (item) => !item.bullet ? "word" : item.bullet.core.endsWith(":") ? ":" : "-";
@@ -345,18 +343,18 @@ function continuationFor(document, position) {
   const { bullet } = context;
   const numeric = bullet.number !== null ? bullet : null;
 
-  // Enter on an empty bullet exits one list level. planEnter resumes its
-  // enclosing list if there is one; the first Backspace removes the marker.
+  // Enter on an empty bullet exits one list level. planEnter resumes its enclosing list if there is
+  // one; the first Backspace removes the marker.
   if (context.direct && bullet.empty && !context.hasContent && atEnd) {
     return { continuation: null, emptyBullet: true, numericBullet: numeric, context };
   }
 
-  // Enter directly after a bare marker starts its content. After text, Enter
-  // starts a sibling instead, which takes ownership of remaining content below.
+  // Enter directly after a bare marker starts its content. After text, Enter starts a sibling
+  // instead, which takes ownership of remaining content below.
   if (atEnd && context.direct && bullet.empty && context.followedByContent) {
-    // A bare marker remembers its first content line's original indentation.
-    // Inserting new first content at another level would replace that accepted
-    // alternative and could orphan the existing lines at the original level.
+    // A bare marker remembers its first content line's original indentation. Inserting new first
+    // content at another level would replace that accepted alternative and could orphan the
+    // existing lines at the original level.
     return {
       continuation: start + context.altSeparator,
       numericBullet: null,
@@ -429,8 +427,8 @@ function planEnter(document, position, freshItem = false) {
   const edits = [{ start: at, end: at, text: `${spacing}${eol}${result.continuation}` }];
   if (result.numericBullet) {
     const bullet = result.numericBullet;
-    // Remaining content belongs to the new sibling, whether the cursor splits
-    // a line or sits at its end. Keep it aligned with the new marker's width.
+    // Remaining content belongs to the new sibling, whether the cursor splits a line or sits at its
+    // end. Keep it aligned with the new marker's width.
     const oldTextLevel = separatorLevel(document, comment, result.context.textSeparator);
     const delta = separatorLevel(document, comment, result.context.separator + nextNumericMarker(bullet.marker, bullet.number)) - oldTextLevel;
     if (delta !== 0 || result.context.altSeparator) {
@@ -457,8 +455,8 @@ function planEnter(document, position, freshItem = false) {
     emptyItem: Boolean(result.manualItem && atEnd) };
 }
 
-// Backspace removes an explicit marker, then follows the captured enclosing
-// columns while the blank line is untouched. Returns null for normal deletion.
+// Backspace removes an explicit marker, then follows the captured enclosing columns while the blank
+// line is untouched. Returns null for normal deletion.
 function planBackspace(document, position, freshItem = false, backspaceStops) {
   document = { ...document, region: parseCommentLine(document, position.line)?.region };
   const manual = freshItem && emptyManualItem(document, position);
@@ -507,8 +505,8 @@ function planBackspace(document, position, freshItem = false, backspaceStops) {
       .filter((separator) => separatorLevel(document, comment, separator) < separatorLevel(document, comment)) : undefined };
 }
 
-// Tab at the content start moves the marker, preserving the comment prefix,
-// existing whitespace, marker style, and any text following the cursor.
+// Tab at the content start moves the marker, preserving the comment prefix, existing whitespace,
+// marker style, and any text following the cursor.
 function planTab(document, position) {
   const comment = parseCommentLine(document, position.line);
   const bullet = comment && bulletMarker(comment.content);
@@ -562,8 +560,8 @@ async function applyActionPlan(editor, plan) {
 }
 
 async function continueComment() {
-  // Identify Enter explicitly: a paste can contain exactly the same newline
-  // and prefix, but should reflow immediately rather than protect a boundary.
+  // Identify Enter explicitly: a paste can contain exactly the same newline and prefix, but should
+  // reflow immediately rather than protect a boundary.
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.selections.length !== 1 || editor.selection.isEmpty === false) {
     clearEmptyItem();
@@ -585,8 +583,8 @@ async function continueComment() {
     return vscode.commands.executeCommand("default:type", { text: "\n" });
   }
   const newline = plan.edits.find((edit) => /[\r\n]/.test(edit.text));
-  // Adding blank lines after an intro keeps its automatic indentation
-  // cancellable with Backspace, without treating the blank as a list item.
+  // Adding blank lines after an intro keeps its automatic indentation cancellable with Backspace,
+  // without treating the blank as a list item.
   if (newline && previous?.spacingAfterIntro) {
     plan.backspaceStops = previous.backspaceStops;
     plan.spacingAfterIntro = true;
@@ -699,8 +697,8 @@ function activate(context) {
     vscode.workspace.onDidChangeConfiguration(clearEmptyItem),
     { dispose: clearEmptyItem },
   );
-  // Key events may arrive while analysis is in flight. Plan each command only
-  // after the preceding one has applied, preserving repeated Enter/Backspace.
+  // Key events may arrive while analysis is in flight. Plan each command only after the preceding
+  // one has applied, preserving repeated Enter/Backspace.
   let pending = Promise.resolve();
   const serial = (action) => () => {
     const editor = vscode.window.activeTextEditor;

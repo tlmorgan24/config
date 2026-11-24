@@ -2,17 +2,18 @@
 # perlify-gen: expand `perl` command-line switches into a standalone script.
 #
 #   perlify-gen [--from TEXT] [--prelude CODE] -- PERL_ARGV...
-# Internal p options: --p-record-sep REGEX --p-field-sep REGEX [--p-chomp].
-# The record separator must decode to a fixed string; regex operations are rejected.
+# Internal p options: --p-record-sep REGEX --p-field-sep REGEX [--p-chomp]. The record separator
+# must decode to a fixed string; regex operations are rejected.
 #
-# PERL_ARGV is what you would have given to `perl`: switches, then -e code. Anything after the switches and code
-# (file operands) is ignored, since a script reads its files at runtime.
+# PERL_ARGV is what you would have given to `perl`: switches, then -e code. Anything after the
+# switches and code (file operands) is ignored, since a script reads its files at runtime.
 #
-# Expand switches into Perl's usual wrappers, then use PPI to lay out statements and expand postfix conditions.
-# Tokens such as strings and regexes retain their original spelling; the user's code is never executed to format it.
+# Expand switches into Perl's usual wrappers, then use PPI to lay out statements and expand postfix
+# conditions. Tokens such as strings and regexes retain their original spelling; the user's code is
+# never executed to format it.
 #
-# Switches supported: -n -p -a -F -l[oct] -0[oct|xHEX] -i[ext] -M -m -I -e -E -w. Anything else is an error rather than
-# a silently different script.
+# Switches supported: -n -p -a -F -l[oct] -0[oct|xHEX] -i[ext] -M -m -I -e -E -w. Anything else is
+# an error rather than a silently different script.
 use strict;
 use warnings;
 use PPI;
@@ -56,7 +57,7 @@ sub literal_separator {
     return $literal;
 }
 
-# --- perl-style switch parsing (a switch that takes a value uses up the rest of its bundle) -------------------------
+# --- perl-style switch parsing (a switch that takes a value uses up the rest of its bundle) -------
 my ($loop, $auto_l, $auto_a, $fs, $inplace, $warn, $feature) = ('', 0, 0, undef, undef, 0, 0);
 my ($rs, $ors) = ("\n", undef);    # $/ and $\ ; $rs undef means slurp
 my (@use, @lib, @code);
@@ -74,7 +75,8 @@ while (@ARGV && $ARGV[0] =~ /^-./) {
         elsif ($c eq 'l') {
             $b =~ s/^([0-7]*)//;
             $auto_l = 1;
-            $ors = length $1 ? chr oct $1 : $rs;            # bare -l copies $/ *as it is at this point in the switches*
+            # bare -l copies $/ *as it is at this point in the switches*
+            $ors = length $1 ? chr oct $1 : $rs;
         }
         elsif ($c eq '0') {
             $b =~ s/^(x[0-9a-fA-F]*|[0-7]*)//;
@@ -114,8 +116,8 @@ if (defined $p_rs) {
 }
 my $body = join "\n", @code;    # perl joins multiple -e pieces with newlines
 
-# Ignore comments and non-interpolating quotes when checking for field references. Keep splitting conservatively for
-# dynamic code/symbol lookups, which can use @F without mentioning it literally.
+# Ignore comments and non-interpolating quotes when checking for field references. Keep splitting
+# conservatively for dynamic code/symbol lookups, which can use @F without mentioning it literally.
 my $body_doc = PPI::Document->new(\$body);
 my $field_source = $body_doc ? join('', map {
     $_->isa('PPI::Token::Comment') || $_->isa('PPI::Token::Quote::Single') ||
@@ -137,8 +139,8 @@ return {
 };
 }
 
-# Expand only ordinary statements and flow-control statements. Declarations must keep their original scope, and
-# postfix loops (particularly do/while) have different semantics from block loops.
+# Expand only ordinary statements and flow-control statements. Declarations must keep their original
+# scope, and postfix loops (particularly do/while) have different semantics from block loops.
 sub expand_conditions {
     my ($node) = @_;
     for my $child ($node->children) {
@@ -173,8 +175,9 @@ sub expand_conditions {
     }
 }
 
-# Whitespace is changed at statement boundaries, never inside a literal, regex or heredoc. Parentheses (including
-# C-style for headers) retain their semicolons and layout. A PPI Block following a cast is a dereference, not code.
+# Whitespace is changed at statement boundaries, never inside a literal, regex or heredoc.
+# Parentheses (including C-style for headers) retain their semicolons and layout. A PPI Block
+# following a cast is a dereference, not code.
 sub layout {
     my ($node, $depth) = @_;
     my $block = $node->isa('PPI::Structure::Block') &&
@@ -212,7 +215,7 @@ sub layout {
     }
 }
 
-# --- quoting helpers ------------------------------------------------------------------------------------------------
+# --- quoting helpers ------------------------------------------------------------------------------
 sub dq {    # double-quoted perl string literal
     my $s = shift;
     $s =~ s/([\\"\$\@])/\\$1/g;
@@ -221,7 +224,8 @@ sub dq {    # double-quoted perl string literal
 }
 sub sq {    # single-quoted perl string literal
     my $s = shift;
-    $s =~ s/([\\'])/\\$1/g if $s =~ /\\\\|'|\\\z/;    # only when a backslash run or quote would be misread
+    # only when a backslash run or quote would be misread
+    $s =~ s/([\\'])/\\$1/g if $s =~ /\\\\|'|\\\z/;
     "'$s'";
 }
 sub rs_stmt {
@@ -229,7 +233,7 @@ sub rs_stmt {
     defined $v ? "$var = " . dq($v) . ";" : "undef $var;";
 }
 
-# --- assemble -------------------------------------------------------------------------------------------------------
+# --- assemble -------------------------------------------------------------------------------------
 sub single_script {
 my $stage = shift;
 my ($from, $prelude, $p_rs, $p_chomp, $loop, $auto_l, $auto_a, $fs, $inplace, $warn, $feature, $rs, $ors, $body) =
@@ -277,7 +281,8 @@ push @out, '';
 if (defined $p_rs && defined $inplace) {
     (my $separator = $p_rs) =~ s{^/(.*)/$}{$1}s;
     if ($separator =~ /[][\\^\$.|?*+(){}]/) {
-        # p's regex reader starts its in-place replacement only when it yields a record. Empty files are untouched.
+        # p's regex reader starts its in-place replacement only when it yields a record. Empty files
+        # are untouched.
         push @out, '# Empty files produce no records in p\'s regex reader, so leave them untouched.',
             'if (@ARGV) {', '    @ARGV = grep { !-f $_ || -s _ || !-r _ } @ARGV;',
             '    exit 0 unless @ARGV;', '}';
@@ -298,9 +303,9 @@ if ($loop) {
     }
     push @out, '    chomp;'                           if $auto_l;
     push @out, "    our \@F = split $split;"         if $auto_a;
-    # Single-line code is indented; multi-line code is pasted untouched, since re-indenting could change the contents
-    # of a heredoc or multi-line string.
-    # A closing `;` is added to a single line only when it cannot end up inside a trailing comment.
+    # Single-line code is indented; multi-line code is pasted untouched, since re-indenting could
+    # change the contents of a heredoc or multi-line string. A closing `;` is added to a single line
+    # only when it cannot end up inside a trailing comment.
     my $one = $body =~ /\n/ ? $body : "    $body" . ($body =~ /[;}#]\s*$|#/ ? '' : ';');
     push @out, $one;
     push @out, $loop eq 'p'

@@ -12,8 +12,8 @@ func sqlRegionsPostgres(source []byte) []cf.Region { return sqlScanRegions(sourc
 func sqlRegionsMySQL(source []byte) []cf.Region    { return sqlScanRegions(source, "mysql") }
 func sqlRegionsTSQL(source []byte) []cf.Region     { return sqlScanRegions(source, "tsql") }
 
-// sqlScanRegions keeps dialect differences explicit. sql is standard-style SQL; postgres,
-// mysql and tsql add their respective quoting and comment conventions.
+// sqlScanRegions keeps dialect differences explicit. sql is standard-style SQL; postgres, mysql and
+// tsql add their respective quoting and comment conventions.
 func sqlScanRegions(input []byte, dialect string) []cf.Region {
 	text := string(input)
 	out := scan.NewSource(text)

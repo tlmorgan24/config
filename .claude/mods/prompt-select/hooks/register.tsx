@@ -1,39 +1,44 @@
 import type { EngineInterface, PromptDecoration, Register, UiCopyArgs } from 'claude-code'
 
-// Select text in the prompt box like in a GUI text editor (and my zsh). Shift with any cursor move (arrows,
-// Option+arrows, Cmd+arrows) selects from where the cursor was, and a move without Shift drops the selection
-// (Left/Right collapsing it to its left/right edge). Typing, pasting, Backspace and Delete replace the selection. Cmd+X
-// cuts the selection and Cmd+Shift+C copies it (or, with nothing selected in the prompt box, what is selected with the
-// mouse). Cmd+Up/Down move to the start/end of the whole prompt, and Cmd+Shift+Up/Down select to there (the cursor
-// staying at the far end for Cmd+Shift+Up, see `moveToEdge`).
+// Select text in the prompt box like in a GUI text editor (and my zsh). Shift with any cursor move
+// (arrows, Option+arrows, Cmd+arrows) selects from where the cursor was, and a move without Shift
+// drops the selection (Left/Right collapsing it to its left/right edge). Typing, pasting, Backspace
+// and Delete replace the selection. Cmd+X cuts the selection and Cmd+Shift+C copies it (or, with
+// nothing selected in the prompt box, what is selected with the mouse). Cmd+Up/Down move to the
+// start/end of the whole prompt, and Cmd+Shift+Up/Down select to there (the cursor staying at the
+// far end for Cmd+Shift+Up, see `moveToEdge`).
 //
-// Cmd+X, Cmd+Shift+C and Cmd+(Shift+)Up/Down reach the mod through hidden buttons naming otherwise unused Claude Code
-// actions that keybindings.json binds to them, which also keeps Cmd+X and Cmd+Shift+C from typing a letter when there
-// is nothing to cut or copy.
+// Cmd+X, Cmd+Shift+C and Cmd+(Shift+)Up/Down reach the mod through hidden buttons naming otherwise
+// unused Claude Code actions that keybindings.json binds to them, which also keeps Cmd+X and
+// Cmd+Shift+C from typing a letter when there is nothing to cut or copy.
 
 const NAME = 'prompt-select'
 
 const SELECTED_BACKGROUND = '#585b70'  // Catppuccin Mocha surface2
 
-// Backspace at the very start of the box deletes nothing, so Claude Code raises no edit for it. While a leftward
-// selection reaches the start, the box therefore starts with this invisible pad, giving Backspace something to delete
-// (and the mod an edit to see). The pad goes as soon as the selection no longer reaches the start.
+// Backspace at the very start of the box deletes nothing, so Claude Code raises no edit for it.
+// While a leftward selection reaches the start, the box therefore starts with this invisible pad,
+// giving Backspace something to delete (and the mod an edit to see). The pad goes as soon as the
+// selection no longer reaches the start.
 //
-// Likewise, Right or Delete at the very end raises no edit, so while a rightward selection reaches the end, the box
-// ends with `TAIL`. A fill drops the zero-width pad, so the tail is a no-break space instead, invisible at the end.
+// Likewise, Right or Delete at the very end raises no edit, so while a rightward selection reaches
+// the end, the box ends with `TAIL`. A fill drops the zero-width pad, so the tail is a no-break
+// space instead, invisible at the end.
 const PAD = '​'
 const TAIL = '\u00a0'
 
 type Surface = UiCopyArgs['surface']
 
-let anchor: number | null = null  // Where the selection started (pad included), the cursor being its other end
+// Where the selection started (pad included), the cursor being its other end
+let anchor: number | null = null
 let isPadded = false  // Whether the box starts with `PAD`
 let isTailed = false  // Whether the box ends with `TAIL`
 let lastCursor: number | null = null  // Where the cursor was when the mod last saw it
 let isPainted = false  // Whether `moveToEdge` painted a selection with `$.prompt.paint`
 
-// Clear what `moveToEdge` painted. Unlike the decorations an edit answers with, a paint stays through later edits while
-// any plugin hooks them, so it would otherwise keep showing a selection that has since changed or gone.
+// Clear what `moveToEdge` painted. Unlike the decorations an edit answers with, a paint stays
+// through later edits while any plugin hooks them, so it would otherwise keep showing a selection
+// that has since changed or gone.
 async function clearPaint($: EngineInterface) {
   if (isPainted) {
     isPainted = false
@@ -64,7 +69,8 @@ const needsTail = (text: string, cursor: number) => anchor !== null && anchor < 
 const range = (cursor: number): [number, number] =>
   anchor === null ? [cursor, cursor] : [Math.min(anchor, cursor), Math.max(anchor, cursor)]
 
-// Find where removing the selection [start, end) should start from, the pad going with a selection right after it.
+// Find where removing the selection [start, end) should start from, the pad going with a selection
+// right after it.
 const removalStart = (text: string, start: number, isPadPresent: boolean) =>
   isPadPresent && start === 1 && text.startsWith(PAD) ? 0 : start
 
@@ -77,10 +83,11 @@ function countCharacters(text: string): number {
   }
 }
 
-// Cmd+Left/Right reach Claude Code as Ctrl+A/E (Ghostty's defaults), moving to the start/end of the line between
-// newlines, but Cmd+Shift+Left/Right reach it as themselves, moving to the start/end of the line as wrapped on screen.
-// Make the latter match the former (as in my zsh). The mod sees Cmd+Shift+Left as plain Shift+Left, so tell them apart
-// by the distance moved, as Shift+Left only ever moves one character.
+// Cmd+Left/Right reach Claude Code as Ctrl+A/E (Ghostty's defaults), moving to the start/end of the
+// line between newlines, but Cmd+Shift+Left/Right reach it as themselves, moving to the start/end
+// of the line as wrapped on screen. Make the latter match the former (as in my zsh). The mod sees
+// Cmd+Shift+Left as plain Shift+Left, so tell them apart by the distance moved, as Shift+Left only
+// ever moves one character.
 function toLineEdge(text: string, from: number, to: number, key: string | undefined): number {
   const moved = countCharacters(text.slice(Math.min(from, to), Math.max(from, to)))
   if ((key !== 'left' && key !== 'right') || moved <= 1) {
@@ -94,8 +101,8 @@ function toLineEdge(text: string, from: number, to: number, key: string | undefi
   return end === -1 ? text.length : end
 }
 
-// Paint the selection. Claude Code never paints the character under the cursor, so a leftward selection's first
-// character shows unpainted.
+// Paint the selection. Claude Code never paints the character under the cursor, so a leftward
+// selection's first character shows unpainted.
 function paint(cursor: number): PromptDecoration[] {
   const [start, end] = range(cursor)
 
@@ -137,9 +144,9 @@ async function copySelection($: EngineInterface, surface: Surface) {
   }
 }
 
-// Cmd+Up/Down: move to the start/end of the whole prompt, or with Shift, select to there. A fill can't add the pad, so
-// Cmd+Shift+Up instead selects from the start with the cursor left at the selection's far end, where Backspace still
-// raises an edit.
+// Cmd+Up/Down: move to the start/end of the whole prompt, or with Shift, select to there. A fill
+// can't add the pad, so Cmd+Shift+Up instead selects from the start with the cursor left at the
+// selection's far end, where Backspace still raises an edit.
 async function moveToEdge($: EngineInterface, isEnd: boolean, isSelecting: boolean) {
   const box = await $.prompt.read()
   const shift = isPadded && box.text.startsWith(PAD) ? 1 : 0
@@ -157,7 +164,8 @@ async function moveToEdge($: EngineInterface, isEnd: boolean, isSelecting: boole
   isPadded = false
   let filled
   if (shift === 1 || (wasTailed && !isTailing)) {
-    filled = await $.prompt.fill({ text: text + (isTailing ? TAIL : ''), cursor })  // A fill drops the pad.
+    // A fill drops the pad.
+    filled = await $.prompt.fill({ text: text + (isTailing ? TAIL : ''), cursor })
   } else if (isTailing && !wasTailed) {
     filled = await $.prompt.fill({ text: TAIL, mode: 'append', cursor })
   } else {
@@ -181,14 +189,15 @@ export const register: Register = on => {
     isPadded = false
     isTailed = false
     const done = <T extends { text: string; cursor: number }>(box: T): T => seen(untail(box, wasTailed))
-    // Drop the selection if the cursor moved without the mod seeing (e.g. a click), as it would otherwise reach
-    // somewhere the person never saw highlighted.
+    // Drop the selection if the cursor moved without the mod seeing (e.g. a click), as it would
+    // otherwise reach somewhere the person never saw highlighted.
     if (lastCursor !== null && e.cursor !== lastCursor) {
       anchor = null
     }
 
-    // Make Cmd+Backspace (Ctrl+U from Ghostty) delete back to the start of the line between newlines, as in my zsh
-    // (whether or not there is a selection), rather than to the start of the line as wrapped on screen.
+    // Make Cmd+Backspace (Ctrl+U from Ghostty) delete back to the start of the line between
+    // newlines, as in my zsh (whether or not there is a selection), rather than to the start of the
+    // line as wrapped on screen.
     if (k?.ctrl === true && k.key === 'u') {
       anchor = null
       const lineStart = e.text.lastIndexOf('\n', e.cursor - 1) + 1
@@ -199,9 +208,9 @@ export const register: Register = on => {
       return done(await next({ ...e, start: lineStart, end: e.cursor }))
     }
 
-    // Make typing, pasting, Backspace or Delete at the cursor replace the selection, if there is one. Other deletions
-    // (Option+Backspace, Ctrl+W, ...) ignore the selection, as in my zsh. Keys that arrive together (e.g. a held
-    // Backspace repeating) come as one edit without `key`.
+    // Make typing, pasting, Backspace or Delete at the cursor replace the selection, if there is
+    // one. Other deletions (Option+Backspace, Ctrl+W, ...) ignore the selection, as in my zsh. Keys
+    // that arrive together (e.g. a held Backspace repeating) come as one edit without `key`.
     if (e.inputText !== '' || e.start !== e.end) {
       const [start, end] = range(e.cursor)
       anchor = null
@@ -218,9 +227,9 @@ export const register: Register = on => {
       return done(r)
     }
 
-    // For a cursor move, drop the pad and tail (if any), then select from where the cursor was if Shift is held. Keys
-    // that arrive together (e.g. a held Shift+Left repeating) come as one edit without `key`, so keep selecting through
-    // those.
+    // For a cursor move, drop the pad and tail (if any), then select from where the cursor was if
+    // Shift is held. Keys that arrive together (e.g. a held Shift+Left repeating) come as one edit
+    // without `key`, so keep selecting through those.
     const r = await next(e)
     if (r.text !== e.text) {
       anchor = null
@@ -236,8 +245,8 @@ export const register: Register = on => {
     const isSelecting = k?.shift === true || (k === undefined && anchor !== null)
     const isCollapsing = (k?.key === 'left' || k?.key === 'right') && !k.shift && !k.meta && !k.ctrl && anchor !== null
     if (isCollapsing) {
-      // Left/Right with a selection: collapse it to its left/right edge (as in my zsh), rather than moving on from the
-      // cursor.
+      // Left/Right with a selection: collapse it to its left/right edge (as in my zsh), rather than
+      // moving on from the cursor.
       const [start, end] = range(e.cursor)
       cursor = (k.key === 'left' ? start : end) - shift
     }
@@ -252,15 +261,16 @@ export const register: Register = on => {
       text += TAIL
       isTailed = true
     }
-    const offset = (isPadded ? 1 : 0) - shift  // How far the box's text moved, for other plugins' decorations
+    // How far the box's text moved, for other plugins' decorations
+    const offset = (isPadded ? 1 : 0) - shift
     const others = (r.decorations ?? []).map(d => ({ ...d, start: d.start + offset, end: d.end + offset }))
 
     return seen({ ...r, text, cursor, decorations: [...others, ...paint(cursor)] })
   })
 
-  // Drop the selection when the box changes some other way (history, a clear, a submit, another plugin's fill), but not
-  // for this mod's own fills. An undo can bring back a text with the pad or tail, so treat it as padded or tailed,
-  // which drops them at the next key (or submit).
+  // Drop the selection when the box changes some other way (history, a clear, a submit, another
+  // plugin's fill), but not for this mod's own fills. An undo can bring back a text with the pad or
+  // tail, so treat it as padded or tailed, which drops them at the next key (or submit).
   on('prompt.change', async ($, e, next) => {
     lastCursor = e.cursor
     if (e.origin.kind !== 'plugin' || e.origin.name !== NAME) {
@@ -288,7 +298,8 @@ export const register: Register = on => {
     return text === e.text ? next(e) : next({ ...e, text })
   })
 
-  // Mount the (hidden) buttons carrying the keys, after whatever else is drawn above the prompt box.
+  // Mount the (hidden) buttons carrying the keys, after whatever else is drawn above the prompt
+  // box.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const below = await next(e)
     if (e.props.hasSurvey) {

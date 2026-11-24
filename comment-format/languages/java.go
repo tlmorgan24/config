@@ -30,8 +30,8 @@ func javaTripleJava(text string, i int) int {
 	return len(text)
 }
 
-// Unicode escapes are translated before Java recognizes comments and literals.
-// Protect affected physical lines; all output positions refer to original text.
+// Unicode escapes are translated before Java recognizes comments and literals. Protect affected
+// physical lines; all output positions refer to original text.
 func javaTranslate(text string) scan.Projection {
 	if !strings.Contains(text, "\\") {
 		return scan.Projection{Text: text}

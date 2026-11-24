@@ -1,9 +1,10 @@
 #!/usr/bin/env zsh
-# Differential tests: run each command for real and via its generated script on the same input, then compare stdout,
-# exit status and every file left in the working directory (which covers -i).
+# Differential tests: run each command for real and via its generated script on the same input, then
+# compare stdout, exit status and every file left in the working directory (which covers -i).
 #
 #   perlify-test            run the built-in cases
-#   perlify-test 'CMD' ...  run just these commands (file operand is appended; each also run reading stdin)
+#   perlify-test 'CMD' ...  run just these commands (file operand is appended; each also run reading
+#                           stdin)
 #
 # Needs p's definition (with _p_parse) in P_FILE, default ../p.zsh.
 here=${${(%):-%x}:A:h}
@@ -293,7 +294,8 @@ for c in $cases; do
   done
 done
 
-# Exercise stdin separately from the generated script's runtime input. These commands must survive literally.
+# Exercise stdin separately from the generated script's runtime input. These commands must survive
+# literally.
 check_stdin_interface() {
   local command expected actual dest=$tmp/from-stdin.pl
   command=$(cat <<'EOF'
@@ -392,7 +394,8 @@ else
   (( fail++ ))
 fi
 
-# Use a subshell so these aliases and probe translators cannot affect the differential cases or the caller.
+# Use a subshell so these aliases and probe translators cannot affect the differential cases or the
+# caller.
 check_alias_expansion() (
   local -a observed
   _perlify_ggrep() { observed=(ggrep "$@"); PL_GEN=(-- -e 'print "translated\n"') }
@@ -417,7 +420,8 @@ check_alias_expansion() (
   [[ ${(j:,:)observed} == 'grep,foo' ]] || return 1
   perlify - "'grep' foo" > $tmp/alias.pl || return 1
   [[ ${(j:,:)observed} == 'grep,foo' ]] || return 1
-  # A trailing blank allows the following word to be expanded; global aliases also expand in arguments.
+  # A trailing blank allows the following word to be expanded; global aliases also expand in
+  # arguments.
   builtin alias '_pl_test_space=rg ' '_pl_test_pattern=needle'
   perlify - '_pl_test_space _pl_test_pattern' > $tmp/alias.pl || return 1
   [[ ${(j:,:)observed} == 'rg,-P,needle' ]] || return 1
