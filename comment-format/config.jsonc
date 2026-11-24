@@ -1,0 +1,55 @@
+{
+  // Shared defaults; each language can override these settings.
+  "defaults": {
+    "width": 100, // Width (in characters) at which wrapping occurs
+    "tabWidth": 4, // Distance between tab stops in columns; VS Code's editor tab size takes priority
+    "minColWidth": 30, // Formatter will never wrap a table column to a width shorter than this (preferring to go beyond "width")
+    "blockComments": true, // Format and edit block comments where supported; languages can opt out
+    "tableGap": 2 // Number of spaces to render between a table column's widest item and the next column (must be >=2)
+  },
+  // The single language registry for formatting, live reflow, and actions.
+  // Select a scanner family and documentCommand executable for each VS Code language ID.
+  // If another extension sets the default formatter, override with "editor.defaultFormatter": "tlmorgan24.comment-format"
+  // in that language's VS Code settings.json block (e.g. "[go]").
+  "languages": {
+    "go": {
+      "scanner": "go",
+      "documentCommand": "go-format",
+      "args": [
+        "--base-formatter=gofmt"
+      ]
+    },
+    "shellscript": {
+      "scanner": "shell",
+      "documentCommand": "comment-format"
+    },
+    "python": {
+      "scanner": "python",
+      "documentCommand": "comment-format"
+    },
+    "javascript": {
+      "scanner": "javascript",
+      "documentCommand": "comment-format"
+    },
+    "javascriptreact": {
+      "scanner": "jsx",
+      "documentCommand": "comment-format"
+    },
+    "typescript": {
+      "scanner": "javascript",
+      "documentCommand": "comment-format"
+    },
+    "typescriptreact": {
+      "scanner": "jsx",
+      "documentCommand": "comment-format"
+    },
+    "json": {
+      "scanner": "javascript",
+      "documentCommand": "comment-format"
+    },
+    "jsonc": {
+      "scanner": "javascript",
+      "documentCommand": "comment-format"
+    }
+  }
+}

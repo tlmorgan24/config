@@ -197,6 +197,10 @@
   "editor.insertSpaces": true, // By default, insert spaces when tab is pressed (language-specific overrides specified below)
   "editor.tabSize": 4,  // Default number of spaces (language-specific overrides specified below)
 
+  // Live formatting (only takes effect for languages supported by my comment-format tool).
+  "commentFormat.liveReflow": true,
+  "commentFormat.actions": true,
+
   // Go
   // Semantic highlighting from the language server, rather than simple regex-based textmate, so that e.g.
   // parameters stay maroon italic inside the function body, not just in the declaration (as Pylance does for Python).
@@ -210,17 +214,17 @@
     "editor.insertSpaces": false, // Go prefers tabs over spaces
     // Go extension sets the Go formatter to the extension's own default. Override to instead
     // use my custom extension which wraps comments, then runs golines with gofmt.
-    "editor.defaultFormatter": "tlmorgan24.comment-wrap",
+    "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
 
   "[python]": {
-    "editor.defaultFormatter": "tlmorgan24.comment-wrap",
+    "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
   "[shellscript]": {  // E.g. bash (see files.associations)
     "editor.tabSize": 2,
-    "editor.defaultFormatter": "tlmorgan24.comment-wrap",
+    "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
   "[html]": {
@@ -231,12 +235,12 @@
   },
   "[json]": {
     "editor.tabSize": 2,
-    "editor.defaultFormatter": "tlmorgan24.comment-wrap",
+    "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
   "[jsonc]": {  // JSON with comments (this settings.json file is actually JSONC, hence why I can comment!).
     "editor.tabSize": 2,
-    "editor.defaultFormatter": "tlmorgan24.comment-wrap",
+    "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
   "[yaml]": {
@@ -250,22 +254,22 @@
   },
   "[javascript]": {
     "editor.tabSize": 2,
-    "editor.defaultFormatter": "tlmorgan24.comment-wrap",
+    "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
   "[javascriptreact]": {
     "editor.tabSize": 2,
-    "editor.defaultFormatter": "tlmorgan24.comment-wrap",
+    "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
   "[typescript]": {
     "editor.tabSize": 2,
-    "editor.defaultFormatter": "tlmorgan24.comment-wrap",
+    "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
   "[typescriptreact]": {
     "editor.tabSize": 2,
-    "editor.defaultFormatter": "tlmorgan24.comment-wrap",
+    "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
 

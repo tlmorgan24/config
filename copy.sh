@@ -24,9 +24,9 @@ rsync -av "${test_excludes[@]}" \
   --exclude='/VERSIONS.md' \
   --exclude='/cmdlog/' \
   --exclude='/git-tools/' \
-  --include='/comment-wrap/' \
-  --include='/comment-wrap/config.jsonc' \
-  --exclude='/comment-wrap/***' \
+  --include='/comment-format/' \
+  --include='/comment-format/config.jsonc' \
+  --exclude='/comment-format/***' \
   --exclude='/vscode-extensions.txt' \
   --exclude='/vscode-extensions/' \
   --exclude='/setup.sh' \
@@ -58,11 +58,11 @@ fi
 (cd "$script_dir/git-tools" && go build -o "$LOCAL_BIN/checkout" .)
 # Build every comment tool (formatters and doc comment helpers). Each command directory becomes an
 # executable with the same name, so adding a tool only requires adding another entry under
-# comment-wrap/cmd/. Language mappings and shared defaults live in comment-wrap/config.jsonc.
-for command_dir in "$script_dir/comment-wrap/cmd"/*/; do
+# comment-format/cmd/. Language mappings and shared defaults live in comment-format/config.jsonc.
+for command_dir in "$script_dir/comment-format/cmd"/*/; do
   [[ -d "$command_dir" ]] || continue
   command_name="$(basename "$command_dir")"
-  (cd "$script_dir/comment-wrap" && go build -o "$LOCAL_BIN/$command_name" "./cmd/$command_name")
+  (cd "$script_dir/comment-format" && go build -o "$LOCAL_BIN/$command_name" "./cmd/$command_name")
 done
 
 # Create venv for the scrollshot program (see README.md).

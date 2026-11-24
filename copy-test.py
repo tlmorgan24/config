@@ -22,8 +22,8 @@ class CopyLayout(unittest.TestCase):
                 subprocess.run(["bash", "-c", program, str(ROOT / "copy.sh")], env=env,
                                check=True, capture_output=True, text=True)
             home = Path(directory)
-            self.assertEqual([p.relative_to(home / "comment-wrap").as_posix()
-                              for p in (home / "comment-wrap").rglob("*")], ["config.jsonc"])
+            self.assertEqual([p.relative_to(home / "comment-format").as_posix()
+                              for p in (home / "comment-format").rglob("*")], ["config.jsonc"])
             for name in ("cmdlog", "git-tools", "vscode-extensions", "copy-test.py"):
                 self.assertFalse((home / name).exists(), name)
             for name in (".zsh/fzf/fzf-search-test.py", ".zsh/fd/fd-invert-test.py",

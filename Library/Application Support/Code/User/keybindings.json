@@ -231,12 +231,12 @@
   // Repeated presses reach the marker, then column 0. Delete uses the same stops.
   {
     "key": "cmd+left",
-    "command": "commentWrap.home",
+    "command": "commentFormat.home",
     "when": "editorTextFocus"
   },
   {
     "key": "cmd+backspace",
-    "command": "commentWrap.deleteToHome",
+    "command": "commentFormat.deleteToHome",
     "when": "editorTextFocus && !editorReadonly && !editorHasSelection"
   },
 

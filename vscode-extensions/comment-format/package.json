@@ -1,0 +1,76 @@
+{
+  "name": "comment-format",
+  "displayName": "Comment Format",
+  "description": "Shared comment formatting, live reflow, and editing actions",
+  "publisher": "tlmorgan24",
+  "version": "0.1.0",
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "dependencies": {
+    "jsonc-parser": "3.3.1"
+  },
+  "scripts": {
+    "test": "node --test *.test.js actions/*.test.js live/*.test.js"
+  },
+  "contributes": {
+    "configuration": {
+      "title": "Comment Format",
+      "properties": {
+        "commentFormat.liveReflow": {
+          "type": "boolean",
+          "default": false,
+          "scope": "language-overridable",
+          "description": "Reflow the active comment paragraph while typing and deleting. Enter-created boundaries stay protected until you leave the paragraph or format the document."
+        },
+        "commentFormat.actions": {
+          "type": "boolean",
+          "default": false,
+          "scope": "language-overridable",
+          "description": "Enable comment-aware Enter, Backspace, and navigation."
+        },
+        "commentFormat.indentSize": {
+          "type": "integer",
+          "default": 2,
+          "minimum": 1,
+          "scope": "language-overridable",
+          "description": "Spaces to indent beyond the current comment text when Enter follows a colon. Existing deeper content below takes precedence."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "commentFormat.enter",
+        "title": "Continue Comment"
+      },
+      {
+        "command": "commentFormat.backspace",
+        "title": "Remove Comment Bullet"
+      },
+      {
+        "command": "commentFormat.home",
+        "title": "Go to Comment Text or Line Start"
+      },
+      {
+        "command": "commentFormat.deleteToHome",
+        "title": "Delete to Comment Text or Line Start"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "commentFormat.enter",
+        "key": "enter",
+        "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && commentFormat.actionsEnabled"
+      },
+      {
+        "command": "commentFormat.backspace",
+        "key": "backspace",
+        "when": "editorTextFocus && !suggestWidgetVisible && !inlineSuggestionVisible && !inSnippetMode && commentFormat.actionsEnabled"
+      }
+    ]
+  }
+}
