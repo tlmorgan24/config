@@ -22,7 +22,8 @@ async function prepare(editor) {
 
 // Recognises `-`, `*`, `(1)`, `1)` and `1.`, followed by whitespace and text or
 // by nothing (a bare marker). `marker` includes all whitespace after the
-// marker, so its length is the distance from the marker to the text. `empty`
+// marker, so its length gives the source offset to the text, not its display
+// width when tabs are present. `empty`
 // is true if there is no text after the marker.
 function bulletMarker(content) {
   const trimmed = content.trimStart();
@@ -81,6 +82,34 @@ function bulletContext(document, lineNumber) {
   return parseCommentLine(document, lineNumber)?.context || null;
 }
 
+// Only whitespace, comment prefixes, and numeric markers are measured here.
+// Source edit positions still use UTF-16 offsets; alignment uses visual columns.
+function columnAfter(document, text, column = 0) {
+  const tabWidth = document.analysis.tabWidth || 4;
+  for (const character of text) {
+    column += character === "\t" ? tabWidth - column % tabWidth : 1;
+  }
+  return column;
+}
+
+function separatorLevel(document, comment, separator = comment.separator) {
+  const start = columnAfter(document, comment.indentation + comment.prefix);
+  return columnAfter(document, separator, start) - start;
+}
+
+function resizedSeparator(document, comment, targetLevel) {
+  const start = columnAfter(document, comment.indentation + comment.prefix);
+  let column = start;
+  let separator = "";
+  for (const character of comment.separator) {
+    const next = columnAfter(document, character, column);
+    if (next > start + targetLevel) break;
+    separator += character;
+    column = next;
+  }
+  return separator + " ".repeat(start + targetLevel - column);
+}
+
 // Whether the given line is a (non-bullet) continuation line of a bullet whose
 // text starts at textLevel.
 function continuesBullet(document, lineNumber, prefix, indentation, textLevel) {
@@ -93,7 +122,7 @@ function continuesBullet(document, lineNumber, prefix, indentation, textLevel) {
       comment.indentation === indentation &&
       comment.content !== "" &&
       !bulletMarker(comment.content) &&
-      comment.separator.length === textLevel,
+      separatorLevel(document, comment) === textLevel,
   );
 }
 
@@ -109,9 +138,7 @@ function shiftEdits(document, prefix, startLine, indentation, oldTextLevel, delt
     const comment = parseCommentLine(document, lineNumber);
     const start = comment.indentation.length + prefix.length;
     const targetLevel = Math.max(0, oldTextLevel + delta);
-    const separator = targetLevel > comment.separator.length
-      ? comment.separator + " ".repeat(targetLevel - comment.separator.length)
-      : comment.separator.slice(0, targetLevel);
+    const separator = resizedSeparator(document, comment, targetLevel);
     edits.push({ start: [lineNumber, start], end: [lineNumber, start + comment.separator.length], text: separator });
   }
   return edits;
@@ -132,7 +159,7 @@ function renumberEdits(document, prefix, startLine, list, firstNumber) {
     if (comment.content === "") {
       continue;
     }
-    const level = comment.separator.length;
+    const level = separatorLevel(document, comment);
     if (level > list.markerLevel) {
       continue;
     }
@@ -151,10 +178,11 @@ function renumberEdits(document, prefix, startLine, list, firstNumber) {
         end: [lineNumber, markerStart + bullet.core.length],
         text: core,
       });
-      const delta = core.length - bullet.core.length;
+      const oldTextLevel = separatorLevel(document, comment, comment.separator + bullet.marker);
+      const delta = separatorLevel(document, comment, comment.separator + core + bullet.gap) - oldTextLevel;
       if (delta !== 0) {
         edits.push(
-          ...shiftEdits(document, prefix, lineNumber + 1, comment.indentation, level + bullet.marker.length, delta),
+          ...shiftEdits(document, prefix, lineNumber + 1, comment.indentation, oldTextLevel, delta),
         );
       }
     }
@@ -174,7 +202,7 @@ function colonSeparator(document, lineNumber, prefix, comment, textSeparator) {
     if (next.content === "") {
       continue;
     }
-    if (next.separator.length > textSeparator.length) {
+    if (separatorLevel(document, next) > separatorLevel(document, comment, textSeparator)) {
       return next.separator;
     }
     break;
@@ -210,7 +238,7 @@ function continuationFor(document, position) {
     if (manual && !(manual.ownLine && manual.separator === comment.separator)) {
       textSeparator = manual.textSeparator || comment.separator;
     } else if (context?.standard && context.direct) {
-      textSeparator = context.separator + " ".repeat(context.bullet.marker.length);
+      textSeparator = context.textSeparator;
     }
     return {
       continuation: start + colonSeparator(document, position.line, prefix, comment, textSeparator),
@@ -279,7 +307,7 @@ function planEnter(document, position) {
   const comment = parseCommentLine(document, position.line);
   const list = result.context && {
     indentation: comment.indentation,
-    markerLevel: result.context.separator.length,
+    markerLevel: separatorLevel(document, comment, result.context.separator),
     bullet: result.context.bullet,
   };
 
@@ -299,7 +327,7 @@ function planEnter(document, position) {
       edits[0] = { start: [position.line, start], end: [position.line, line.length], text: replacement };
       if (parent.standard && parent.bullet.number !== null) {
         edits.push(...renumberEdits(document, prefix, position.line + 1, {
-          indentation: comment.indentation, markerLevel: parent.separator.length, bullet: parent.bullet,
+          indentation: comment.indentation, markerLevel: separatorLevel(document, comment, parent.separator), bullet: parent.bullet,
         }, parent.bullet.number + 2));
       }
       return { edits, cursor: [position.line, start + replacement.length] };
@@ -314,8 +342,8 @@ function planEnter(document, position) {
     const bullet = result.numericBullet;
     // Remaining content belongs to the new sibling, whether the cursor splits
     // a line or sits at its end. Keep it aligned with the new marker's width.
-    const delta = list.markerLevel + nextNumericMarker(bullet.marker, bullet.number).length -
-      result.context.textSeparator.length;
+    const oldTextLevel = separatorLevel(document, comment, result.context.textSeparator);
+    const delta = separatorLevel(document, comment, result.context.separator + nextNumericMarker(bullet.marker, bullet.number)) - oldTextLevel;
     if (delta !== 0 || result.context.altSeparator) {
       edits.push(
         ...shiftEdits(
@@ -323,9 +351,9 @@ function planEnter(document, position) {
           prefix,
           position.line + 1,
           comment.indentation,
-          result.context.textSeparator.length,
+          oldTextLevel,
           delta,
-          result.context.altSeparator?.length,
+          result.context.altSeparator == null ? null : separatorLevel(document, comment, result.context.altSeparator),
         ),
       );
     }
@@ -358,7 +386,7 @@ function planBackspace(document, position) {
 
   const edits = [{ start: [position.line, markerStart], end: [position.line, markerEnd], text: "" }];
   if (bullet.number !== null) {
-    const list = { indentation: comment.indentation, markerLevel: comment.separator.length, bullet };
+    const list = { indentation: comment.indentation, markerLevel: separatorLevel(document, comment), bullet };
     edits.push(...renumberEdits(document, prefix, position.line + 1, list, bullet.number));
   }
   return { edits, cursor: [position.line, markerStart] };

@@ -46,21 +46,24 @@ type CommentLine struct {
 }
 
 type Analysis struct {
-	Lines  map[int]*CommentLine `json:"lines"`
-	Ranges []SourceRange        `json:"ranges"`
+	Lines    map[int]*CommentLine `json:"lines"`
+	Ranges   []SourceRange        `json:"ranges"`
+	TabWidth int                  `json:"tabWidth"`
 }
 
 // Analyze exposes the formatter's structural interpretation to editor actions.
 // Only scanner-confirmed standalone comments can receive action edits.
 func Analyze(regions []Region, options Options) Analysis {
-	result := Analysis{Lines: map[int]*CommentLine{}}
+	result := Analysis{Lines: map[int]*CommentLine{}, TabWidth: options.TabWidth}
 	for regionID, region := range regions {
 		if region.Kind != "line" || len(region.Lines) == 0 || !region.Lines[0].Standalone {
 			continue
 		}
 		result.Ranges = append(result.Ranges, SourceRange{Start: region.Start, End: region.End})
 		run := region.Lines
-		parsed := parseLines(run, options)
+		prefix := lineIndent(run[0].LineContents, run[0].Column) + region.Style.Prefix
+		prefixCols := displayWidth(prefix, options)
+		parsed := parseLines(run, prefixCols, options)
 		for i, c := range run {
 			result.Lines[c.Line] = &CommentLine{Region: regionID, Prefix: region.Style.Prefix,
 				Indentation: lineIndent(c.LineContents, c.Column), Separator: parsed[i].lead, Content: parsed[i].rest}
@@ -71,7 +74,7 @@ func Analyze(regions []Region, options Options) Analysis {
 			if b.kind == kBlank {
 				continue
 			}
-			for len(ancestors) > 0 && len(ancestors[len(ancestors)-1].Separator) >= len(b.lead) {
+			for len(ancestors) > 0 && displayWidthAt(ancestors[len(ancestors)-1].Separator, prefixCols, options) >= b.indent {
 				ancestors = ancestors[:len(ancestors)-1]
 			}
 			if b.kind != kBullet {
@@ -103,15 +106,9 @@ func Analyze(regions []Region, options Options) Analysis {
 					ctx.TextSeparator = &v
 				}
 			} else {
-				pad := b.contPad
-				// Editor offsets count UTF-16 code units rather than display columns.
-				if ctx.Bullet != nil {
-					pad = utf16Length(ctx.Bullet.Marker)
-					if ctx.Bullet.Empty {
-						pad = utf16Length(ctx.Bullet.Core) + 1
-					}
-				}
-				v := b.lead + spaces(pad)
+				// Spaces must reach the marker's visual text column, including
+				// any tabs in its gap. Editor offsets are mapped separately.
+				v := b.lead + spaces(b.contPad)
 				ctx.TextSeparator = &v
 			}
 			if b.altLevel >= 0 {

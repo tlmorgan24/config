@@ -14,9 +14,9 @@ const context = {
   }),
 };
 vm.runInNewContext(source, context);
-const { planEnter } = context.module.exports;
+const { planEnter, planBackspace } = context.module.exports;
 
-function enter(input, languageId = "python") {
+function enter(input, languageId = "python", tabWidth = 4, planner = planEnter) {
   const offset = input.indexOf("|");
   assert.ok(offset >= 0);
   const before = input.slice(0, offset).split("\n");
@@ -24,7 +24,7 @@ function enter(input, languageId = "python") {
   const text = input.replace("|", "");
   const lines = text.split("\n");
   const doc = { languageId, eol: 1, lineCount: lines.length, lineAt: (i) => ({ text: lines[i] }) };
-  const plan = planEnter(analyzed(doc), position);
+  const plan = planner(analyzed(doc, tabWidth), position);
   if (!plan) return null;
   const edits = plan.edits.map((edit) => {
     const offsetAt = ([line, column]) => lines.slice(0, line).reduce((n, text) => n + text.length + 1, column);
@@ -32,6 +32,35 @@ function enter(input, languageId = "python") {
   }).sort((a, b) => b.start - a.start);
   return edits.reduce((result, edit) => result.slice(0, edit.start) + edit.text + result.slice(edit.end), text);
 }
+
+for (const [name, input, expected] of [
+  ["numeric continuation stays at its tab stop", "# 9.\tone|\n#       wrapped", "# 9.\tone\n# 10.\t\n#       wrapped"],
+  ["renumbering retains tabbed sibling alignment", "# 8.\tone|\n# 9.\ttwo\n#       wrapped", "# 8.\tone\n# 9.\t\n# 10.\ttwo\n#       wrapped"],
+  ["tabbed bullet colon indents from its text column", "# -\tchoices:|", "# -\tchoices:\n#     "],
+  ["colon reuses visually deeper indentation", "#\tintro:|\n#    content", "#\tintro:\n#    \n#    content"],
+  ["mixed indentation preserves the parent list", "#   1. outer\n#\t  - inner\n#\t  - |", "#   1. outer\n#\t  - inner\n#   2. "],
+  ["tabbed continuation survives a growing marker", "# 9.\tone|\n#\t\twrapped", "# 9.\tone\n# 10.\t\n#\t\twrapped"],
+  ["growing marker shifts a tabbed continuation", "# 9. one|\n#\t wrapped", "# 9. one\n# 10. \n#\t  wrapped"],
+  ["colon ignores indentation at the same visual column", "# \tintro:|\n#   content", "# \tintro:\n# \t  \n#   content"],
+  ["mixed indentation renumbers visually aligned siblings", "#   1. one|\n#\t2. two", "#   1. one\n#   2. \n#\t3. two"],
+]) test(name, () => assert.equal(enter(input), expected));
+
+test("tabbed slash bullet colon uses its visual text column", () => {
+  assert.equal(enter("// -\tchoices:|", "go"), "// -\tchoices:\n//        ");
+});
+
+for (const [tabWidth, marker, padding] of [[2, "9.", "     "], [8, "99999.", "               "]]) {
+  test(`numeric actions use the editor's tab size ${tabWidth}`, () => {
+    const next = tabWidth === 2 ? "10." : "100000.";
+    assert.equal(enter(`# ${marker}\tone|\n#${padding}wrapped`, "python", tabWidth),
+      `# ${marker}\tone\n# ${next}\t\n#${padding}wrapped`);
+  });
+}
+
+test("Backspace renumbering shrinks a tabbed continuation to its visual column", () => {
+  assert.equal(enter("# 1. one\n# 2. |\n# 100. three\n#\t   wrapped", "python", 4, planBackspace),
+    "# 1. one\n# \n# 2. three\n#\t wrapped");
+});
 
 for (const [name, input, expected] of [
   ["word-colon continuation", "# intro:\n#   word1: text\n#          wrapped|", "#   "],

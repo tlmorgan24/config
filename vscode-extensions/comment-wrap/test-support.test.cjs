@@ -25,8 +25,8 @@ function analyze(document, tabWidth = 4) {
     input: JSON.stringify({ ...language, source, operation: "analyze", tabWidth }), encoding: "utf8",
   }));
 }
-function analyzed(document) {
-  document.analysis = analyze(document);
+function analyzed(document, tabWidth = 4) {
+  document.analysis = analyze(document, tabWidth);
   return document;
 }
 module.exports = { analyze, analyzed, binary, languages };

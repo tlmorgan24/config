@@ -334,7 +334,7 @@ Custom formatters (which I mainly use to wrap comments nicely) are in the `comme
 | Preference | Default | Controls |
 | --- | --- | --- |
 | `width` | `100` | Wrapping width (call this MAX_WIDTH in below explanation) |
-| `tabWidth` | `4` | Width that a tab character contributes (same for every tab, does not consider tab stops) |
+| `tabWidth` | `4` | Distance between tab stops, to calculate the width a `\t` contributes |
 | `minColWidth` | `30` | Such that a table column with width `> minColWidth` is never wrapped to below that `minColWidth` |
 | `tableGap` | `2` | Minimum spacing between table columns |
 | `blockComments` | `false` | Whether to format block comments (if supported) |

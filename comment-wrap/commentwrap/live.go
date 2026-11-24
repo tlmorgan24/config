@@ -53,7 +53,8 @@ func Live(source string, comments []Comment, style Style, options Options, curso
 		if cursor.Line < c.Line || cursor.Line > run[len(run)-1].Line {
 			continue
 		}
-		parsed := parseLines(run, options)
+		prefixCols := displayWidth(indent+style.Prefix, options)
+		parsed := parseLines(run, prefixCols, options)
 		blocks := scan(parsed, options)
 		for bi, b := range blocks {
 			first, last := c.Line+b.first, c.Line+b.last
@@ -126,7 +127,7 @@ func Live(source string, comments []Comment, style Style, options Options, curso
 							part.lead += spaces(b.contPad)
 						}
 					}
-					part.indent = displayWidth(part.lead, options)
+					part.indent = displayWidthAt(part.lead, prefixCols, options)
 				}
 			}
 			replacement := part.render(prefix, displayWidth(prefix, options), options)

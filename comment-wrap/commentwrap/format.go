@@ -131,18 +131,20 @@ type cline struct {
 	rest   string // everything after lead (only the line ending removed)
 	text   string // rest without trailing whitespace
 	indent int    // display width of lead
+	column int    // absolute display column where text starts
 	items  []string
 	seps   []string
 }
 
-func parseLines(run []Comment, options Options) []cline {
+func parseLines(run []Comment, prefixCols int, options Options) []cline {
 	out := make([]cline, len(run))
 	for i, c := range run {
 		content := strings.TrimRight(c.Content, "\r\n")
 		lead := leadingSpace(content)
 		rest := content[len(lead):]
 		text := strings.TrimRight(rest, " \t")
-		ln := cline{lead: lead, rest: rest, text: text, blank: text == "", indent: displayWidth(lead, options)}
+		indent := displayWidthAt(lead, prefixCols, options)
+		ln := cline{lead: lead, rest: rest, text: text, blank: text == "", indent: indent, column: prefixCols + indent}
 		if !ln.blank {
 			ln.items, ln.seps = splitItems(text)
 		}
@@ -532,7 +534,7 @@ func newBullet(ln cline, mi markerInfo, options Options) *block {
 	if mi.bare {
 		marker = strings.TrimRight(marker, " \t") + " "
 	}
-	cols := displayWidth(marker, options)
+	cols := displayWidthAt(marker, ln.column, options)
 	return &block{
 		kind: kBullet, lead: ln.lead, indent: ln.indent,
 		marker: marker, contPad: cols, textLevel: ln.indent + cols, altLevel: -1,
@@ -559,7 +561,7 @@ func formatRun(run []Comment, indentStr string, style Style, options Options) []
 	prefix := indentStr + style.Prefix
 	prefixCols := displayWidth(prefix, options)
 	var out []string
-	for _, b := range scan(parseLines(run, options), options) {
+	for _, b := range scan(parseLines(run, prefixCols, options), options) {
 		out = append(out, b.render(prefix, prefixCols, options)...)
 	}
 	return out
@@ -586,7 +588,7 @@ func (b *block) render(prefix string, prefixCols int, options Options) []string 
 func (b *block) renderBullet(prefix string, prefixCols int, options Options) []string {
 	if b.ownLine {
 		out := []string{prefix + b.lead + b.marker}
-		avail := options.Width - prefixCols - displayWidth(b.cLead, options)
+		avail := options.Width - prefixCols - displayWidthAt(b.cLead, prefixCols, options)
 		for _, l := range wrapText(b.words, avail, avail, options) {
 			out = append(out, prefix+b.cLead+l)
 		}
@@ -595,7 +597,7 @@ func (b *block) renderBullet(prefix string, prefixCols int, options Options) []s
 	if len(b.words) == 0 {
 		return []string{prefix + b.lead + strings.TrimRight(b.marker, " \t")}
 	}
-	firstAvail := options.Width - prefixCols - b.indent - displayWidth(b.marker, options)
+	firstAvail := options.Width - prefixCols - b.indent - displayWidthAt(b.marker, prefixCols+b.indent, options)
 	contAvail := options.Width - prefixCols - b.indent - b.contPad
 	contLead := b.lead + spaces(b.contPad)
 	var out []string
@@ -622,7 +624,7 @@ func (b *block) renderTable(prefix string, prefixCols int, options Options) []st
 	sum := 0
 	for k := 0; k < cols; k++ {
 		for _, r := range b.rows {
-			if w := displayWidth(r.cells[k], options) + gap; w > colW[k] {
+			if w := displayWidthAt(r.cells[k], prefixCols+b.indent+sum, options) + gap; w > colW[k] {
 				colW[k] = w
 			}
 		}
@@ -639,9 +641,11 @@ func (b *block) renderTable(prefix string, prefixCols int, options Options) []st
 		var sb strings.Builder
 		sb.WriteString(prefix)
 		sb.WriteString(b.lead)
+		column := prefixCols + b.indent
 		for k := 0; k < cols; k++ {
 			sb.WriteString(r.cells[k])
-			sb.WriteString(spaces(colW[k] - displayWidth(r.cells[k], options)))
+			sb.WriteString(spaces(colW[k] - displayWidthAt(r.cells[k], column, options)))
+			column += colW[k]
 		}
 		lines := wrapText(r.words, avail, avail, options)
 		if len(lines) == 0 {
@@ -741,15 +745,25 @@ func commentIndent(content string) string {
 	return leadingSpace(content)
 }
 
-// displayWidth measures s in terminal columns: a tab counts as the configured
-// tab width, combining and format characters as 0, East Asian wide characters
-// and emoji as 2, everything else as 1.
+// displayWidth measures s starting at column zero.
 func displayWidth(s string, options Options) int {
-	w := 0
+	return displayWidthAt(s, 0, options)
+}
+
+// displayWidthAt measures the columns occupied by s starting at column.
+// Tabs advance to the next configured tab stop; combining and format
+// characters count as 0, East Asian wide characters and emoji as 2,
+// and other printable characters as 1.
+func displayWidthAt(s string, column int, options Options) int {
+	w := column
+	tabWidth := options.TabWidth
+	if tabWidth < 1 {
+		tabWidth = 1
+	}
 	for _, r := range s {
 		switch {
 		case r == '\t':
-			w += options.TabWidth
+			w += tabWidth - w%tabWidth
 		case r < 0x20 || r == 0x7f:
 		case unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf):
 		case isWide(r):
@@ -758,7 +772,7 @@ func displayWidth(s string, options Options) int {
 			w++
 		}
 	}
-	return w
+	return w - column
 }
 
 func isWide(r rune) bool {
