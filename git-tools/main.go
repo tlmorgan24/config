@@ -1,5 +1,5 @@
 // rebase is an interactive `git rebase -i` that lists the history as it will be once rebased: a graph of all branches
-// (newest first, like my `switch` in .zsh/fzf/commands.zsh), with a preview of the commit under the cursor. Mark the
+// (newest first, like my `switch` in .zsh/git.zsh), with a preview of the commit under the cursor. Mark the
 // current branch's commits with an action (pick, reword, edit, squash, fixup or drop, whose key then unmarks it again)
 // and move them up and down, and the rebase starts just below the oldest commit marked or moved, so its base doesn't
 // need to be known upfront. To move the branch onto another commit (`git rebase --onto`), choose that commit as the

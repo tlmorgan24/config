@@ -31,7 +31,7 @@ func TestRecordOutputWithoutNewline(t *testing.T) {
 	if _, err := exec.LookPath("perl"); err != nil {
 		t.Skip("perl is not installed")
 	}
-	pScript, err := filepath.Abs("../.zsh/p.zsh")
+	pScript, err := filepath.Abs("../.zsh/text-processing/p.zsh")
 	if err != nil {
 		t.Fatal(err)
 	}

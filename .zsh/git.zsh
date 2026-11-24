@@ -516,3 +516,56 @@ clonecd() {
 cloneco() {
   clonecd "$@" && code .
 }
+
+# Usage: `switch [<git switch args>]`
+#
+# Custom git branch switcher that previews the log of each branch. With any arguments, just run `git switch` with them
+# instead (like `cd` with `browse`).
+switch() {
+  if (( $# )); then
+    git switch "$@"
+    return
+  fi
+
+  if ! git rev-parse --git-dir &>/dev/null; then
+    echo 'switch: not in a git repository' >&2
+    return 1
+  fi
+  # List the branches in the order their tips appear in the preview's graph (--graph implies --topo-order), so down
+  # always moves down it. Date order would jump back up wherever a branch points into the middle of another's line (e.g.
+  # a stale or merged branch), as the graph shows that line in one go. awk numbers each commit by its row in the graph,
+  # then tags each branch with its tip's row, for sort to order them by (stably, so branches on the same commit stay
+  # in name order).
+  local branches=$(
+    awk 'NR == FNR { row[$1] = NR; next } { print row[$1], $2 }' \
+      <(git log --all --topo-order --format=%H) \
+      <(git for-each-ref --format='%(objectname) %(refname:short)' refs/heads/) |
+      sort -s -n -k1,1 | cut -d' ' -f2-
+  )
+  if [[ -z "$branches" ]]; then
+    echo "switch: no branches found" >&2
+    return 1
+  fi
+
+  local FZF_OPTS=(  # fzf options specific to this function, in addition to FZF_DEFAULT_OPTS
+    --preview='"$HOME/.local/share/git-tools/preview" {}'  # `{}` injects the branch name currently selected.
+    --no-sort  # Keep the graph order while filtering, rather than ranking by match quality.
+    --exact  # Match substrings only, as unsorted subsequence matches are mostly noise (see `zi`).
+    # fzf always keeps at least one list row, plus one more for each border line the preview window has, so hide the
+    # preview's border and the separator line to leave only the prompt and one list row above the preview. Then colour
+    # everything in that row with fzf's background colour (`bg` in FZF_DEFAULT_OPTS), so it looks like a gap. noinfo
+    # hides the preview's scroll position, as it's meant to be left at the top, with just up/down choosing the branch.
+    --preview-window=down,99%,border-none,noinfo  # Make preview window take up as much space as possible
+    --no-separator
+    --color='fg+:#1e1e2e,bg+:#1e1e2e,hl+:#1e1e2e,pointer:#1e1e2e,gutter:#1e1e2e,scrollbar:#1e1e2e'
+    --color='preview-scrollbar:#585b70'  # Restore the `border` colour, as setting `scrollbar` also changed this.
+  )
+
+  local reply
+  _fzf_help ⌥z 'wrap preview' enter switch esc quit
+  FZF_OPTS+=($reply)
+
+  local branch
+  branch=$(echo "$branches" | fzf "${FZF_OPTS[@]}") || return  # Don't switch if fzf was cancelled.
+  git switch "$branch"
+}

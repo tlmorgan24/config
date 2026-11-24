@@ -48,7 +48,7 @@
           }
         },
 
-        // Shell scripts: to match my Zsh command-line highlighting (~/.zsh/syntax-highlighting.zsh) and Vim
+        // Shell scripts: to match my Zsh command-line highlighting (~/.zsh/highlighting/syntax-highlighting.zsh) and Vim
         {
           "scope": [  // `&&` and `&` (`||` and `|` are keyword.operators already).
             "punctuation.separator.statement.and.shell",

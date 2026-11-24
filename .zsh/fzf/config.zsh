@@ -107,9 +107,9 @@ _fzf_search_mode_opts() {
 # "was" subsequence), and "Downloads" would still take priority as a match, even though "was" is unlikely to refer to
 # "Downloads".
 #
-# `lsc` is my custom command for displaying the contents of the previewed directory. zoxide normally uses `ls`, but its
-# column formatting produces inconsistent spacing. lsc is more compact (hence the 'c'). `{2..}` is fzf syntax for
-# passing the second field onward (i.e. pass the directory, not the score, to lsc).
+# ~/.local/share/zoxide/preview displays the previewed directory's contents in a compact layout. zoxide normally
+# uses `ls`, but its column formatting produces inconsistent spacing. `{2..}` is fzf syntax for passing the second
+# field onward (i.e. pass the directory, not the score, to the preview).
 #
 # The help's options come last, so its `start` binding adds to the one above rather than being replaced by it. They're
 # single-quoted, as zoxide splits these options like a shell would.
@@ -121,7 +121,7 @@ export _ZO_FZF_OPTS="$FZF_DEFAULT_OPTS
 --keep-right
 --with-nth=2..
 --bind='start:change-nth(1),ctrl-z:ignore,btab:up,tab:down'
---preview='lsc \"\$FZF_PREVIEW_COLUMNS\" {2..}'
+--preview='\"\$HOME/.local/share/zoxide/preview\" \"\$FZF_PREVIEW_COLUMNS\" {2..}'
 --preview-window=down,30%,sharp
 --exit-0
 ${(pj:\n:)${(@qq)reply}}"

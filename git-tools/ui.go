@@ -27,7 +27,7 @@ var (
 	border      = fgColour("#585b70")
 	pointer     = fgColour("#cdd6f4") // Currently highlighted entry
 	hash        = fgColour("#f9e2af")
-	pushed      = fgColour("#f38ba8") // Red, like origin branches in display-logs
+	pushed      = fgColour("#f38ba8") // Red, like origin branches in .local/share/git-tools/preview
 	refs        = fgColour("#94e2d5")
 	errText     = fgColour("#f38ba8")
 	baseLabel   = fgColour("#89dceb")

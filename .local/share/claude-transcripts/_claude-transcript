@@ -3,7 +3,7 @@
 #
 # Print a Claude Code session's transcript file (`~/.claude/projects/<project>/<id>.jsonl`) as Markdown: a header, my
 # prompts, Claude's replies and a line for each tool call (not tool output or thinking). Used by my copy-session mod and
-# by `claude-transcripts`, rather than run directly.
+# by `claude-transcripts`, rather than run directly. Kept here so both callers share the same private implementation.
 
 if (( $# != 1 )); then
   echo 'Usage: _claude-transcript <transcript file>' >&2

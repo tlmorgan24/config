@@ -236,7 +236,7 @@ _zsh_highlight_main_highlighter_highlight_backtick() {
   done
 }
 
-# Colour the shell code given to my ff, fr, fl, fw, bf, br, bl and bw functions (in .zsh/loops.zsh), which they run
+# Colour the shell code given to my ff, fr, fl, fw, bf, br, bl and bw functions (in .zsh/text-processing/loops.zsh), which they run
 # with eval, as the shell's own code, as zsh-syntax-highlighting colours the code in a `$( )`. This wraps the
 # plugin's internal (undocumented) function that colours a list of commands, so a plugin upgrade could stop it
 # working (see the pathunderline highlighter below for what to do then). Once the plugin's function has coloured the
@@ -672,7 +672,7 @@ _zsh_highlight_highlighter_rainbow_paint() {
 
 # Colour the regexes given to the commands that take Perl-style ones, or much the same (see
 # _zsh_highlight_regex_pattern): GNU grep with -P or -E, rg, fd, GNU sed with -E, perl, p and shuffle, plus fr,
-# br, ff and bf from .zsh/loops.zsh. That's the pattern arguments of grep, rg and fd (and ff and bf, which
+# br, ff and bf from .zsh/text-processing/loops.zsh. That's the pattern arguments of grep, rg and fd (and ff and bf, which
 # pass them to fd), the -F field separators of perl, p and shuffle, and the -R record separators of p, fr and br.
 # Shuffle's -S, -E and -B record-boundary regexes are also coloured. The code given to perl and p, and the scripts
 # given to sed, are coloured as a whole, with their regexes among them, and so is the <new-order> given to shuffle
@@ -1755,7 +1755,7 @@ _zsh_highlight_regex_sed_part() {
 
 # Usage: `_zsh_highlight_regex_order <order> <position>...`
 #
-# Colour the <new-order> given to my shuffle function (in .zsh/shuffle.zsh), whose characters are at the given positions on the
+# Colour the <new-order> given to my shuffle function (in .zsh/text-processing/shuffle.zsh), whose characters are at the given positions on the
 # command line, as shuffle reads it: comma-separated items, each a field number `2` or a range `1-3` (numbers, with the
 # `-` an operator), an ignored field `-0`, `...`, or a "string" (with its `\` escapes). The commas are punctuation, and
 # what shuffle rejects (an unknown item, two items with no comma between them, a lone `-`, a leading, doubled or

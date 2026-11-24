@@ -1,7 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-// /copy-session: copy this session's transcript, as `_claude-transcript` prints it, to the clipboard, e.g. to search it
-// with `pbpaste | rg`. Runs here, without going to Claude.
+// /copy-session: copy this session's transcript to the clipboard, e.g. to search it with `pbpaste | rg`.
+// Uses the shared helper at .local/share/claude-transcripts/_claude-transcript. Runs here, without going to Claude.
 
 // Keep the transcript path in the session's state, not a module variable, so that it survives a reload of the mod (which
 // clears module variables and doesn't fire `classic.SessionStart` again).
@@ -13,7 +13,7 @@ async function copy($: EngineInterface): Promise<string> {
     return 'No transcript yet'
   }
   const result = await $.process
-    .run(['zsh', '-fc', 'set -o pipefail; _claude-transcript $1 | pbcopy', 'zsh', path])
+    .run(['zsh', '-fc', 'set -o pipefail; "$HOME/.local/share/claude-transcripts/_claude-transcript" $1 | pbcopy', 'zsh', path])
     .catch((error: unknown) => ({ exitCode: 1, stderr: String(error) }))
 
   return result.exitCode === 0 ? 'Copied transcript' : `Couldn't copy transcript: ${result.stderr.trim()}`

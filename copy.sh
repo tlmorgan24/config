@@ -6,14 +6,27 @@
 set -euo pipefail
 script_dir="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 
-rsync -av \
+# Apply the same test exclusions to home files and packaged VS Code extensions.
+test_excludes=(
+  --exclude='*.test.*'
+  --exclude='*_test.go'
+  --exclude='*-test'
+  --exclude='*-test.*'
+  --exclude='__pycache__/'
+  --exclude='*.pyc'
+)
+
+rsync -av "${test_excludes[@]}" \
   --filter=':- .gitignore' \
   --exclude='.git/' \
   --exclude='.gitignore' \
   --exclude='/README.md' \
   --exclude='/VERSIONS.md' \
   --exclude='/cmdlog/' \
-  --exclude='/rebase/' \
+  --exclude='/git-tools/' \
+  --include='/comment-wrap/' \
+  --include='/comment-wrap/config.jsonc' \
+  --exclude='/comment-wrap/***' \
   --exclude='/vscode-extensions.txt' \
   --exclude='/vscode-extensions/' \
   --exclude='/setup.sh' \
@@ -36,13 +49,13 @@ fi
 # Build my cmdlog program (see README.md) from its source in this repo.
 (cd "$script_dir/cmdlog" && go build -o "$LOCAL_BIN/cmdlog" .)
 # Build my rebase program (see README.md) from its source in this repo.
-(cd "$script_dir/rebase" && go build -o "$LOCAL_BIN/rebase" .)
+(cd "$script_dir/git-tools" && go build -o "$LOCAL_BIN/rebase" .)
 # Build my pick program (see README.md) from its source in this repo.
-(cd "$script_dir/rebase" && go build -o "$LOCAL_BIN/pick" .)
+(cd "$script_dir/git-tools" && go build -o "$LOCAL_BIN/pick" .)
 # Build my drop program (see README.md) from its source in this repo.
-(cd "$script_dir/rebase" && go build -o "$LOCAL_BIN/drop" .)
+(cd "$script_dir/git-tools" && go build -o "$LOCAL_BIN/drop" .)
 # Build my checkout program (see README.md) from its source in this repo.
-(cd "$script_dir/rebase" && go build -o "$LOCAL_BIN/checkout" .)
+(cd "$script_dir/git-tools" && go build -o "$LOCAL_BIN/checkout" .)
 # Build every comment tool (formatters and doc comment helpers). Each command directory becomes an
 # executable with the same name, so adding a tool only requires adding another entry under
 # comment-wrap/cmd/. Language mappings and shared defaults live in comment-wrap/config.jsonc.
@@ -87,7 +100,7 @@ if command -v code >/dev/null; then
     [[ -d "$source_dir" ]] || continue
     package_name="$(basename "$source_dir")"
     mkdir "$vsix_dir/extension"
-    rsync -a --exclude='/node_modules/' --exclude='*.test.*' \
+    rsync -a --exclude='/node_modules/' "${test_excludes[@]}" \
       "$source_dir/" "$vsix_dir/extension/"
     if [[ -f "$vsix_dir/extension/package-lock.json" ]]; then
       npm ci --prefix "$vsix_dir/extension" --omit=dev --ignore-scripts --no-audit --no-fund

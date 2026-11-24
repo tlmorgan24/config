@@ -29,7 +29,7 @@ Note .zprofile is not shown in the repo, because your .zprofile is instead appen
 * Go back to a Homebrew cask's (app's) version - download that version from the app's website or GitHub releases.
 * Go back to a VS Code extension's version - `code --install-extension <id>@<version>`, then turn off auto-update for it (right-click it in the Extensions view).
 * Go back to Claude Code's version - `claude install <version>`.
-* Go modules (for cmdlog and rebase) are already pinned in their `go.mod` and `go.sum`.
+* Go modules (in `cmdlog/`, `git-tools/` and `comment-wrap/`) are already pinned in their `go.mod` and `go.sum`.
 
 # Keybindings
 
@@ -117,6 +117,8 @@ The differences I am aware of at the time of writing are:
 ## Zsh
 
 ### Settings
+
+Shell configuration lives in `.zshrc`, with feature modules under `.zsh/`. Standalone commands live in `.local/bin/` (or are compiled to there when running `./copy.sh`), with private helpers under `.local/share/`.
 
 I keep `SH_WORD_SPLIT` and `GLOB_SUBST` off, and set IFS to be `\n`. This means word splitting never occurs for parameter expansion, and only splits at newlines for command substitution. This is because my commands which output a list of items generally output one item per line (if a line has spaces, it is still the same item). If you do ever want arguments to be split on whitespace, can use my custom `bw` command as alternative (below).
 
@@ -238,7 +240,7 @@ EOF
 
 ### Interactive tools
 
-* `rebase` - `git rebase -i --autostash` with interactive todo list, showing a graph of all branches as it will be once rebased. The preview shows the diff of the highlighted commit. Commit hashes are yellow if not yet pushed, and red if a remote branch (e.g. `origin/main`) already has them. Mark the commit with p/r/e/s/f/d for pick/reword/edit/squash/fixup/drop. Mark with b/c for base/cutoff. Can provide arguments like for `git rebase` to prepopulate the base/cutoff. Note that staged changes come back unstaged after the rebase (git's autostash doesn't keep the index). Written as a Go program in `rebase/`, built into `~/.local/bin` by `./copy.sh`.
+* `rebase` - `git rebase -i --autostash` with interactive todo list, showing a graph of all branches as it will be once rebased. The preview shows the diff of the highlighted commit. Commit hashes are yellow if not yet pushed, and red if a remote branch (e.g. `origin/main`) already has them. Mark the commit with p/r/e/s/f/d for pick/reword/edit/squash/fixup/drop. Mark with b/c for base/cutoff. Can provide arguments like for `git rebase` to prepopulate the base/cutoff. Note that staged changes come back unstaged after the rebase (git's autostash doesn't keep the index). Written as a Go program in `git-tools/`, built into `~/.local/bin` by `./copy.sh`.
 * `pick` - interactive `git cherry-pick`, using same tool as `rebase`, but where any arguments are as per `git cherry-pick` to prepopulate the commits to pick. Press p on any commit to mark it for cherry-picking and Shift+p to pick every commit between it and the last p. Each newly picked commit goes on top (applied last). Internally implemented with `git rebase -i --autostash HEAD`, so after a conflict or edit, continue with `git rebase --continue` (or `git rebase --abort`), not `git cherry-pick --continue`. 
 * `drop` - interactive removal of commits from history, using same tool as `rebase`, but where any arguments are like for `pick` to prepopulate the commits to drop. If later commits conflict with the removal, it stops so you can resolve them, then continue with `git rebase --continue` (or `git rebase --abort`).
 * `checkout` - interactive `git checkout` of any commit, using same tool as `rebase`, but just to look around the graph of all branches, with the preview showing the diff of the highlighted commit. Starts on the current commit (HEAD). Choose the commit to check out (leaving HEAD detached there) by pressing enter. If given any arguments, runs `git checkout` with them directly (non-interactive).

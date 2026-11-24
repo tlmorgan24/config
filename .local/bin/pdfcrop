@@ -1,3 +1,4 @@
+#!/bin/zsh
 # Usage: pdfcrop [options] <input-path> <output-path>
 #
 # Options:
@@ -14,7 +15,7 @@
 #
 # Individual edges override --all regardless of option order. Cropping preserves text and vectors;
 # excluded content remains in the PDF (just hidden).
-pdfcrop() {
+main() {
   emulate -L zsh
   setopt extendedglob
   local crop_all=0 crop_pages='' crop_option crop_value
@@ -77,3 +78,5 @@ pdfcrop() {
     "${crop_edges[top]-$crop_all} ${crop_edges[right]-$crop_all} ${crop_edges[bottom]-$crop_all} ${crop_edges[left]-$crop_all}" \
     "${crop_files[@]}"
 }
+
+main "$@"

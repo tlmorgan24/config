@@ -167,16 +167,14 @@ fd() {
 }
 
 # Load command definitions before perlify, which shares their parsers and code builders.
-source "${${(%):-%x}:A:h}/.zsh/p.zsh"
-source "${${(%):-%x}:A:h}/.zsh/shuffle.zsh"
-source "${${(%):-%x}:A:h}/.zsh/perlify/perlify.zsh"
+source "${${(%):-%x}:A:h}/.zsh/text-processing/p.zsh"
+source "${${(%):-%x}:A:h}/.zsh/text-processing/shuffle.zsh"
+source "${${(%):-%x}:A:h}/.zsh/text-processing/perlify/perlify.zsh"
 
-source "${${(%):-%x}:A:h}/.zsh/loops.zsh"
+source "${${(%):-%x}:A:h}/.zsh/text-processing/loops.zsh"
 
 alias python='python3'
 alias pip='pip3'
-
-source "${${(%):-%x}:A:h}/.zsh/pdfcrop.zsh"
 
 # Usage: `goinit [directory [module name]]`
 #
@@ -263,7 +261,8 @@ source "${${(%):-%x}:A:h}/.zsh/fzf/config.zsh"
 export BAT_THEME="Catppuccin Mocha"
 eval "$(zoxide init zsh)"  # After `brew install zoxide`
 
-source "${${(%):-%x}:A:h}/.zsh/fzf/commands.zsh"
+source "${${(%):-%x}:A:h}/.zsh/browse.zsh"
+source "${${(%):-%x}:A:h}/.zsh/claude.zsh"
 
 source "${${(%):-%x}:A:h}/.zsh/highlighting/context.zsh"
 source "${${(%):-%x}:A:h}/.zsh/cmdlog.zsh"

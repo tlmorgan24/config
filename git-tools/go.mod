@@ -1,4 +1,4 @@
-module github.com/tlmorgan24/config/rebase
+module github.com/tlmorgan24/config/git-tools
 
 go 1.26.0
 

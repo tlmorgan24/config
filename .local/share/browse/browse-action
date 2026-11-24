@@ -1,8 +1,9 @@
 #!/bin/bash
 # Usage: `browse-action <action> [<highlighted entry's full path>]`
 #
-# Intended as a private helper for my custom `browse` function, which fzf runs for each of its keys. Each action updates
-# the state in the directory $BROWSE_STATE, then prints the fzf actions that show it. The actions it prints never
+# Private helper for `browse` in .zsh/browse.zsh, which adds this directory to PATH only while it runs. fzf runs this
+# for each of its keys. Each action updates the state in $BROWSE_STATE, then prints the fzf actions that show it.
+# The actions it prints never
 # contain a path (fzf runs `browse-action` again to get the list, header and help from the state), so a path can't
 # break them, whatever characters it has. The state is:
 #   - `dir`: the directory being browsed, or searched below.

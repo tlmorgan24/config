@@ -1,8 +1,8 @@
 #!/bin/bash
-# Usage: `lsc [column width] [eza arguments]`
+# Usage: `preview [column width] [eza arguments]`
 #
 # List files in a compact view, packing as many as possible on each line (unlike ls and eza, which format into columns).
-# The eza arguments will generally be a directory to list the contents of.
+# Private preview for zoxide's zi command (configured in .zsh/fzf/config.zsh). The eza arguments are a directory to list.
 
 w="${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}"
 case "${1-}" in
