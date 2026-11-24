@@ -341,9 +341,13 @@ Configuration lives in `comment-format/config.jsonc` (all widths are in characte
 | `tableGap` | `2` | Minimum spacing between table columns |
 | `blockComments` | `true` | Whether to format block comments (if supported). Python triple-quoted strings are not treated as comments. |
 
+Special doc comment markers (e.g. leading `*` in JSDoc) are preserved as part of the comment mark itself, and ordinary prose in it is formatted, but tag sections (e.g. `@param`) are preserved - the tool does not attempt to format them.
+
+Multiple scanners are supported for SQL, due to differing dialects. In `config.jsonc`, you can set the `scanner` to `sql` (standard-style `--` and `/* … */`, with doubled-quote escaping; this is the setting at time of writing); `postgres` (for PostgreSQL dollar/escape strings), `mysql` (for MySQL backslash/backtick strings and `#` comments), or `tsql` (for T-SQL bracketed identifiers).
+
 Most often, you'll want to format a file automatically in VS Code rather executing `comment-format` yourself. Configuration for this lives in VS Code's `settings.json`. The below can be specified language-wide or under a specific supported language's block (e.g. `"[go]"`):
 
-* `"editor.defaultFormatter": "tlmorgan24.comment-format"` - sets VS Code to use my custom formatter for the "Format Document" command or "Format on save". Even without this, can still select my formatter manually with the "Format Document With…" command.
+* `"editor.defaultFormatter": "tlmorgan24.comment-format"` - sets VS Code to use my custom formatter for the "Format Document" command or "Format on save". It runs `comment-format` for the file's language, except Go files, for which it runs `go-format`. Even without this setting, can still select my formatter manually with the "Format Document With…" command.
   * `"editor.formatOnSave": true` - turns on "Format on save". Can still save without formatting by doing cmd+k then s.
 * `"commentFormat.liveReflow": true` - formats comments automatically as you type.
 * `"commentFormat.actions": true` - makes Enter and Backspace in comments behave usefully (e.g. automatically preserve indentation and continue bullet lists).

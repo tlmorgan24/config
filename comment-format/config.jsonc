@@ -7,11 +7,53 @@
     "blockComments": true, // Format and edit block comments where supported; languages can opt out
     "tableGap": 2 // Number of spaces to render between a table column's widest item and the next column (must be >=2)
   },
-  // The single language registry for formatting, live reflow, and actions.
-  // Select a scanner family and documentCommand executable for each VS Code language ID.
-  // If another extension sets the default formatter, override with "editor.defaultFormatter": "tlmorgan24.comment-format"
-  // in that language's VS Code settings.json block (e.g. "[go]").
+  // The language registry (same for whole-document formatting, live reflow, and actions). Select a
+  // scanner family and documentCommand executable for each VS Code language ID. If another
+  // extension sets the default formatter, override with "editor.defaultFormatter":
+  // "tlmorgan24.comment-format" in that language's VS Code settings.json block (e.g. "[go]").
   "languages": {
+    "sql": {
+      // "sql" scanner uses standard-style syntax. Select postgres, mysql, or tsql as the scanner
+      // instead for dialect-specific strings and comments.
+      "scanner": "sql",
+      "documentCommand": "comment-format"
+    },
+    "html": {
+      "scanner": "html",
+      "documentCommand": "comment-format"
+    },
+    "css": {
+      "scanner": "css",
+      "documentCommand": "comment-format"
+    },
+    "java": {
+      "scanner": "java",
+      "documentCommand": "comment-format"
+    },
+    "csharp": {
+      "scanner": "csharp",
+      "documentCommand": "comment-format"
+    },
+    "cpp": {
+      "scanner": "cpp",
+      "documentCommand": "comment-format"
+    },
+    "c": {
+      "scanner": "c",
+      "documentCommand": "comment-format"
+    },
+    "rust": {
+      "scanner": "rust",
+      "documentCommand": "comment-format"
+    },
+    "perl": {
+      "scanner": "perl",
+      "documentCommand": "comment-format"
+    },
+    "kotlin": {
+      "scanner": "kotlin",
+      "documentCommand": "comment-format"
+    },
     "go": {
       "scanner": "go",
       "documentCommand": "go-format",

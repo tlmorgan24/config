@@ -1,4 +1,4 @@
-package shellwrap
+package languages
 
 import (
 	"strings"
@@ -6,13 +6,12 @@ import (
 	"github.com/tlmorgan24/config/comment-format/commentformat"
 )
 
-func Format(source []byte, options commentformat.Options) []byte {
-	lines := strings.SplitAfter(string(source), "\n")
-	return []byte(strings.Join(commentformat.Format(lines, Comments(source), commentformat.Style{Prefix: "#"}, options), ""))
+func shellRegions(source []byte) []commentformat.Region {
+	return commentformat.LineRegions(shellComments(source), commentformat.Style{Prefix: "#"})
 }
 
-// Comments scans source without requiring syntactically complete code.
-func Comments(source []byte) []commentformat.Comment {
+// shellComments scans source without requiring syntactically complete code.
+func shellComments(source []byte) []commentformat.Comment {
 	text := string(source)
 	lines := strings.SplitAfter(text, "\n")
 	var comments []commentformat.Comment
@@ -38,7 +37,7 @@ func Comments(source []byte) []commentformat.Comment {
 				doubleQuoted = !doubleQuoted
 				continue
 			}
-			if char != '#' || singleQuoted || doubleQuoted || !isShellCommentStart(line, column) {
+			if char != '#' || singleQuoted || doubleQuoted || !shellIsShellCommentStart(line, column) {
 				continue
 			}
 
@@ -56,7 +55,7 @@ func Comments(source []byte) []commentformat.Comment {
 	return comments
 }
 
-func isShellCommentStart(line string, column int) bool {
+func shellIsShellCommentStart(line string, column int) bool {
 	if column == 0 {
 		return true
 	}

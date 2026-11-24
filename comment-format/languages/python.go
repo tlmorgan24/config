@@ -1,4 +1,4 @@
-package pythonwrap
+package languages
 
 import (
 	"strings"
@@ -6,13 +6,12 @@ import (
 	"github.com/tlmorgan24/config/comment-format/commentformat"
 )
 
-func Format(source []byte, options commentformat.Options) []byte {
-	lines := strings.SplitAfter(string(source), "\n")
-	return []byte(strings.Join(commentformat.Format(lines, Comments(source), commentformat.Style{Prefix: "#"}, options), ""))
+func pythonRegions(source []byte) []commentformat.Region {
+	return commentformat.LineRegions(pythonComments(source), commentformat.Style{Prefix: "#"})
 }
 
-// Comments scans source without requiring syntactically complete code.
-func Comments(source []byte) []commentformat.Comment {
+// pythonComments scans source without requiring syntactically complete code.
+func pythonComments(source []byte) []commentformat.Comment {
 	lines := strings.SplitAfter(string(source), "\n")
 	var comments []commentformat.Comment
 	var quote byte

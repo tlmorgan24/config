@@ -1,4 +1,4 @@
-package languages_test
+package tests
 
 import (
 	"strings"
@@ -218,6 +218,27 @@ func TestJavaScriptRegexTemplatesAndJSXBlocks(t *testing.T) {
 		}
 		if strings.HasPrefix(source, "{") && (!strings.HasPrefix(string(got), "{/*") || !strings.HasSuffix(string(got), "}")) {
 			t.Fatalf("JSX wrapper changed: %s", got)
+		}
+	}
+}
+
+func TestInlineBlockBulletBaselineIsStable(t *testing.T) {
+	options := commentformat.Options{BlockComments: true, Width: 26, TabWidth: 4, MinColWidth: 8, TableGap: 2}
+	for _, scanner := range []string{"go", "javascript", "css", "html"} {
+		for _, indent := range []string{"", "  ", "\t"} {
+			open, close := "/*", "*/"
+			if scanner == "html" {
+				open, close = "<!--", "-->"
+			}
+			input := indent + open + " - alpha beta gamma delta epsilon zeta eta theta " + close
+			once, err := languages.Format([]byte(input), scanner, options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			twice, _ := languages.Format(once, scanner, options)
+			if string(once) != string(twice) {
+				t.Fatalf("%s: hanging bullet indentation changed:\n%s\nthen:\n%s", scanner, once, twice)
+			}
 		}
 	}
 }

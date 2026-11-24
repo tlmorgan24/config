@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"github.com/tlmorgan24/config/comment-format/commentformat"
-	"github.com/tlmorgan24/config/comment-format/gowrap"
+	"github.com/tlmorgan24/config/comment-format/languages"
 )
 
 func TestWrapsAndPromotesLongTrailingComments(t *testing.T) {
 	source := "package example\n\nfunc example() {\n\tvalue := calculate() // this explanation is deliberately long enough to move above the code\n\tother := 1 // short\n}\n"
-	got := string(gowrap.Format([]byte(source), commentformat.Options{Width: 60, TabWidth: 4, MinColWidth: 30}))
+	got := string(formatGoComments(t, []byte(source), commentformat.Options{Width: 60, TabWidth: 4, MinColWidth: 30}))
 	want := "package example\n\nfunc example() {\n\t// this explanation is deliberately long enough to move\n\t// above the code\n\tvalue := calculate()\n\tother := 1 // short\n}\n"
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
@@ -22,7 +22,7 @@ func TestWrapsAndPromotesLongTrailingComments(t *testing.T) {
 
 func TestDoesNotPromoteDirectivesOrStandaloneComments(t *testing.T) {
 	source := "package example\n\n// short comment\nfunc example() { //go:noinline\n}\n"
-	got := string(gowrap.Format([]byte(source), commentformat.Options{Width: 40, TabWidth: 4, MinColWidth: 30}))
+	got := string(formatGoComments(t, []byte(source), commentformat.Options{Width: 40, TabWidth: 4, MinColWidth: 30}))
 	if got != source {
 		t.Fatalf("source changed:\n%s", got)
 	}
@@ -80,4 +80,13 @@ func TestGoCommandWithGolines(t *testing.T) {
 	if !strings.Contains(string(output), "var value = 1") || strings.Count(string(output), "\n// ") < 2 {
 		t.Fatalf("expected wrapped comments and formatted code:\n%s", output)
 	}
+}
+
+func formatGoComments(t *testing.T, source []byte, options commentformat.Options) []byte {
+	t.Helper()
+	output, err := languages.Format(source, "go", options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return output
 }

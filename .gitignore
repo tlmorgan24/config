@@ -31,3 +31,6 @@
 __pycache__
 
 node_modules/
+
+# Generated Go fuzz failure corpora.
+**/testdata/fuzz/

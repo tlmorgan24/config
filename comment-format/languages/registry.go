@@ -7,10 +7,6 @@ import (
 	"sort"
 
 	"github.com/tlmorgan24/config/comment-format/commentformat"
-	"github.com/tlmorgan24/config/comment-format/gowrap"
-	"github.com/tlmorgan24/config/comment-format/jswrap"
-	"github.com/tlmorgan24/config/comment-format/pythonwrap"
-	"github.com/tlmorgan24/config/comment-format/shellwrap"
 )
 
 // Scanner implementations return lexical regions, allowing future block scanners
@@ -19,18 +15,25 @@ type Scanner struct {
 	Scan func([]byte) []commentformat.Region
 }
 
-func lineScanner(prefix string, comments func([]byte) []commentformat.Comment) Scanner {
-	return Scanner{Scan: func(source []byte) []commentformat.Region {
-		return commentformat.LineRegions(comments(source), commentformat.Style{Prefix: prefix})
-	}}
-}
-
 var scanners = map[string]Scanner{
-	"go":         {Scan: gowrap.Regions},
-	"javascript": {Scan: jswrap.Regions},
-	"jsx":        {Scan: jswrap.RegionsJSX},
-	"python":     lineScanner("#", pythonwrap.Comments),
-	"shell":      lineScanner("#", shellwrap.Comments),
+	"c":          {Scan: cRegions},
+	"cpp":        {Scan: cppRegions},
+	"csharp":     {Scan: csharpRegions},
+	"java":       {Scan: javaRegions},
+	"rust":       {Scan: rustRegions},
+	"kotlin":     {Scan: kotlinRegions},
+	"css":        {Scan: cssRegions},
+	"html":       {Scan: htmlRegions},
+	"perl":       {Scan: perlRegions},
+	"sql":        {Scan: sqlRegions},
+	"postgres":   {Scan: sqlRegionsPostgres},
+	"mysql":      {Scan: sqlRegionsMySQL},
+	"tsql":       {Scan: sqlRegionsTSQL},
+	"go":         {Scan: goRegions},
+	"javascript": {Scan: javascriptRegions},
+	"jsx":        {Scan: javascriptRegionsJSX},
+	"python":     {Scan: pythonRegions},
+	"shell":      {Scan: shellRegions},
 }
 
 func Lookup(name string) (Scanner, error) {

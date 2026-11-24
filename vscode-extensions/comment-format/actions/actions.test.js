@@ -37,7 +37,7 @@ function freshEnter(input, languageId = "python") {
   return enter(input, languageId, 4, planEnter, true);
 }
 
-for (const language of ["go", "javascript", "typescript", "javascriptreact", "typescriptreact", "jsonc"]) {
+for (const language of ["go", "javascript", "typescript", "javascriptreact", "typescriptreact", "jsonc", "c", "cpp", "csharp", "java", "rust", "kotlin", "css", "sql"]) {
   test(`${language} block Enter and Backspace preserve delimiters and region boundaries`, () => {
     assert.equal(enter("/**|\n */", language), "/**\n * \n */");
     assert.equal(enter("/*|\n */", language), "/*\n   \n */");
@@ -464,4 +464,42 @@ test("a registry alias receives the same editing behavior without action registr
   languages.custom = languages.javascript;
   assert.equal(enter("// 1. hello|", "custom"), "// 1. hello\n// 2. ");
   delete languages.custom;
+});
+
+for (const [language, prefix] of [["c", "//"], ["cpp", "//"], ["csharp", "//"], ["java", "//"], ["rust", "//"], ["kotlin", "//"], ["sql", "--"], ["perl", "#"], ["rust", "///"], ["rust", "//!"], ["csharp", "///"]]) {
+  test(`${language} ${prefix} line actions continue and remove bullets`, () => {
+    assert.equal(enter(`${prefix} - first|`, language), `${prefix} - first\n${prefix} - `);
+    assert.equal(enter(`${prefix} - |`, language, 4, planBackspace), `${prefix} `);
+    assert.equal(enter(`${prefix} 1. first|\n${prefix} 2. second`, language), `${prefix} 1. first\n${prefix} 2. \n${prefix} 3. second`);
+  });
+}
+
+test("HTML actions preserve delimiters without adding star decoration", () => {
+  assert.equal(enter("<!--\n- first|\n- second\n-->", "html"), "<!--\n- first\n- \n- second\n-->");
+  assert.equal(enter("<!--\n- |\n-->", "html", 4, planBackspace), "<!--\n\n-->");
+  assert.equal(enter("<!--\ntext -->|", "html"), null);
+});
+
+test("Rust inner documentation delimiters survive Enter", () => {
+  assert.equal(enter("/*!\n * text|\n */", "rust"), "/*!\n * text\n * \n */");
+});
+
+for (const [tag, first, next] of [["script", "//", "//"], ["script", " *", " *"], ["style", " *", " *"]]) {
+  test(`HTML ${tag} ${first} actions use embedded comment positions`, () => {
+    const open = first === " *" ? "/**\n" : "";
+    const close = first === " *" ? "\n */" : "";
+    const before = `<div title="🙂">\n<${tag}>\n${open}`;
+    const after = `${close}\n</${tag}>\n</div>`;
+    assert.equal(enter(`${before}${first} 1. first|\n${next} 2. second${after}`, "html"),
+      `${before}${first} 1. first\n${next} 2. \n${next} 3. second${after}`);
+    assert.equal(enter(`${before}${first} - |${after}`, "html", 4, planBackspace), `${before}${first} ${after}`);
+  });
+}
+
+test("HTML embedded actions stop at tag lines and non-JavaScript script types", () => {
+  assert.equal(enter("<script>// text|\n</script>", "html"), null);
+  assert.equal(enter("<script>\n// text|</script>", "html"), null);
+  assert.equal(enter("<script type=application/json>\n// - text|\n</script>", "html"), null);
+  assert.equal(enter("<style type=text/less>\n/* - text| */\n</style>", "html"), null);
+  assert.equal(enter("<script>\n/**\n * @param value text|\n */\n</script>", "html"), null);
 });

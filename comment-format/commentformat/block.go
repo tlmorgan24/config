@@ -36,22 +36,28 @@ func MergeRegions(a, b []Region) []Region {
 // introducing a newline there can change semantics (for example JS return).
 // allowAffixes lets a lexer approve a safe container around the delimiters.
 func BlockRegion(lines []string, first, last, start, end int, closed, allowAffixes bool) Region {
+	return DelimitedRegion(lines, first, last, start, end, closed, allowAffixes, "/*", "*/", true)
+}
+
+// DelimitedRegion builds a body independently of a language's lexer. Decoration
+// is optional: HTML, for example, has delimiters but no leading star convention.
+func DelimitedRegion(lines []string, first, last, start, end int, closed, allowAffixes bool, opener, closer string, stars bool) Region {
 	lineAt := func(i int) string { return strings.TrimSuffix(strings.TrimSuffix(lines[i], "\n"), "\r") }
 	openingLine, closingLine := lineAt(first), lineAt(last)
 	if !closed {
 		end = min(end, len(closingLine))
 	}
-	openEnd := start + 2
-	for openEnd < len(openingLine) && openingLine[openEnd] == '*' && !(closed && first == last && openEnd == end-1) {
+	openEnd := start + len(opener)
+	for stars && openEnd < len(openingLine) && openingLine[openEnd] == '*' && !(closed && first == last && openEnd >= end-len(closer)) {
 		openEnd++
 	}
-	if closed && first == last && openEnd > end-2 {
-		openEnd = start + 2
+	if closed && first == last && openEnd > end-len(closer) {
+		openEnd = start + len(opener)
 	}
 	opening := SourceRange{Position{first, utf16Length(openingLine[:start])}, Position{first, utf16Length(openingLine[:openEnd])}}
 	r := Region{Kind: "block", Start: opening.Start, End: Position{last, utf16Length(closingLine[:end])}, Opening: &opening}
 	if closed {
-		closing := SourceRange{Position{last, utf16Length(closingLine[:end-2])}, r.End}
+		closing := SourceRange{Position{last, utf16Length(closingLine[:end-len(closer)])}, r.End}
 		r.Closing = &closing
 	}
 	if !allowAffixes && (strings.TrimSpace(openingLine[:start]) != "" || strings.TrimSpace(closingLine[end:]) != "") {
@@ -60,11 +66,11 @@ func BlockRegion(lines []string, first, last, start, end int, closed, allowAffix
 	base := leadingSpace(openingLine[:start])
 	b := &CommentBody{Indent: base + strings.Repeat(" ", openEnd-start+1), Prefix: ""}
 	// Infer body decoration from interior lines, never from the opener's text.
-	decorated, found := true, false
+	decorated, found := stars, false
 	for i := first + 1; i <= last; i++ {
 		s := lineAt(i)
 		if i == last && closed {
-			s = s[:end-2]
+			s = s[:end-len(closer)]
 		}
 		if strings.TrimSpace(s) == "" {
 			continue
@@ -83,7 +89,7 @@ func BlockRegion(lines []string, first, last, start, end int, closed, allowAffix
 		}
 	}
 	if !found {
-		decorated = openEnd-start >= 3
+		decorated = stars && openEnd-start >= 3
 		if decorated {
 			b.Indent = base + " "
 		}
@@ -94,6 +100,18 @@ func BlockRegion(lines []string, first, last, start, end int, closed, allowAffix
 		// Keep one separator space as prose indentation, just like // comments.
 		b.Indent = strings.TrimSuffix(b.Indent, " ")
 	}
+	firstEnd := len(openingLine)
+	if closed && first == last {
+		firstEnd = end - len(closer)
+	}
+	if firstEnd < openEnd {
+		return r
+	}
+	if !decorated && strings.TrimSpace(openingLine[openEnd:firstEnd]) != "" {
+		// Inline prose establishes its own baseline. A wrapped bullet's
+		// hanging continuation must not become a deeper baseline on each save.
+		b.Indent = base + strings.Repeat(" ", openEnd-start)
+	}
 	canonical := b.Indent + b.Prefix
 	for i := first; i <= last; i++ {
 		s := lineAt(i)
@@ -102,7 +120,7 @@ func BlockRegion(lines []string, first, last, start, end int, closed, allowAffix
 			lo = openEnd
 		}
 		if i == last && closed {
-			hi = end - 2
+			hi = end - len(closer)
 		}
 		if i != first && strings.TrimSpace(s[:hi]) == "" && i == last && closed {
 			break
@@ -186,7 +204,7 @@ func (b *CommentBody) runs() []Region {
 }
 
 func protectedBlockText(text string) bool {
-	for _, prefix := range []string{"@", "\\", "#", "go:", "eslint", "prettier-", "istanbul ", "c8 ", "v8 ", "global ", "globals ", "jshint ", "jslint ", "tslint:", "exported "} {
+	for _, prefix := range []string{"@", "\\", "#", "<", "{@", "go:", "eslint", "stylelint", "clang-format", "NOLINT", "sourceMappingURL", "sourceURL", "prettier-", "istanbul ", "c8 ", "v8 ", "global ", "globals ", "jshint ", "jslint ", "tslint:", "exported "} {
 		if strings.HasPrefix(text, prefix) {
 			return true
 		}

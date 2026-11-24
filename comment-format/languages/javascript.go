@@ -1,4 +1,4 @@
-package jswrap
+package languages
 
 import (
 	"strings"
@@ -6,49 +6,39 @@ import (
 	"github.com/tlmorgan24/config/comment-format/commentformat"
 )
 
-func Format(source []byte, options commentformat.Options) []byte {
-	return commentformat.FormatRegions(source, Regions(source), options)
+func javascriptRegions(source []byte) []commentformat.Region {
+	return javascriptScanRegions(source, false)
 }
 
-// Comments scans source without requiring syntactically complete code.
-func Comments(source []byte) []commentformat.Comment {
-	comments, _ := scan(source, false)
-	return comments
-}
-
-func Regions(source []byte) []commentformat.Region {
-	return regions(source, false)
-}
-
-// RegionsJSX also excludes literal JSX text and attribute values. JSX comment
+// javascriptRegionsJSX also excludes literal JSX text and attribute values. JSX comment
 // containers are expressions, so their comments still reach the shared engine.
-func RegionsJSX(source []byte) []commentformat.Region {
-	return regions(source, true)
+func javascriptRegionsJSX(source []byte) []commentformat.Region {
+	return javascriptScanRegions(source, true)
 }
 
-func regions(source []byte, jsx bool) []commentformat.Region {
-	comments, blocks := scan(source, jsx)
+func javascriptScanRegions(source []byte, jsx bool) []commentformat.Region {
+	comments, blocks := javascriptScan(source, jsx)
 	return commentformat.MergeRegions(commentformat.LineRegions(comments, commentformat.Style{Prefix: "//"}), blocks)
 }
 
-type expression struct {
+type javascriptExpression struct {
 	braces               int
 	resume               byte // backtick, JSX tag ('t'), or JSX text ('x')
 	closing, selfClosing bool
 }
 
-func jsxStart(line string, column int) bool {
+func javascriptJsxStart(line string, column int) bool {
 	if column+1 == len(line) {
 		return false
 	}
 	if line[column+1] == '>' {
 		return true
 	}
-	if !identifierStart(line[column+1]) {
+	if !javascriptIdentifierStart(line[column+1]) {
 		return false
 	}
 	i := column + 2
-	for i < len(line) && (identifierStart(line[i]) || line[i] >= '0' && line[i] <= '9' || strings.ContainsRune(".-:", rune(line[i]))) {
+	for i < len(line) && (javascriptIdentifierStart(line[i]) || line[i] >= '0' && line[i] <= '9' || strings.ContainsRune(".-:", rune(line[i]))) {
 		i++
 	}
 	// TSX generic arrow functions use a trailing comma or an extends clause.
@@ -56,18 +46,18 @@ func jsxStart(line string, column int) bool {
 	return !strings.HasPrefix(tail, ",") && !strings.HasPrefix(tail, "extends ")
 }
 
-func identifierStart(char byte) bool {
+func javascriptIdentifierStart(char byte) bool {
 	return char == '_' || char == '$' || char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= 0x80
 }
 
-func blockRegion(lines []string, first, last, start, end int, closed, jsx bool) commentformat.Region {
+func javascriptBlockRegion(lines []string, first, last, start, end int, closed, jsx bool) commentformat.Region {
 	firstLine := strings.TrimSuffix(strings.TrimSuffix(lines[first], "\n"), "\r")
 	lastLine := strings.TrimSuffix(strings.TrimSuffix(lines[last], "\n"), "\r")
 	container := jsx && strings.TrimSpace(firstLine[:start]) == "{" && (!closed || strings.TrimSpace(lastLine[end:]) == "}")
 	return commentformat.BlockRegion(lines, first, last, start, end, closed, container)
 }
 
-func scan(source []byte, jsx bool) ([]commentformat.Comment, []commentformat.Region) {
+func javascriptScan(source []byte, jsx bool) ([]commentformat.Comment, []commentformat.Region) {
 	lines := strings.SplitAfter(string(source), "\n")
 	var comments []commentformat.Comment
 	var blocks []commentformat.Region
@@ -76,7 +66,7 @@ func scan(source []byte, jsx bool) ([]commentformat.Comment, []commentformat.Reg
 	blockLine, blockColumn := 0, 0
 	escaped := false
 	regexAllowed, regex, characterClass := true, false, false
-	var expressions []expression
+	var expressions []javascriptExpression
 	jsxText, jsxTag, jsxClosing, jsxSelfClosing := false, false, false, false
 	jsxDepth := 0
 	var jsxRoots []int
@@ -88,7 +78,7 @@ func scan(source []byte, jsx bool) ([]commentformat.Comment, []commentformat.Reg
 			if blockComment {
 				if column+1 < len(line) && line[column:column+2] == "*/" {
 					blockComment = false
-					blocks = append(blocks, blockRegion(lines, blockLine, lineNumber, blockColumn, column+2, true, jsx))
+					blocks = append(blocks, javascriptBlockRegion(lines, blockLine, lineNumber, blockColumn, column+2, true, jsx))
 					column++
 				}
 				continue
@@ -99,7 +89,7 @@ func scan(source []byte, jsx bool) ([]commentformat.Comment, []commentformat.Reg
 					jsxText, jsxTag, jsxSelfClosing = false, true, false
 					jsxClosing = column+1 < len(line) && line[column+1] == '/'
 				} else if char == '{' {
-					expressions = append(expressions, expression{braces: 1, resume: 'x'})
+					expressions = append(expressions, javascriptExpression{braces: 1, resume: 'x'})
 					jsxText, regexAllowed = false, true
 				}
 				continue
@@ -116,7 +106,7 @@ func scan(source []byte, jsx bool) ([]commentformat.Comment, []commentformat.Reg
 					continue
 				}
 				if char == '{' {
-					expressions = append(expressions, expression{braces: 1, resume: 't', closing: jsxClosing, selfClosing: jsxSelfClosing})
+					expressions = append(expressions, javascriptExpression{braces: 1, resume: 't', closing: jsxClosing, selfClosing: jsxSelfClosing})
 					jsxTag, regexAllowed = false, true
 					continue
 				}
@@ -160,14 +150,14 @@ func scan(source []byte, jsx bool) ([]commentformat.Comment, []commentformat.Reg
 					quote = 0
 					regexAllowed = false
 				} else if quote == '`' && char == '$' && column+1 < len(line) && line[column+1] == '{' {
-					expressions = append(expressions, expression{braces: 1, resume: '`'})
+					expressions = append(expressions, javascriptExpression{braces: 1, resume: '`'})
 					quote = 0
 					regexAllowed = true
 					column++
 				}
 				continue
 			}
-			if jsx && char == '<' && regexAllowed && jsxStart(line, column) {
+			if jsx && char == '<' && regexAllowed && javascriptJsxStart(line, column) {
 				jsxRoots = append(jsxRoots, jsxDepth)
 				jsxTag, jsxClosing, jsxSelfClosing = true, false, false
 				continue
@@ -214,11 +204,11 @@ func scan(source []byte, jsx bool) ([]commentformat.Comment, []commentformat.Reg
 				if char == ' ' || char == '\t' || char == '\r' {
 					continue
 				}
-				if identifierStart(char) {
+				if javascriptIdentifierStart(char) {
 					start := column
 					for column+1 < len(line) {
 						next := line[column+1]
-						if !(identifierStart(next) || next >= '0' && next <= '9') {
+						if !(javascriptIdentifierStart(next) || next >= '0' && next <= '9') {
 							break
 						}
 						column++
@@ -230,7 +220,7 @@ func scan(source []byte, jsx bool) ([]commentformat.Comment, []commentformat.Reg
 						regexAllowed = false
 					}
 				} else if (char == '+' || char == '-') && column+1 < len(line) && line[column+1] == char {
-					column++ // Prefix/postfix increment does not change expression context.
+					column++ // Prefix/postfix increment does not change javascriptExpression context.
 				} else {
 					regexAllowed = !(char == ')' || char == ']' || char == '}' || char >= '0' && char <= '9' || char == '.')
 				}
@@ -242,7 +232,7 @@ func scan(source []byte, jsx bool) ([]commentformat.Comment, []commentformat.Reg
 			})
 			break
 		}
-		// A regular expression cannot cross a physical newline.
+		// A regular javascriptExpression cannot cross a physical newline.
 		regex, characterClass = false, false
 		if quote == 0 {
 			escaped = false
@@ -252,7 +242,7 @@ func scan(source []byte, jsx bool) ([]commentformat.Comment, []commentformat.Reg
 	if blockComment {
 		last := len(lines) - 1
 		line := strings.TrimSuffix(strings.TrimSuffix(lines[last], "\n"), "\r")
-		blocks = append(blocks, blockRegion(lines, blockLine, last, blockColumn, len(line), false, jsx))
+		blocks = append(blocks, javascriptBlockRegion(lines, blockLine, last, blockColumn, len(line), false, jsx))
 	}
 	return comments, blocks
 }

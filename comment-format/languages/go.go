@@ -1,4 +1,4 @@
-package gowrap
+package languages
 
 import (
 	"bytes"
@@ -9,7 +9,7 @@ import (
 	"github.com/tlmorgan24/config/comment-format/commentformat"
 )
 
-func cgoFollows(source []byte) bool {
+func goCgoFollows(source []byte) bool {
 	fset := token.NewFileSet()
 	var lexer scanner.Scanner
 	lexer.Init(fset.AddFile("", -1, len(source)), source, nil, 0)
@@ -24,22 +24,12 @@ func cgoFollows(source []byte) bool {
 	return kind == token.STRING && (text == `"C"` || text == "`C`")
 }
 
-func Format(source []byte, options commentformat.Options) []byte {
-	return commentformat.FormatRegions(source, Regions(source), options)
-}
-
-// Comments scans source without requiring syntactically complete code.
-func Comments(source []byte) []commentformat.Comment {
-	comments, _ := scan(source)
-	return comments
-}
-
-func Regions(source []byte) []commentformat.Region {
-	comments, blocks := scan(source)
+func goRegions(source []byte) []commentformat.Region {
+	comments, blocks := goScan(source)
 	return commentformat.MergeRegions(commentformat.LineRegions(comments, commentformat.Style{Prefix: "//"}), blocks)
 }
 
-func scan(source []byte) ([]commentformat.Comment, []commentformat.Region) {
+func goScan(source []byte) ([]commentformat.Comment, []commentformat.Region) {
 	lines := strings.SplitAfter(string(source), "\n")
 	fileSet := token.NewFileSet()
 	file := fileSet.AddFile("", -1, len(source))
@@ -55,7 +45,7 @@ func scan(source []byte) ([]commentformat.Comment, []commentformat.Region) {
 			break
 		}
 		if kind != token.COMMENT {
-			if kind == token.IMPORT && cgoFollows(source[file.Offset(position):]) {
+			if kind == token.IMPORT && goCgoFollows(source[file.Offset(position):]) {
 				comments = comments[:pendingComments]
 				for i := pendingBlocks; i < len(blocks); i++ {
 					if blocks[i].Body != nil {
@@ -96,7 +86,7 @@ func scan(source []byte) ([]commentformat.Comment, []commentformat.Region) {
 		if kind != token.COMMENT || !strings.HasPrefix(text, "//") {
 			continue
 		}
-		if current.Line < 1 || current.Line > len(lines) || isDirective(text) {
+		if current.Line < 1 || current.Line > len(lines) || goIsDirective(text) {
 			continue
 		}
 
@@ -117,7 +107,7 @@ func scan(source []byte) ([]commentformat.Comment, []commentformat.Region) {
 	return comments, blocks
 }
 
-func isDirective(comment string) bool {
+func goIsDirective(comment string) bool {
 	text := strings.TrimSpace(strings.TrimPrefix(comment, "//"))
 	return strings.HasPrefix(text, "go:") || strings.HasPrefix(text, "nolint") || strings.HasPrefix(text, "lint:")
 }

@@ -192,7 +192,7 @@ test("typing overflow and deleting underflow preserve the caret and group undo",
   assert.equal(h.output(), "// |beta gamma delta");
 });
 
-for (const language of ["go", "javascript", "typescript", "jsonc"]) {
+for (const language of ["go", "javascript", "typescript", "jsonc", "c", "cpp", "csharp", "java", "rust", "kotlin", "css", "sql"]) {
   test(`${language} live block wrapping preserves body decoration and closing delimiter`, async () => {
     const h = harness("/**\n * alpha beta gamma delt|\n */", language, 24);
     h.type("a"); await h.drain();
@@ -1016,4 +1016,52 @@ test("deletion creating an extra table item does not restructure the row", async
   const h = harness("// a  alpha beta\n// bb  gamma |x delta\n// c  epsilon zeta", "go", 16);
   h.type("", 1); await h.drain();
   assert.equal(h.output(), "// a  alpha beta\n// bb  gamma | delta\n// c  epsilon zeta");
+});
+
+for (const [language, prefix] of [["c", "//"], ["cpp", "//"], ["csharp", "//"], ["java", "//"], ["rust", "//"], ["kotlin", "//"], ["sql", "--"], ["perl", "#"], ["rust", "///"], ["rust", "//!"], ["csharp", "///"]]) {
+  test(`${language} ${prefix} live wrapping preserves caret and marker`, async () => {
+    const h = harness(`${prefix} alpha beta gamma delt|`, language, prefix === "#" ? 23 : 24);
+    h.type("a"); await h.drain();
+    assert.equal(h.output(), `${prefix} alpha beta gamma\n${prefix} delta|`);
+  });
+}
+
+test("HTML live wrapping preserves delimiters and plain body", async () => {
+  const h = harness("<!--\nalpha beta gamma delt|\n-->", "html", 21);
+  h.type("a"); await h.drain();
+  assert.equal(h.output(), "<!--\nalpha beta gamma\ndelta|\n-->");
+  await h.enter(); await h.drain();
+  h.type("new"); await h.drain();
+  assert.equal(h.output(), "<!--\nalpha beta gamma\ndelta\nnew|\n-->");
+});
+
+for (const eol of ["\n", "\r\n"]) {
+  test(`HTML script live wrapping maps lines and preserves Enter boundaries (${JSON.stringify(eol)})`, async () => {
+    const before = `<div title="🙂">${eol}<script type="module">${eol}`;
+    const after = `${eol}</script>${eol}<script>${eol}// another block stays as written${eol}</script>`;
+    const h = harness(before + "// alpha beta gamma delt|" + after, "html", 24);
+    h.type("a"); await h.drain();
+    assert.equal(h.output(), before + `// alpha beta gamma${eol}// delta|` + after);
+    await h.enter(); await h.drain();
+    h.type("new"); await h.drain();
+    assert.equal(h.output(), before + `// alpha beta gamma${eol}// delta${eol}// new|` + after);
+  });
+  for (const tag of ["script", "style"]) {
+    test(`HTML ${tag} block live wrapping preserves decoration (${JSON.stringify(eol)})`, async () => {
+      const before = `<${tag}>${eol}/**${eol}`;
+      const after = `${eol} */${eol}</${tag}>`;
+      const h = harness(before + " * alpha beta gamma delt|" + after, "html", 24);
+      h.type("a"); await h.drain();
+      assert.equal(h.output(), before + ` * alpha beta gamma${eol} * delta|` + after);
+      h.select(h.document.getText().indexOf("alpha")); h.type("", 6); await h.drain();
+      assert.equal(h.output(), before + " * |beta gamma delta" + after);
+    });
+  }
+}
+
+test("HTML non-code script data receives no live edits", async () => {
+  const h = harness("<script type=application/ld+json>\n// alpha beta gamma delt|\n</script>", "html", 24);
+  h.type("a"); await h.drain();
+  assert.equal(h.output(), "<script type=application/ld+json>\n// alpha beta gamma delta|\n</script>");
+  assert.equal(h.editor.edits.length, 0);
 });

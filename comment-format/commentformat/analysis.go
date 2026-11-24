@@ -58,7 +58,7 @@ type Analysis struct {
 func Analyze(regions []Region, options Options) Analysis {
 	result := Analysis{Lines: map[int]*CommentLine{}, TabWidth: options.TabWidth}
 	for regionID, region := range regions {
-		if region.Kind == "block" && options.BlockComments && region.Body != nil {
+		if region.Body != nil && (region.Kind == "line" || options.BlockComments) {
 			body := region.Body
 			analysis := Analyze(body.runs(), body.options(options))
 			if len(analysis.Lines) > 0 {
