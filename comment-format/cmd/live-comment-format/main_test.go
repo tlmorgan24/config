@@ -219,22 +219,22 @@ func TestLive(t *testing.T) {
 		},
 
 		{
-			name:  "single-row table stays editable",
+			name:  "single-row table wraps",
 			input: "// alpha  be|ta gamma delta",
-			want:  "// alpha  be|ta gamma delta",
+			want:  "// alpha  be|ta\n//        gamma\n//        delta",
 			width: 16,
 		},
 		{
-			name:     "single-row table after intro stays editable",
+			name:     "single-row table after intro wraps",
 			input:    "# Options:\n#   --all   al|pha beta gamma delta",
-			want:     "# Options:\n#   --all   al|pha beta gamma delta",
+			want:     "# Options:\n#   --all  al|pha\n#          beta\n#          gamma\n#          delta",
 			language: "shellscript",
 			width:    20,
 		},
 		{
-			name:  "single-row continuation stays editable",
+			name:  "single-row continuation reflows",
 			input: "// a     alpha beta\n//       gam|ma delta",
-			want:  "// a     alpha beta\n//       gam|ma delta",
+			want:  "// a  alpha beta\n//    gam|ma\n//    delta",
 			width: 16,
 		},
 		{
@@ -331,10 +331,10 @@ func TestLiveConfiguredTableGap(t *testing.T) {
 	}
 }
 
-func TestLiveSingleRowTableHasNoEdit(t *testing.T) {
+func TestLiveSingleRowTableIsIdentified(t *testing.T) {
 	_, result := liveMarked(t, "// alpha   be|ta gamma delta", "go", 16)
-	if result == nil || result.First != 0 || result.Last != 0 || result.Edit != nil {
-		t.Fatalf("expected a recognized single-row table with no edit: %+v", result)
+	if result == nil || result.First != 0 || result.Last != 0 || !result.SingleRowTable || result.Edit == nil {
+		t.Fatalf("expected a recognized single-row table with a formatting edit: %+v", result)
 	}
 }
 

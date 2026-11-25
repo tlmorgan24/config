@@ -212,11 +212,12 @@ class LiveReflow {
     const scope = state.scope;
     const protectedParagraph = state.breaks.length > 0;
     const affected = state.affected;
+    const deleting = state.deleting;
     this.reset(editor.document);
     state.affected = affected;
     if (affected.length) {
       state.needsReflow = true;
-      this.schedule(editor, { flush: true });
+      this.schedule(editor, { flush: true, deleting });
       return;
     }
     if (scope && protectedParagraph && this.enabled(editor.document)
@@ -292,6 +293,10 @@ class LiveReflow {
     protectedLines = state.breaks.map((at) => document.positionAt(at).line);
     if (options.inspect && !state.affected.length) return;
     const edits = [];
+    // Deletion can leave an accidental table separator. Keep single-row tables
+    // editable until text insertion resumes; multi-row tables still reflow.
+    const shouldEdit = (paragraph) => paragraph?.edit
+      && !(paragraph.singleRowTable && (state.deleting || options.deleting));
     const inspected = [];
     const remember = (paragraph, line) => {
       let first = paragraph?.edit?.first ?? paragraph?.first ?? line;
@@ -306,7 +311,7 @@ class LiveReflow {
     const ranges = state.affected.map((range) => ({
       first: document.positionAt(range.start).line, last: document.positionAt(range.end).line,
     }));
-    if (!options.inspect && result?.edit) {
+    if (!options.inspect && shouldEdit(result)) {
       // A selection notification can be a real cursor move. Retry the edited ranges without
       // formatting an unrelated paragraph at the new cursor.
       const affected = !ranges.length || options.target || ranges.some((range) =>
@@ -322,7 +327,7 @@ class LiveReflow {
         const paragraph = await request(document.lineAt(line).range.end);
         if (!current()) return;
         remember(paragraph, line);
-        if (paragraph?.edit) edits.push({ ...paragraph.edit, prefix: paragraph.prefix });
+        if (shouldEdit(paragraph)) edits.push({ ...paragraph.edit, prefix: paragraph.prefix });
         let last = paragraph?.edit?.last ?? paragraph?.last ?? line;
         for (const boundary of protectedLines) {
           if (boundary > line) last = Math.min(last, boundary - 1);

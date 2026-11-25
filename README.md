@@ -552,7 +552,9 @@ Live reflow while typing or deleting uses the same rules as the document formatt
 
 Enter first performs the "on enter" continuation action as above. Any new boundary within the same logical paragraph stays temporarily protected: text on either side can reflow, but cannot cross that boundary while you remain in the paragraph. Moving within that paragraph keeps the protection. Leaving it (including switching editors) or running the full formatter releases the protection and reflows the paragraph normally.
 
-Inserting spaces or tabs does not trigger live reflow. This lets you adjust spacing and indentation without repeated wrapping creating "staircases" or other messy behaviour. For similar reasons, editing a single-row table does not trigger live reflow. Other edits resume live reflow. Also, any deletion which would create a line break at the current cursor location is prevented, as it would otherwise be jarring or even make you stuck in a loop where pressing backspace deletes and immediately re-inserts a line break. Line breaks elsewhere than the cursor location can still get inserted.
+Inserting spaces or tabs does not trigger live reflow. This lets you adjust spacing and indentation without repeated wrapping creating "staircases" or other messy behaviour. Deleting within a single-row table also does not trigger reflow, since a deletion can leave an accidental column separator. Typing other text resumes reflow.
+
+Also, in any context, if a deletion would create a line break at the current cursor location, this break is prevented. Otherwise, it would be jarring or stick you in a loop where pressing backspace has no effect. Line breaks elsewhere than the cursor location can still get inserted.
 
 Tables use their whole table as the reflow scope because column widths depend on the other rows; table reflow waits if an Enter boundary inside the table is protected.
 

@@ -1128,37 +1128,93 @@ test("live reflow uses the configured table gap", async () => {
 });
 
 
-test("typing a first table row preserves separators until a second row exists", async () => {
+test("typing a first table row wraps its last column before a second row exists", async () => {
   const h = harness("// a|", "go", 24);
-  let firstRow = "// a";
   for (const text of ["  ", ..."alpha beta gamma delta"]) {
     h.type(text); await h.drain();
-    firstRow += text;
-    assert.equal(h.output(), firstRow + "|");
   }
+  assert.equal(h.output(), "// a  alpha beta gamma\n//    delta|");
   h.type("\n// bb  "); await h.drain();
-  assert.equal(h.output(), firstRow + "\n// bb  |");
   h.type("gamma"); await h.drain();
   assert.equal(h.output(), "// a   alpha beta gamma\n//     delta\n// bb  gamma|");
 });
 
-test("typing a single table row after an intro preserves its separators", async () => {
+test("typing a single table row after an intro wraps its last column", async () => {
   const h = harness("# Options:\n#   --all|", "shellscript", 24);
-  let row = "# Options:\n#   --all";
   for (const text of ["  ", ..."alpha beta gamma delta"]) {
     h.type(text); await h.drain();
-    row += text;
-    assert.equal(h.output(), row + "|");
   }
+  assert.equal(h.output(), "# Options:\n#   --all  alpha beta\n#          gamma delta|");
 });
 
-test("deletion creating a double space leaves the single prose row editable", async () => {
+test("deletion creating a double space defers single-row wrapping until text is typed", async () => {
   const h = harness("// alpha |x beta gamma delta", "go", 16);
   h.type("", 1); await h.drain();
   assert.equal(h.output(), "// alpha | beta gamma delta");
-  h.select(h.document.text.indexOf("beta") + "beta".length);
+  h.select(h.document.text.indexOf("beta") + 2);
   h.type("z"); await h.drain();
-  assert.equal(h.output(), "// alpha  betaz| gamma delta");
+  assert.equal(h.output(), "// alpha  bez|ta\n//        gamma\n//        delta");
+});
+
+test("Backspace within a single-row continuation leaves the whole row untouched", async () => {
+  const h = harness("// a     alpha beta\n//       gam|ma delta", "go", 24);
+  h.select(h.document.offsetAt(h.editor.selection.active) - 1);
+  h.type("", 1); await h.drain();
+  assert.equal(h.output(), "// a     alpha beta\n//       ga|ma delta");
+  h.type("m"); await h.drain();
+  assert.equal(h.output(), "// a  alpha beta gam|ma\n//    delta");
+});
+
+test("spaces preserve single-row padding and other text resumes alignment", async () => {
+  const h = harness("// name|", "go", 80);
+  for (let i = 0; i < 4; i++) {
+    h.type(" "); await h.drain();
+  }
+  assert.equal(h.output(), "// name    |");
+  h.type("d"); await h.drain();
+  assert.equal(h.output(), "// name  d|");
+});
+
+test("a space cancels an in-flight single-row table reflow", async () => {
+  const h = harness("// a     alph|", "go", 24);
+  const release = h.delay();
+  h.type("a"); await h.drain();
+  h.type(" ");
+  release(); await new Promise((resolve) => setImmediate(resolve));
+  await h.drain();
+  assert.equal(h.output(), "// a     alpha |");
+  h.type("b"); await h.drain();
+  assert.equal(h.output(), "// a  alpha b|");
+});
+
+test("a SQL single-row table wraps its long last column while typing", async () => {
+  const h = harness("-- column1  column2 alpha beta gamma delt|", "sql", 40);
+  h.type("a"); await h.drain();
+  assert.equal(h.output(), "-- column1  column2 alpha beta gamma\n--          delta|");
+});
+
+test("Backspace cancels an in-flight single-row table reflow", async () => {
+  const h = harness("// a     alph|", "go", 24);
+  const release = h.delay();
+  h.type("a"); await h.drain();
+  h.select(h.document.offsetAt(h.editor.selection.active) - 1);
+  h.type("", 1);
+  release(); await new Promise((resolve) => setImmediate(resolve));
+  await h.drain();
+  assert.equal(h.output(), "// a     alph|");
+  h.type("a"); await h.drain();
+  assert.equal(h.output(), "// a  alpha|");
+});
+
+test("leaving during a single-row deletion does not reformat the row", async () => {
+  const h = harness("// a     alpha|\n//\n// other", "go", 24);
+  const release = h.delay();
+  h.select(h.document.offsetAt(h.editor.selection.active) - 1);
+  h.type("", 1); await h.drain();
+  h.select(h.document.text.length);
+  release(); await new Promise((resolve) => setImmediate(resolve));
+  await h.drain();
+  assert.equal(h.output(), "// a     alph\n//\n// other|");
 });
 
 test("deletion creating an extra table item does not restructure the row", async () => {

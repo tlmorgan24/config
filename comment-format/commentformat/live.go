@@ -17,10 +17,11 @@ type Position struct {
 // it. Protected boundaries divide a paragraph only for editing; they do not change the parser's
 // list or table context.
 type LiveResult struct {
-	Prefix string    `json:"prefix,omitempty"`
-	First  int       `json:"first"`
-	Last   int       `json:"last"`
-	Edit   *LiveEdit `json:"edit,omitempty"`
+	SingleRowTable bool      `json:"singleRowTable,omitempty"`
+	Prefix         string    `json:"prefix,omitempty"`
+	First          int       `json:"first"`
+	Last           int       `json:"last"`
+	Edit           *LiveEdit `json:"edit,omitempty"`
 }
 
 type LiveEdit struct {
@@ -76,7 +77,7 @@ func Live(
 			if cursor.Line < first || cursor.Line > last {
 				continue
 			}
-			result := &LiveResult{First: first, Last: last}
+			result := &LiveResult{First: first, Last: last, SingleRowTable: b.kind == kTable && len(b.rows) == 1}
 			for _, cut := range protected {
 				if cut == last+1 && b.last+1 < len(parsed) && parsed[b.last+1].blank {
 					result.Last = cut
@@ -96,12 +97,6 @@ func Live(
 			)+len(
 				leadingSpace(strings.TrimPrefix(lines[cursor.Line], prefix)),
 			) {
-				return result
-			}
-			// A single-row table is most likely half-typed or a stray double space inside a
-			// paragraph. Leave it editable without restructuring text under the cursor; document
-			// formatting handles it on save.
-			if b.kind == kTable && len(b.rows) == 1 {
 				return result
 			}
 			lo, hi := b.first, b.last
