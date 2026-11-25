@@ -39,6 +39,8 @@ compinit
 # match highlighted and inserted.
 zstyle ':completion:*' menu select
 bindkey -M menuselect $'\e[Z' reverse-menu-complete  # Shift+Tab
+# Complete paths as far as they are unambiguous, rather than one directory at a time.
+zstyle ':completion:*' expand suffix
 # Let lowercase letters also match uppercase ones, so `re<tab>` completes README.md, while uppercase
 # letters still only match uppercase.
 zstyle ':completion:*' matcher-list 'm:{[:lower:]}={[:upper:]}'
