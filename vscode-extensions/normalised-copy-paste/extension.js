@@ -222,9 +222,8 @@ function stripCommentMarkers(text, markerRe) {
 }
 
 // For a block where every non-blank line is a comment: strips the whitespace common to all the text
-// after the markers, leaving a single space: ```text
-// "//  a\n//  b" becomes "// a\n//  b".
-// ``` Marker-only lines are untouched and ignored when finding the common whitespace.
+// after the markers, leaving a single space. Marker-only lines are untouched and ignored when
+// finding the common whitespace.
 function normaliseCommentSpacing(text, markerRe) {
   const parsed = text.split('\n').map((line) => {
     const m = /\S/.test(line) ? markerRe.exec(line) : null;

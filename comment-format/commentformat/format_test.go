@@ -541,3 +541,30 @@ func TestFormatTableGap(t *testing.T) {
 		}
 	}
 }
+
+func TestCommentFenceSyntax(t *testing.T) {
+	for _, tc := range []struct {
+		text          string
+		opens, closes bool
+	}{
+		{"```", true, true},
+		{"  ````` \t", true, true},
+		{"```js", true, false},
+		{"``` js", true, false},
+		{"  ```` \t c++ \t", true, false},
+		{"``", false, false},
+		{"```two words", false, false},
+		{"``` two words", false, false},
+		{"prose ```js", false, false},
+		{"```js```", false, false},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			if got := commentFence(tc.text, false); got != tc.opens {
+				t.Errorf("opening: got %v, want %v", got, tc.opens)
+			}
+			if got := commentFence(tc.text, true); got != tc.closes {
+				t.Errorf("closing: got %v, want %v", got, tc.closes)
+			}
+		})
+	}
+}

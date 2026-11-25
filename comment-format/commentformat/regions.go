@@ -30,7 +30,7 @@ func LineRegions(comments []Comment, style Style) []Region {
 		if !c.Standalone || c.Line != previous+1 {
 			fenced = false
 		}
-		marker := c.Standalone && commentFence(c.Content)
+		marker := c.Standalone && commentFence(c.Content, fenced)
 		c.Verbatim = c.Standalone && (fenced || marker)
 		if marker {
 			fenced = !fenced

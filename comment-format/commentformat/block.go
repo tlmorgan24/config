@@ -191,7 +191,7 @@ func (b *CommentBody) runs() []Region {
 	fence, tag := false, false
 	for _, ln := range b.Lines {
 		text := strings.TrimSpace(ln.Content)
-		marker := commentFence(text)
+		marker := commentFence(text, fence)
 		if fence || marker {
 			flush()
 			if marker {

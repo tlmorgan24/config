@@ -54,7 +54,7 @@ func TestRefinedSeparatorsAndHeadings(t *testing.T) {
 func TestRefinedFenceClosingAndBoundaries(t *testing.T) {
 	prose := "words after the fence must be wrapped to the configured width"
 	wrapped := "# words after the fence\n# must be wrapped to the\n# configured width\n"
-	for _, closer := range []string{"```", "```closing suffix", "`````longer"} {
+	for _, closer := range []string{"```", "`````", "```  "} {
 		protected := "# `````sh\n# preserve    all   spaces and the original long line\n#\n# " + closer + "\n"
 		assertRefinedFormat(t, protected+"# "+prose+"\n", protected+wrapped, "shell", 25)
 	}
@@ -69,7 +69,7 @@ func TestRefinedFenceClosingAndBoundaries(t *testing.T) {
 		)
 	}
 	// Changes in comment-marker indentation are still comments, so cannot end a fence.
-	protected := "# ```sh\n  # preserve    all   spaces and the original long line\n    # ```close\n"
+	protected := "# ```sh\n  # preserve    all   spaces and the original long line\n    # ```\n"
 	assertRefinedFormat(t, protected+"# "+prose+"\n", protected+wrapped, "shell", 25)
 	assertRefinedFormat(
 		t,
@@ -84,14 +84,14 @@ func TestRefinedFenceClosingAndBoundaries(t *testing.T) {
 
 func TestRefinedFencesInBlockComments(t *testing.T) {
 	for _, scanner := range []string{"go", "javascript", "jsx"} {
-		source := "/*\n * `````sh\n * preserve    all   spaces and the original long line\n * ```closing suffix\n * words after the fence must be wrapped to the configured width\n */\n"
-		want := "/*\n * `````sh\n * preserve    all   spaces and the original long line\n * ```closing suffix\n * words after the fence\n * must be wrapped to the\n * configured width\n */\n"
+		source := "/*\n * `````sh\n * preserve    all   spaces and the original long line\n * ```\n * words after the fence must be wrapped to the configured width\n */\n"
+		want := "/*\n * `````sh\n * preserve    all   spaces and the original long line\n * ```\n * words after the fence\n * must be wrapped to the\n * configured width\n */\n"
 		assertRefinedFormat(t, source, want, scanner, 25)
 	}
 }
 
 func TestRefinedFencesPreserveLiveReflowAcrossIndentation(t *testing.T) {
-	source := "# `````sh\n  # preserve    all   spaces and the original long line\n    # ```close\n# words after the fence must be wrapped to the configured width\n"
+	source := "# `````sh\n  # preserve    all   spaces and the original long line\n    # ```\n# words after the fence must be wrapped to the configured width\n"
 	opts := commentformat.Options{Width: 25, TabWidth: 4, MinColWidth: 8}
 	regions, err := languages.Regions([]byte(source), "shell")
 	if err != nil {
@@ -118,5 +118,50 @@ func TestRefinedFencesPreserveLiveReflowAcrossIndentation(t *testing.T) {
 	)
 	if live == nil || live.Edit == nil {
 		t.Fatal("live reflow did not resume after the closing fence")
+	}
+}
+
+func TestRefinedFenceSyntaxAcrossPipelines(t *testing.T) {
+	for _, scanner := range []string{"shell", "javascript", "go"} {
+		for _, block := range []bool{false, true} {
+			if block && scanner == "shell" {
+				continue
+			}
+			prefix, before, after := "# ", "", ""
+			if scanner != "shell" {
+				prefix = "// "
+			}
+			if block {
+				prefix, before, after = " * ", "/*\n", " */\n"
+			}
+			for _, opener := range []string{"```", "```js", "  ````` \t js  "} {
+				// Labels and multiword suffixes cannot close an existing fence.
+				lines := []string{opener, "preserve    all   spaces and the original long line",
+					"```js", "``` two words", "preserve    these   spaces too", "````"}
+				protected := before + prefix + strings.Join(lines, "\n"+prefix) + "\n"
+				source := protected + prefix + "words after the fence must be wrapped to the configured width\n" + after
+				want := protected + prefix + "words after the fence\n" + prefix + "must be wrapped to the\n" + prefix + "configured width\n" + after
+				assertRefinedFormat(t, source, want, scanner, 25)
+
+				regions, err := languages.Regions([]byte(source), scanner)
+				if err != nil {
+					t.Fatal(err)
+				}
+				offset := strings.Count(before, "\n")
+				for line := offset; line < offset+len(lines); line++ {
+					live := commentformat.LiveRegions(source, regions,
+						commentformat.Options{Width: 25, TabWidth: 4, MinColWidth: 8, BlockComments: true},
+						commentformat.Position{Line: line, Character: 12}, nil)
+					if live != nil && live.Edit != nil {
+						t.Fatalf("%s block=%v: fenced line %d received live edits: %+v", scanner, block, line, live.Edit)
+					}
+				}
+			}
+			for _, text := range []string{"``` two words", "inline ```js"} {
+				source := before + prefix + text + "\n" + prefix + "ordinary prose\n" + after
+				want := before + prefix + text + " ordinary prose\n" + after
+				assertRefinedFormat(t, source, want, scanner, 80)
+			}
+		}
 	}
 }

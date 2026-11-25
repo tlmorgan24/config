@@ -391,7 +391,7 @@ Other clarifications:
 
 If a single word is longer than the entire MAX_WIDTH, it cannot be broken up. It is given its own line and we accept that it must go beyond MAX_WIDTH.
 
-If a comment line starts with 3+ backticks, this is assumed to signal a "fenced code example". So, text is not reformatted between this and the next comment line starting with 3+ backticks, or until the next non-comment line (whichever is sooner).
+A comment line consisting of 3+ backticks followed by an optional single word opens a "fenced code example". Whitespace around the word itself is optional. A closing fence is a line consisting of 3+ backticks only. Text between the opening and closing fence is not reformatted. If a fence is still not closed by the time a non-comment line is reached, this acts as the closing fence (so future unrelated comments are not impacted).
 
 If a comment line's non-whitespace text consists entirely of the same character, this character is `-`, `_` `=`, `*`, `~`, `#`, or `/`, and there are 3 or more of them, this is assumed to be a separator line (e.g. `---------`), so stays on its own line. If this pattern is satisfied at the start AND end of the line (using the same character), but there is arbitrary text in between, this is assumed to be a heading line (e.g. `--- Helpers ---`), so also stays on its line. The trailing filler characters are shortened to fit the width when at least three filler characters can remain.
 

@@ -283,8 +283,18 @@ func skipSpace(s string, i int) int {
 
 func isSpace(b byte) bool { return b == ' ' || b == '\t' }
 
-func commentFence(text string) bool {
-	return strings.HasPrefix(strings.TrimSpace(text), "```")
+// Opening fences allow one optional label; closing fences contain only backticks.
+func commentFence(text string, fenced bool) bool {
+	text = strings.TrimSpace(text)
+	ticks := len(text) - len(strings.TrimLeft(text, "`"))
+	if ticks < 3 {
+		return false
+	}
+	suffix := text[ticks:]
+	if fenced {
+		return suffix == ""
+	}
+	return len(strings.Fields(suffix)) <= 1 && !strings.Contains(suffix, "`")
 }
 
 func commentRule(text string) bool {
@@ -472,7 +482,7 @@ func scan(cl []cline, options Options) []*block {
 			cur = nil
 			continue
 		}
-		marker := commentFence(ln.text)
+		marker := commentFence(ln.text, fence)
 		if fence || marker || commentRule(ln.text) || bannerTail(ln.text) >= 0 {
 			kind := kLiteral
 			if !fence && !marker && !commentRule(ln.text) && bannerTail(ln.text) >= 0 {
