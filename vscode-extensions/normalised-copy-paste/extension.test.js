@@ -58,10 +58,12 @@ async function copyOrCut(input, languageId, command, failClipboard = false) {
       }),
     },
     edit: async (fn) => {
-      const ranges = [];
-      fn({ delete: (range) => ranges.push(range) });
-      for (const range of ranges.sort((a, b) => b.start.compareTo(a.start))) {
-        result = result.slice(0, offsetAt(range.start)) + result.slice(offsetAt(range.end));
+      const edits = [];
+      fn({ replace: (range, replacement) => edits.push({ range, replacement }) });
+      for (const { range, replacement } of edits.sort((a, b) =>
+        b.range.start.compareTo(a.range.start))) {
+        result = result.slice(0, offsetAt(range.start)) + replacement
+          + result.slice(offsetAt(range.end));
       }
       return true;
     },
@@ -110,6 +112,43 @@ test('overlapping normalized cut ranges are deleted once', async () => {
 test('cut preserves the document if writing the clipboard fails', async () => {
   assert.equal((await copyOrCut('  |first|', 'javascript', 'cut', true)).text, '  first');
 });
+
+for (const [name, input, languageId, remaining] of [
+  ['single line', '    //  |hel|lo world', 'javascript', '    //  lo world'],
+  ['multiline with a different final prefix',
+    '  // |first\n\t///\t  sec|ond\nafter', 'javascript', '  // ond\nafter'],
+  ['nested comment returns to the first level',
+    '  //   |outer\n  //     inner\n  //       deep|est', 'javascript', '  //   est'],
+  ['first prefix keeps tabs and a different marker',
+    '\t///\t |outer\n    //    nest|ed', 'javascript', '\t///\t ed'],
+  ['multiline end inside marker',
+    '  // |outer\n    /|//   nested', 'javascript', '  // nested'],
+  ['multiline end inside spacing',
+    '  // |outer\n    /// |  nested', 'javascript', '  // nested'],
+  ['cut starting in code keeps the final comment prefix',
+    '  |code\n    //  nest|ed', 'javascript', '    //  ed'],
+  ['Python comment', '  #   |hel|lo', 'python', '  #   lo'],
+  ['SQL comment', '\t--  |hel|lo', 'sql', '\t--  lo'],
+  ['explicit start of line', '|  // hel|lo', 'javascript', '  // lo'],
+  ['end inside marker', '|  /|/  hello', 'javascript', '  //  hello'],
+  ['end inside comment spacing', '|  // |  hello', 'javascript', '  //   hello'],
+  ['end inside indentation', '| | // hello', 'javascript', '  // hello'],
+  ['end at start of next line', '  // |first\n|  // second', 'javascript', '  // second'],
+  ['end at end of line', '  // |hello|\nafter', 'javascript', '\nafter'],
+  ['selection starts within text', '  // he|llo\n  // wo|rld', 'javascript', '  // herld'],
+  ['last line is code', '  // |hello\n  wo|rld', 'javascript', 'rld'],
+  ['unrecognized comment language', '  |// hel|lo', 'plaintext', 'lo'],
+  ['overlapping normalized ranges', '  |//|  |hel|lo', 'javascript', '  //  lo'],
+  ['multiple separate selections', '  // |hel|lo\n\t///  |wor|ld', 'javascript',
+    '  // lo\n\t///  ld'],
+]) {
+  test(`partial comment cut: ${name}`, async () => {
+    const copied = await copyOrCut(input, languageId, 'copy');
+    const cut = await copyOrCut(input, languageId, 'cut');
+    assert.equal(cut.clipboard, copied.clipboard);
+    assert.equal(cut.text, remaining);
+  });
+}
 
 async function paste(input, clipboard, languageId) {
   const offset = input.indexOf('|');

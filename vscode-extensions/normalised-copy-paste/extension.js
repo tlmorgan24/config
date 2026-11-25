@@ -25,19 +25,10 @@
 //
 // Comment support: the same applies "through" line-comment marks.
 //
-// - Copy: a selection starting anywhere at or before the first text after a comment marker counts
-//   as starting at the line's start. The comment marks stay in the clipboard text (so the copied
-//   text is still a comment). The common indent before the marks is stripped as usual, and so is
-//   the whitespace common to all text after the marks, leaving one space:
-//   ```text
-//   "//    a\n//      b" is copied as "// a\n//   b".
-//   ```
-// - Paste into code (only whitespace before the cursor): pasted as above, so it stays a comment.
-// - Paste into a comment (only whitespace + comment marker + whitespace before the cursor): if
-//   every non-blank clipboard line is a comment, the markers are stripped first (so they are not
-//   duplicated), then the cursor's whole prefix (indent + marker + spacing) is applied to every
-//   following non-blank line. Blank lines get just the marker (no trailing whitespace), so
-//   paragraph breaks in comments are preserved.
+// Cut: deletes the normalised text from step 1 and copies the stripped text from step 2 (the
+// clipboard is the same for both copy and cut). If the normalised range starts at column 0 and ends
+// partway through a comment line (so leaves some leftover text), deletion preserves the first
+// line's indentation, marker, and spacing after the marker for the leftover text.
 
 const vscode = require('vscode');
 
@@ -134,7 +125,31 @@ function activate(context) {
       }
       await editor.edit((edit) => {
         for (const range of merged) {
-          edit.delete(range);
+          let preservedPrefix = '';
+          let deletionRange = range;
+          const lastLine = editor.document.lineAt(range.end.line).text;
+          if (markerRe && range.start.character === 0
+            && range.end.character > 0 && range.end.character < lastLine.length) {
+            const marker = markerRe.exec(lastLine);
+            if (marker) {
+              const lastPrefixLength = marker[0].length
+                + lastLine.slice(marker[0].length).match(/^[ \t]*/)[0].length;
+              const firstLine = editor.document.lineAt(range.start.line).text;
+              const firstMarker = markerRe.exec(firstLine);
+              // If the cut starts in code, retain the last line's comment context as before.
+              const prefixLine = firstMarker ? firstLine : lastLine;
+              const prefixMarker = firstMarker || marker;
+              const prefixLength = prefixMarker[0].length
+                + prefixLine.slice(prefixMarker[0].length).match(/^[ \t]*/)[0].length;
+              preservedPrefix = prefixLine.slice(0, prefixLength);
+              // Replace any unselected part of the last prefix too, avoiding duplicate markers or
+              // leftover nesting when the selection ends inside that prefix.
+              deletionRange = new vscode.Range(range.start, range.end.with({
+                character: Math.max(lastPrefixLength, range.end.character),
+              }));
+            }
+          }
+          edit.replace(deletionRange, preservedPrefix);
         }
       });
     }
@@ -207,11 +222,9 @@ function stripCommentMarkers(text, markerRe) {
 }
 
 // For a block where every non-blank line is a comment: strips the whitespace common to all the text
-// after the markers, leaving a single space:
-// ```text
-// "//    a\n//      b" becomes "// a\n//   b".
-// ```
-// Marker-only lines are untouched and ignored when finding the common whitespace.
+// after the markers, leaving a single space: ```text
+// "//  a\n//  b" becomes "// a\n//  b".
+// ``` Marker-only lines are untouched and ignored when finding the common whitespace.
 function normaliseCommentSpacing(text, markerRe) {
   const parsed = text.split('\n').map((line) => {
     const m = /\S/.test(line) ? markerRe.exec(line) : null;
