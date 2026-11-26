@@ -129,14 +129,6 @@ alias ...='cd ../..'
 alias ....='cd ../../..'
 alias c='pbcopy'
 alias v='pbpaste'
-# zcalc is a REPL calculator which removes the need for `echo $((...))`, whilst still being able to
-# work with the shell's variables, command substitution etc.
-autoload -U zcalc
-# So, simply execute `calc` to enter the zcalc REPL calculator (Ctrl-D to exit). Use `-f` to make
-# everything a float (prevent `3/4 = 0` etc).
-alias calc='zcalc -f'
-
-source "${${(%):-%x}:A:h}/.zsh/filesystem.zsh"
 
 # Replace BSD with GNU, where I prefer the GNU features (must have done `brew install coreutils`
 # first).
@@ -150,41 +142,12 @@ alias grep='ggrep -P'
 alias find='gfind'  # But still prefer fd most of the time.
 alias tac='gtac'
 
-# Like `eza -1 --no-quotes --icons=auto`, but allows passing `--plain` as shorthand for
-# `--icons=never --color=never`.
-ls() {
-  local args=()
-  for arg in "$@"; do
-    if [[ $arg == --plain ]]; then
-      args+=(--icons=never --color=never)
-    else
-      args+=("$arg")
-    fi
-  done
-  # If `--plain` passed, `--icons=auto` gets overwritten by `--icons=never`.
-  command eza -1 --no-quotes --icons=auto "${args[@]}"
-}
-
-alias lst='ls --tree'
-
 # `-P` to always use PCRE (maximal regex features). Note fd does not support this, but still has
 # most features except backreferences & lookarounds.
 alias rg='rg -P'
 
-# Adds `-v`/`--invert-match` to fd (including bundles like `-Hvtf`). The helper uses fd itself to
-# match, so case sensitivity, basename/full-path matching, globs and `--and` keep their native
-# meaning. It subtracts NUL-delimited paths, never lines. Inverse output is plain paths; use ff/bf
-# for shell code. See .zsh/fd/fd-invert.py for supported options and tradeoffs.
-fd() {
-  local arg
-  for arg in "$@"; do
-    if [[ $arg == --invert-match || ( $arg == -?* && $arg != --* && $arg == *v* ) ]]; then
-      python3 "$HOME/.zsh/fd/fd-invert.py" "$@"
-      return $?
-    fi
-  done
-  command fd "$@"
-}
+source "${${(%):-%x}:A:h}/.zsh/maths.zsh"
+source "${${(%):-%x}:A:h}/.zsh/filesystem.zsh"
 
 # Load command definitions before perlify, which shares their parsers and code builders.
 source "${${(%):-%x}:A:h}/.zsh/text-processing/p.zsh"

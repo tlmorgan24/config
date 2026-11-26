@@ -22,7 +22,7 @@ class InverseMatching(unittest.TestCase):
         self.work.mkdir()
         self.env = dict(os.environ, HOME=str(self.home), LC_ALL="en_US.UTF-8")
         source = "\n".join((ROOT / path).read_text()
-            for path in (".zshrc", ".zsh/text-processing/loops.zsh"))
+            for path in (".zsh/filesystem.zsh", ".zsh/text-processing/loops.zsh"))
         self.functions = "\n".join(
             re.search(r"^" + name + r"\(\) \{\n.*?^\}", source, re.M | re.S).group()
             for name in ["fd", "ff", "bf"]
