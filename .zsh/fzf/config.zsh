@@ -121,7 +121,7 @@ _fzf_search_mode_opts() {
 #
 # The help's options come last, so its `start` binding adds to the one above rather than being
 # replaced by it. They're single-quoted, as zoxide splits these options like a shell would.
-_fzf_help ⇧↑/↓ 'scroll preview' ⌥z 'wrap preview' enter choose esc quit
+_fzf_help ⇧↑/↓ 'scroll preview' enter choose esc quit
 export _ZO_FZF_OPTS="$FZF_DEFAULT_OPTS
 --exact
 --no-sort
