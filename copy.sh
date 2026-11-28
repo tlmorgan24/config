@@ -73,8 +73,10 @@ python3 -m venv --clear "$HOME/.local/share/reslice-venv" >/dev/null
 
 if [[ ! " $* " =~ " --skip-safari " ]]; then
   # Enable Safari's Develop menu and "Allow JavaScript from Apple Events" (used by my scrollshot
-  # tool). Safari is sandboxed, so macOS only lets the terminal write its preferences if the
-  # terminal has Full Disk Access. Note this will quit Safari.
+  # tool). Note this will quit Safari.
+  #
+  # Safari is sandboxed, so macOS only lets the terminal write its preferences if the terminal has
+  # Full Disk Access (Settings -> Preferences -> Full Disk Access -> turn on the terminal you use).
   osascript -e 'tell application "Safari" to quit' 2>/dev/null || true
   if ! {
     defaults write com.apple.Safari IncludeDevelopMenu -bool true &&
