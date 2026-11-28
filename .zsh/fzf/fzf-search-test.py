@@ -196,6 +196,53 @@ _fzf_search "printf 'id\\tAlpha\\nid\\talpha\\n'" 2.. history "${opts[@]}" \
         self.wait_for(1)
 
 
+class BrowseContents(unittest.TestCase):
+    def contents(self, directory, *options):
+        result = subprocess.run(
+            [str(ROOT / ".local/share/browse/provide-contents"), *options, str(directory)],
+            capture_output=True, text=True, check=True)
+        self.assertEqual(result.stderr, "")
+        return [line.split("\t", 1) for line in result.stdout.splitlines()]
+
+    def test_symlinks_keep_paths_and_display_rows_aligned(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            directory = Path(tmp)
+            (directory / "target").mkdir()
+            (directory / "target/child").touch()
+            (directory / "link").symlink_to("target")
+            (directory / "broken").symlink_to("missing")
+            (directory / "name -> with arrow").touch()
+            (directory / "link -> with arrow").symlink_to("target")
+            (directory / ".hidden").touch()
+            for options in [(), ("--reverse",), ("--sort=modified",),
+                            ("--group-directories-first",), ("--all",),
+                            ("--only-files",), ("--only-dirs",)]:
+                with self.subTest(options=options):
+                    rows = self.contents(directory, *options)
+                    for path, pretty in rows:
+                        name = Path(path).name
+                        shown = re.sub(r"\x1b\[[0-9;]*m", "", pretty)
+                        self.assertTrue(shown.endswith(" " + name), (path, shown))
+                        self.assertEqual(Path(path).parent, directory)
+                    if not any(opt.startswith("--only-") for opt in options):
+                        self.assertEqual({Path(path).name for path, _ in rows},
+                                         {p.name for p in directory.iterdir()
+                                          if "--all" in options or not p.name.startswith(".")})
+            rows = self.contents(directory / "link")
+            self.assertEqual(rows[0][0], str(directory / "link/child"))
+            self.assertEqual(self.contents(directory / "link", "--only-dirs"),
+                             [[str(directory / "link") + "/", ""]])
+
+    def test_root_paths_and_empty_relative_directory(self):
+        rows = self.contents("/")
+        self.assertTrue(rows)
+        self.assertTrue(all(path.startswith("/") and not path.startswith("//")
+                            and " -> " not in path for path, _ in rows))
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            relative = os.path.relpath(tmp)
+            self.assertEqual(self.contents(relative), [[str(Path(tmp)) + "/", ""]])
+
+
 class Browse(Interactive):
     extra_functions = ["browse"]
 
@@ -207,6 +254,31 @@ class Browse(Interactive):
         (directory / "child").mkdir()
         (directory / "child/needle.txt").touch()
         return 'browse "$HOME/files"\n'
+
+    def test_left_presses_reach_root(self):
+        self.wait_for(3, "fuzzy> ")
+        # browse resolves the initial path; macOS's /tmp is itself a symlink to /private/tmp.
+        child = (self.home / "files").resolve()
+        for directory in (self.home / "files").resolve().parents:
+            self.request("trigger(left)")
+            rows = subprocess.check_output(
+                [str(ROOT / ".local/share/browse/provide-contents"), str(directory)])
+            self.wait_for(len(rows.splitlines()))
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                state = self.request()
+                if state.get("current", {}).get("text", "").split("\t")[0] == str(child):
+                    break
+                time.sleep(0.04)
+            else:
+                self.fail(f"Cursor did not return to {child}: {state}")
+            child = directory
+        self.assertNotIn("realpath:", self.terminal())
+        self.request("change-query(Users)")
+        self.wait_for(1)
+        self.request("accept")
+        output, _ = self.process.communicate(timeout=5)
+        self.assertEqual(output.decode().strip(), "/Users")
 
     def test_cycle_case_help_and_reload(self):
         self.wait_for(3, "fuzzy> ")

@@ -18,20 +18,24 @@ if [[ ! -d "$directory" ]]; then
   echo "provide-contents: directory must be provided" >&2
   exit 1
 fi
+directory=$(cd -- "$directory" && pwd -L) || exit 1
 
 full_paths=$(
-  eza "${options[@]}" -1 --no-quotes --color=never --icons=never -- "$directory" |
+  # Dereference in both listings so symlinks are bare names, with identical sorting/filtering.
+  eza "${options[@]}" -1 --dereference --no-quotes --color=never --icons=never -- "$directory" |
     while IFS= read -r line; do
-      realpath -- "$directory/$line"
+      # Keep the entry's own path, including for symlinks and broken symlinks. Resolving its
+      # target would make navigation out of a linked directory jump to the target's parent.
+      printf '%s/%s\n' "${directory%/}" "$line"
     done
 )
 
 pretty_paths=$(
-  eza "${options[@]}" -1 --no-quotes --color=always --icons=always -- "$directory"
+  eza "${options[@]}" -1 --dereference --no-quotes --color=always --icons=always -- "$directory"
 )
 
 if [[ -z "$full_paths" && -z "$pretty_paths" ]]; then  # Nothing inside directory
-  current_path=$(realpath -- "$directory")
+  current_path=$directory
   if [[ "$current_path" != / ]]; then
     current_path+=/
   fi
