@@ -640,7 +640,7 @@ Uses `pdfcpu crop` (installed by `./install.sh`) internally.
 ## Other custom config
 
 * Ctrl+↑/↓ no longer open Mission Control / App Exposé, freeing them for other apps.
-* Finder: show all file extensions, path bar, status bar, list view, delete items from the Bin after 30 days.
+* Finder: show all file extensions, path bar, status bar, list view, keep all files available locally (even if backed up in iCloud), delete items from the Bin after 30 days.
 * Typing: no auto-capitalisation, no double-space full stop.
 * Tab moves between all controls in dialogs.
 * Screenshots save to Downloads.

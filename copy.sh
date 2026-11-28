@@ -221,8 +221,11 @@ defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true
 defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
 defaults -currentHost write -g com.apple.mouse.tapBehavior -int 1
 
-# Set the other settings changed from macOS's defaults. Apps read these when they start, so they may
-# only take effect once the app restarts (e.g. at the next login).
+# Turn off iCloud Drive's "Optimize Mac Storage" to keep files locally as well as in iCloud. Can
+# verify the toggle in System Settings > Apple Account > iCloud > Drive. If run out of space, can
+# turn back on globally and only keep selected files/folders locally (Finder -> right-click -> "Keep
+# Downloaded").
+defaults write com.apple.bird optimize-storage -bool false
 defaults write -g AppleShowAllExtensions -bool true  # Show every file's extension in Finder.
 # Don't capitalise words automatically.
 defaults write -g NSAutomaticCapitalizationEnabled -bool false
