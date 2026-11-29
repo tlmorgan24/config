@@ -53,7 +53,7 @@ my $script = pipeline_script(undef, $filter, $consumer);
 unlike($script, qr/my \$_perlify_stream\d*\b/,
     'a newly registered filter fuses without composer changes');
 is_deeply(run_generated($script, "\nkeep\n\nlast"), ["1: keep\n2: last\nend: 2\n", 0, ''],
-    'a new filter preserves output records, downstream numbering, and finalization');
+    'a new filter preserves output records, downstream numbering, and finalisation');
 
 my $unfused = {%$filter, capabilities => {}};
 my $buffered = pipeline_script(undef, $unfused, $consumer);
@@ -90,7 +90,7 @@ my $first = pipeline_script(undef, $filter, $lifecycle);
 is(pipeline_script(undef, $filter, $lifecycle), $first,
     'generating twice preserves parsed lifecycle descriptions');
 is_deeply(run_generated($first, "\nkeep\n"), ["start\nkeep\nend\n", 0, ''],
-    'the composer orders initialization, records, and finalization for extension commands');
+    'the composer orders initialisation, records, and finalisation for extension commands');
 
 my $simple = generate_command('--from', 'rg foo file.txt', '--command', 'rg', '--',
     '-P', 'foo', 'file.txt');
@@ -126,7 +126,7 @@ while (<>) {
 exit !$matched;
 PERL
 is_deeply(run_generated($search_chain, "foo moo\nfoo\nmoo\nfoo moo"), ["foo moo\nfoo moo\n", 0, ''],
-    'a fused filter chain requires every filter and normalizes its final output record');
+    'a fused filter chain requires every filter and normalises its final output record');
 is_deeply(run_generated($search_chain, "foo\nmoo\n"), ['', 1, ''],
     'the final filter reports no match when upstream filters remove its matches');
 
@@ -183,7 +183,7 @@ my $unfused_simple = pipeline_script(undef,
 is(scalar(() = $unfused_simple =~ /my \$_perlify_stream\d+ =/g), 1,
     'two unfused stages need only one intermediate byte buffer');
 unlike($unfused_simple, qr/package |local |previous_output|output_bytes|stage_status/,
-    'a simple unfused pipeline needs no namespace, localized globals, or bookkeeping variables');
+    'a simple unfused pipeline needs no namespace, localised globals, or bookkeeping variables');
 is_deeply(run_generated($unfused_simple, "one\ntwo\nthree\nfour"), ["one\n", 0, ''],
     'the unfused first-line and tail example preserves output');
 is_deeply(run_generated($unfused_simple, ''), ['', 0, ''],
@@ -196,7 +196,7 @@ my $queues = pipeline_script(undef,
 unlike($queues, qr/select /,
     'built-in stages write to intermediate handles without selecting them');
 is_deeply(run_generated($queues, "one\ntwo\nthree\nfour"), ["1: two\n2: three\nend: 2\n", 0, ''],
-    'multiple byte boundaries preserve queues, record numbers, and finalization');
+    'multiple byte boundaries preserve queues, record numbers, and finalisation');
 
 my $separate_globals = pipeline_script(undef,
     parse_stage('--', '-nl', '-e', '$count++; print $count'),
@@ -225,7 +225,7 @@ my $separators = pipeline_script(undef,
     parse_stage('--', '-0', '-nl', '-e', 'print uc'),
     parse_stage('--', '-nl', '-e', 'print length'));
 is_deeply(run_generated($separators, "a\0b\0"), ["4\n", 0, ''],
-    'nondefault separators are localized and restored before the next byte reader');
+    'nondefault separators are localised and restored before the next byte reader');
 
 my $final_search = pipeline_script(undef,
     parse_stage('--command', 'tail', '--', '-n', '2'),
@@ -323,6 +323,26 @@ for my $case (
     my $source = generate_command('--command', 'grep', '--', '-F', $pattern);
     is_deeply(run_generated($source, $input), [$expected, 0, ''],
         "grep -F preserves literal pattern: $pattern");
+}
+
+for my $case (
+    ['chomp return values', [], 'my $n = chomp; print "$n:[$_]"', '1:[a]1:[b]0:[tail]'],
+    ['modified unterminated tail', [], '$_ .= "*"; my $n = chomp; print "$n:[$_]"',
+        '1:[a*]1:[b*]1:[tail]'],
+    ['next restores reader separator', [], 'next LINE if /b/; chomp; print "[$_]"', '[a][tail]'],
+    ['automatic print', ['-p'], 'chomp', 'abtail'],
+    ['automatic chomp and print', ['-lp'], '$_ = uc', 'A*B*TAIL'],
+) {
+    my ($name, $flags, $code, $expected) = @$case;
+    my @args = ('--p-record-sep', '\\*', '--p-field-sep', '');
+    push @args, '--p-chomp' if $name eq 'automatic chomp and print';
+    push @args, '--', '-n', @$flags, '-e', $code;
+    is_deeply(run_generated(generate_command(@args), 'a*b*tail'), [$expected, 0, ''],
+        "standalone p fixed separator: $name");
+    my $pipeline = pipeline_script(undef, parse_stage(@args),
+        parse_stage('--', '-n', '-e', 'print'));
+    is_deeply(run_generated($pipeline, 'a*b*tail'), [$expected, 0, ''],
+        "pipeline p fixed separator: $name");
 }
 
 done_testing;

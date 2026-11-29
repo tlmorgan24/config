@@ -243,15 +243,27 @@ second" if /b/; print "last"'\'
 )
 cases+=("${pipeline_cases[@]}")
 # Fixed separators, including regex escapes, must preserve p's record and output semantics.
-for separator in ',' '<>' '' '/<>/' '\*' '/\|/' '\\' '\n' '\t' \
+for separator in ',' '\,' '\x2c' '[,]' '(?:,)' '<>' '' '/<>/' '\*' '/\|/' '\\' '\n' '\t' \
   '\x2a' '\x{2a}' '\o{52}' '\052' '\0' '\.\$\[\]\(\)\{\}\+\?\^'; do
   for record_flags code in \
     '' 'print "$.:[$_]"' \
+    '' 'my $n = chomp; print "$n:[$_]"' \
+    '' 'my $sep = $/; $_ .= defined $sep ? $sep : "tail"; my $n = chomp; print "$n:[$_]"' \
+    '-p' 'chomp' \
+    '' 'next LINE if /b/; chomp; print "[$_]"' \
     '-l' 'print "$.:[$_]"; END { print "end" }' \
     '-lp' 'next LINE if /b/; $_ = uc' \
     '-F: -l' 'print scalar @F; print $F[0]' \
     '-i.bak -lp' 's/a/Z/g'; do
     cases+=("p -R${(q)separator} $record_flags ${(q)code}")
+  done
+done
+# Exercise the pipeline emitter as well as the standalone generator, including an unterminated
+# final record whose contents are changed before chomp.
+for separator in '\*' '/\|/' '\n' '\t' '\x2a'; do
+  for code in 'my $n = chomp; print "$n:[$_]"' \
+    '$_ .= "*"; my $n = chomp; print "$n:[$_]"'; do
+    cases+=("p -R${(q)separator} ${(q)code} | p 'print'")
   done
 done
 [[ $# -gt 0 ]] && cases=("$@")
@@ -316,7 +328,7 @@ EOF
   [[ $(print -r -- "$command" | perlify -) == $expected ]] || return 1
   print -r -- "$command" | perlify "$dest" || return 1
   [[ -x $dest && $(<$dest) == $expected ]] || return 1
-  # Execute the user's example and compare its in-place behavior with p directly.
+  # Execute the user's example and compare its in-place behaviour with p directly.
   perl -e 'print ">   line $_\n" for 1..565' > $tmp/input.txt
   cp $tmp/input.txt $tmp/original.txt
   p -i 's/>\s{2,}/> - / if 554 < $. && $. < 562' $tmp/original.txt || return 1

@@ -7,6 +7,11 @@
 # one record, like `-0777`. Other than this special case, `<sep>` must not be able to match an empty
 # string.
 #
+# $/ for fixed separators retains native Perl semantics, including assignments affecting the next
+# read. For variable regex separators, $/ is the current matched separator (undef for an
+# unterminated tail), localised to each iteration; assignments do not change the regex reader. In
+# END it is undef. Both explicit chomp and -l use the current $/.
+#
 # With `-R`, `$_` keeps its separator unless `-l` is given. With `-l`, the separator is stripped
 # from `$_` and put back by every print (including `-p`'s). This is the exact matched separator the
 # record had, or nothing for a final unterminated record. In END blocks, `-l` prints end in `"\n"`
@@ -21,6 +26,7 @@
 # in them and the code, so update it to match if they change. The prototype forces scalar context;
 # E0 marks the final true value. Define before compiling the user's code. Shared with perlify, which
 # pastes it into generated scripts that use `once()`.
+typeset -g _P_SEPARATOR_LIB="${${(%):-%x}:A:h}/record-separator.pl"
 typeset -g _P_PRELUDE='sub once($){my $r=shift;my $k=join ":",(caller)[1,2];our %ONCE;return "" if $ONCE{$k};$ONCE{$k}=1 if $r=~/E0$/;$r}'
 
 # Parses p's leading switches and then the code. Used by p and by perlify's translator for p. zsh is
@@ -56,7 +62,7 @@ _p_parse() {
 p() {
   local -a args=() flags=() files=()
   local prelude=$_P_PRELUDE
-  local rs= has_rs=0 has_0=0 regex=0 fs= nl=0 inplace= ip=0 code
+  local rs= has_rs=0 has_0=0 kind= fs= nl=0 inplace= ip=0 code
   _p_parse "$@"
   # From here on, `$1` is the code and the rest are the files, as before.
   set -- "$code" "${files[@]}"
@@ -66,15 +72,15 @@ p() {
   fi
 
   (( has_0 )) && { echo "p: -R can't be combined with -0" >&2; return 2; }
-  [[ $rs == /*/ && ${#rs} -ge 2 ]] && rs=${rs:1:${#rs}-2}
-  [[ $rs =~ '[][\\^$.|?*+(){}]' ]] && regex=1
-  (( ip && !regex )) && flags+=("-i$inplace")  # Perl's own `-i` works with its own `$/`.
+  kind=$(perl "$_P_SEPARATOR_LIB" "$rs") || return
+  # Perl's own `-i` works with its own `$/`.
+  [[ $kind != regex ]] && (( ip )) && flags+=("-i$inplace")
   local split='our @F = length $PRS::FS ? split(/$PRS::FS/) : split(" ");'
   local endfix=';END { $\ = "\n" if $ENV{PRS_L}; select STDOUT }'  # Runs before user END blocks.
 
-  if (( !regex )); then
-    PRS_RS=$rs PRS_FS=$fs PRS_L=$nl perl -n "${flags[@]}" -e '
-BEGIN { $/ = length $ENV{PRS_RS} ? $ENV{PRS_RS} : undef;
+  if [[ $kind != regex ]]; then
+    PRS_LIB=$_P_SEPARATOR_LIB PRS_RS=$rs PRS_FS=$fs PRS_L=$nl perl -n "${flags[@]}" -e '
+BEGIN { require $ENV{PRS_LIB}; $/ = RecordSeparator::parse($ENV{PRS_RS})->{literal};
     ($PRS::FS = $ENV{PRS_FS}) =~ s{^/(.*)/$}{$1}s }
 # Put back exactly what chomp removed.
 if ($ENV{PRS_L}) { my $o = $_; chomp; $\ = substr $o, length }
@@ -82,12 +88,15 @@ if ($ENV{PRS_L}) { my $o = $_; chomp; $\ = substr $o, length }
     return
   fi
 
-  PRS_RS=$rs PRS_FS=$fs PRS_L=$nl PRS_IP=$ip PRS_BAK=$inplace \
+  endfix=';INIT { $/ = $PRS::S } END { $/ = undef; $\ = "\n" if $ENV{PRS_L}; select STDOUT }'
+  PRS_LIB=$_P_SEPARATOR_LIB PRS_RS=$rs PRS_FS=$fs PRS_L=$nl PRS_IP=$ip PRS_BAK=$inplace \
   perl -n -Mopen=IN,':via(PRS)' "${flags[@]}" -e '
 BEGIN {
   package PRS;
   our $S = "\x{1E}PRS\x{1E}";  # Sentinel that becomes $/
-  our $RS = qr/$ENV{PRS_RS}/;
+  require $ENV{PRS_LIB};
+  our $pattern = RecordSeparator::parse($ENV{PRS_RS})->{pattern};
+  our $RS = qr/$pattern/;
   if ("" =~ $RS) { warn "p: separator /$ENV{PRS_RS}/ can match the empty string\n"; exit 2 }
   ($PRS::FS = $ENV{PRS_FS}) =~ s{^/(.*)/$}{$1}s;
   # A flush (which perl does to every handle before system, fork, etc) drops whatever is left of the
@@ -133,8 +142,10 @@ BEGIN {
   }
   END { if ($? == 0) { commit() or $? = 2 } elsif (defined $tmp) { close OUT; unlink $tmp } }
   our $cur = "";
-  $/ = $S;
+  $/ = undef;  # Keep the reader sentinel out of user initialisation blocks.
 }
+local $/;
+{ # Keep transport captures out of the user code.
 if ($ARGV ne $PRS::cur) {
   $PRS::cur = $ARGV = $PRS::name{$ARGV} // $ARGV;
   if ($ENV{PRS_IP} && $ARGV ne "-") {
@@ -148,8 +159,12 @@ if ($ARGV ne $PRS::cur) {
     select PRS::OUT;
   }
 }
-if (s/\0(\d+)\Q$PRS::S\E\z//) { $\ = substr($_, -$1, $1, "") if $ENV{PRS_L} }
+if (s/\0(\d+)\Q$PRS::S\E\z//) {
+  $/ = substr($_, -$1, $1);
+  if ($ENV{PRS_L}) { chomp; $\ = $/ }
+}
 elsif ($ENV{PRS_L}) { $\ = "" }  # Final record had no separator, so nothing to put back.
+}
 '"$split" -e "$prelude" -e "$1" -e "$endfix" "${@:2}"
 }
 

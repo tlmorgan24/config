@@ -101,8 +101,8 @@ fr() { _for_each_record r "$@"; }
 # fl stands for "For each Line".
 #
 # fr with a newline separator, but with the line in `$l` (`$s` is a newline, or empty for an
-# unterminated last line). E.g. `fl 'mkdir $l' names.txt`. A literal newline (rather than `'\n'`)
-# lets p use perl's own `$/`, skipping the slower regex splitting. My syntax highlighting (in
+# unterminated last line). E.g. `fl 'mkdir $l' names.txt`. This fixed separator lets p use Perl's
+# native reader, as does the equivalent `'\n'` spelling. My syntax highlighting (in
 # syntax-highlighting.zsh) colours `<code>` as shell code, so update it to match if the arguments
 # change.
 fl() { _for_each_record l $'\n' "$@"; }
@@ -135,8 +135,8 @@ br() { _batch_records r "$@"; }
 # bl stands for "Batch Lines".
 #
 # br with a newline separator, but with the lines in `$l`. E.g. `bl 'mkdir $l' names.txt` makes
-# every directory with one mkdir. As with fl, a literal newline lets p skip the slower regex
-# splitting. My syntax highlighting (in syntax-highlighting.zsh) colours `<code>` as shell code, so
+# every directory with one mkdir. As with fl, the fixed newline separator uses p's native reader.
+# My syntax highlighting (in syntax-highlighting.zsh) colours `<code>` as shell code, so
 # update it to match if the arguments change.
 bl() { _batch_records l $'\n' "$@"; }
 

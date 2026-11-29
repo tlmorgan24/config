@@ -155,10 +155,10 @@ Note fzf provides ctrl+r (search command history) ctrl+t (search for file/direct
 
 Note the `cp`/`mv`/`rm` protections only apply to commands the shell itself runs: typed directly, loops, subshells etc. Commands started by other programs get the real ones, e.g. `fd -x`, `find -exec`/`-delete`, `xargs`, `sudo`, `sh -c` and scripts. However, my custom `ff`/`fr`/`fl`/`bf`/`br`/`bl` are set up to run through the shell, so the protections apply. Therefore, prefer `ff`/`bf` over `fd -x`/`fd -X` for anything that might be destructive.
 
-### Record processing
+### Text processing
 
 * `p` - alias for `perl -ane`, while still allowing extra flags to be passed without `-e` swallowing them. Also supports extra options/syntax:
-  * `-R<sep>` option, where `<sep>` is a custom record separator, acting like the record counterpart of `-F` (separator is a regex pattern, just like `-F`). Empty `-R ` slurps each file as one record (like `perl -0777`).
+  * `-R<sep>` option, where `<sep>` is a custom record separator, acting like the record counterpart of `-F` (separator is a regex pattern, just like `-F`). `$/` retains normal Perl behaviour for recognised fixed separators, including escaped characters, singleton character classes and noncapturing groups; assignments affect subsequent reads. With other regexes, it holds the separator that ended the current record (`undef` for an unterminated final record), and assignments are reset for each record without changing the reader. Outside the loop it is `undef`. Empty `-R ` slurps each file as one record (like `perl -0777`) and `$/` is `undef`.
   * `once(<range>)` latches a flip-flop operator after its first range, instead of allowing it to flip back on. E.g. `once(/START/ ... /END/)` is truthy from first record containing START to next record containing END (inclusive), and stays falsy thereafter even if START is seen again. Do not use two `once()`s in the same line of perl, as they would share state.
 * `shuffle [options] <new-order>` - rearrange/modify fields with a simpler syntax than awk/perl.
   * Use `-R<sep>` and `-F<sep>` for input record/field separator (regex), `-r<sep>` and `-f<sep>` for output separator (string, defaulting to what was matched by `-R` and `-F`). `-S<re>`/`-E<re>` to remove start/end record boundaries (regex) before processing, and `-s<str>`/`-e<str>` to add back at end (default to what was matched by `-S<re>`/`-E<re>`). `-t` trims whitespace from each field before processing. If a record doesn't have enough fields or doesn't match the boundary regex, error is thrown by default. Alternatively, `-p` prints it out unchanged or `d` drops it from the output.
@@ -191,7 +191,7 @@ EOF
 ```
 
 * Supports pipelines of any length using the following supported commands: `p`, `perl -e`, `cat`, `rg`, `grep`, `sed`, `awk`, `head`, `tail`, `shuffle`. Aliases are expanded before checking the command.
-* `p` and `shuffle` only support literal `-R` separators (including escaped punctuation and character escapes, or an empty separator to slurp). Other options are fully supported.
+* `p` and `shuffle` only support fixed `-R` separators (including escaped characters, or an empty separator to slurp). Other options are fully supported.
 * `head` and `tail` support finite line counts (`-n N`, including `head -n -N` and `tail -n +N`).
 * `rg` and GNU `grep` both require `-P` (supplied automatically by my .zshrc alias) or `-F`. They support `-v`, `-i`, `-w`, `-x`, and `-e` (and corresponding long options), plus `--no-filename` (`-I` in `rg`, `-h` in `grep`) and `--color=never`. `rg` additionally accepts `-N`/`--no-line-number`, and `--no-heading`. Multiple `-e`/`--regexp` patterns use OR semantics in one fusible stage for `rg` and `grep -F`; GNU `grep -P` requires a single pattern.
 * `sed` requires `-E` (supplied automatically by my .zshrc alias). It supports `s`, `p`, and `d`, single numeric or `/regex/` addresses with optional `!`, `-n`, and multiple `-e` scripts. Substitutions support `g`, `p`, `i`/`I`, occurrence numbers, custom punctuation delimiters, `&`, `\1`–`\9`, and common character escapes.

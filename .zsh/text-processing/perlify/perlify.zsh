@@ -14,8 +14,9 @@
 # globs stay literal. File operands are dropped, since the script reads its input (files or stdin)
 # at runtime. DEST `-` prints the script instead of writing a file.
 #
-# p/shuffle `-R` supports fixed separators (including escaped punctuation and character escapes);
-# regex operations are rejected.
+# p/shuffle `-R` supports fixed separators decoded by the same helper as p (including escaped
+# characters, singleton character classes and noncapturing groups). Other regexes are rejected.
+# All recognised fixed spellings retain native $/ and chomp semantics.
 #
 # Pipelines: cat (no switches), restricted awk/gawk (see README), rg `-P`/`-F` (`-v`, `-i`, `-w`,
 # `-x`, multiple `-e`), GNU grep `-P`/`-F` (multiple `-e` with `-F`), GNU sed `-E` (see
@@ -26,14 +27,14 @@
 # have an original file operand (which is dropped). Boundaries buffer bytes in memory, so input must
 # be finite. Compatible rg filters followed by a Perl `-n` loop fuse. rg/grep stages accept UTF-8
 # text without NULs or BOMs and regexes shared by PCRE2 and Perl; recursive searching, binary
-# handling, configuration files, color, filenames, line numbers, multiline matching and replacement
+# handling, configuration files, colour, filenames, line numbers, multiline matching and replacement
 # are not modeled. sed also expects UTF-8 and regexes with shared POSIX/Perl match semantics; see
 # README for supported syntax. These text/input restrictions are preconditions, not validation code
 # pasted into every generated script. Pipeline p/perl code may read `$.` and use ordinary variables,
-# fields, prints, next/last, and simple top-level BEGIN/END initialization/printing. Each stage has
+# fields, prints, next/last, and simple top-level BEGIN/END initialisation/printing. Each stage has
 # its own variable namespace and lifecycle. Do not modify `$.` or I/O globals, use explicit
 # handles/input reads, process/file operations, dynamic code/symbols, modules, compilation changes,
-# or `-i`. Names beginning _perlify_ are reserved. Shell pipefail/SIGPIPE behavior and cross-process
+# or `-i`. Names beginning _perlify_ are reserved. Shell pipefail/SIGPIPE behaviour and cross-process
 # side effects are not modeled. Single-stage p/perl retains its existing capabilities.
 #
 # Needs p.zsh and shuffle.zsh sourced first, and `perlify-gen` next to this file.
@@ -43,7 +44,7 @@
 # it can't translate the stage exactly). For a new command kind, set `PL_GEN=(--command KIND --
 # "$@")` and register its parser/emitter in perlify-commands.pl. That file documents the
 # stage/fragment contract. perlify-pipeline.pl owns composition and needs no new command cases.
-# Function translators can also normalize into existing command kinds or Perl argv, as _perlify_p
+# Function translators can also normalise into existing command kinds or Perl argv, as _perlify_p
 # does.
 
 typeset -g _PERLIFY_DIR=${${(%):-%x}:A:h}
@@ -143,7 +144,7 @@ _perlify_shuffle() {
 # `p [SWITCHES] CODE [FILES]`: rebuilds the argv using p's own parser.
 _perlify_p() {
   local -a args=() flags=() files=()
-  local rs= has_rs=0 has_0=0 regex=0 fs= nl=0 inplace= ip=0 code
+  local rs= has_rs=0 has_0=0 fs= nl=0 inplace= ip=0 code
   _p_parse "$@"
   PL_GEN=()
   # The prelude only goes into the script if the code uses it.

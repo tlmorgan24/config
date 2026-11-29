@@ -111,8 +111,7 @@ _shuffle_prepare() {
   )
 
   # p `-l` strips each record's separator from `$_` and puts the exact matched one back on every
-  # print, via `$\` . A literal newline separator lets p use perl's own `$/`, so the common case
-  # stays fast.
+  # print, via `$\` . Fixed separators (including escaped spellings) use Perl's native reader.
   code='
 BEGIN {
   our $custom = length $ENV{SH_F};  # Without -F, split like perl -a does.
