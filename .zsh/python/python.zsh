@@ -25,3 +25,12 @@ pip() {
 pip3() {
   pip "$@"
 }
+
+# Load the persistent zsh bridge in whichever IPython is on PATH. Keep this local to the launch;
+# other Python programs do not need our extension directory on their import path.
+_config_python_dir=${${(%):-%x}:A:h}
+ipython() {
+  PYTHONPATH="$_config_python_dir${PYTHONPATH:+:$PYTHONPATH}" \
+    CONFIG_IPYTHON_RC="$_config_python_dir/../../.zshrc" \
+    command ipython --ext=config_ipython "$@"
+}

@@ -138,8 +138,11 @@ _ask_run() {
 # doesn't. Declined cp returns 1, but declined mv returns 0. Scripts don't use these aliases.
 _cp_ask() { _ask_run cp "$@"; }
 _mv_ask() { _ask_run mv "$@"; }
-compdef _cp _cp_ask  # zsh completes an alias as the command it expands to.
-compdef _mv _mv_ask
+# zsh completes an alias as the command it expands to. The IPython worker skips completion setup.
+if (( $+functions[compdef] )); then
+  compdef _cp _cp_ask
+  compdef _mv _mv_ask
+fi
 alias cp=_cp_ask
 alias mv=_mv_ask
 
@@ -248,6 +251,6 @@ if [[ -x /usr/bin/trash ]]; then
     }
     return $ret
   }
-  compdef _rm _rm_bin
+  (( $+functions[compdef] )) && compdef _rm _rm_bin
   alias rm=_rm_bin
 fi

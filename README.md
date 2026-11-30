@@ -139,7 +139,6 @@ Note fzf provides ctrl+r (search command history) ctrl+t (search for file/direct
 ### General utilities
 
 * Ctrl+z then Cmd+Enter - queue commands. While a command runs, press Ctrl+z to suspend it, then type the next command and press Cmd+Enter to queue it and resume the first. Queued commands run in turn once the previous one succeeds (Ctrl+z/Cmd+Enter again to queue more). Cmd+Enter on an empty line just resumes without adding anything more to queue. A failure, ctrl+c, or `unqueue` drops the queue. `requeue` repopulates and executes the queue. E.g. if `cmd` fails, running `cmd && requeue` retries it with the same queue that the previous failure dropped.
-* `calc` - open REPL calculator in terminal. Works as though everything you type is in `echo $((...))`, i.e., can use/define shell variables, do command substitution, etc. Unlike usual `((...))`, I chose to make it use float arithmetic, so e.g. `3/4` is 0.75 instead of 0. However, this does mean integers will be saved with trailing `.000...`, so avoid using saved variables string comparisons.
 * `c` - copies its stdin to clipboard
 * `v` - pastes clipboard to its stdout
 * `ls [directory]` - like standard `ls`, but with colours/icons. To remove them, pass `--plain`.
@@ -198,6 +197,26 @@ EOF
 ## Python
 
 `py` and `python` are aliases for `python3`. `uv` is used to manage virtual environments, and `pip`/`pip3` are set up to run `uv pip`. Python defaults to its own personal venv, with ipython and useful packages for interactive work. Activating another venv takes precedence.
+
+### ipython
+
+`ipython` starts a Python REPL with a persistent zsh, configured by `.zsh/python/python.zsh`. It loads `.zshrc` once, skipping terminal setup. You can execute zsh commands by prefixing with `!`, use Python expressions in zsh by wrapping between `{}`, and use zsh variables in Python (treated as strings) by prefixing with `$`:
+
+```python
+!price=25
+float($price) * 1.09  # 27.25
+quantity = 3
+!echo {quantity * 2}  # 6: evaluate Python, then pass the result to zsh
+output = !ls          # Store output of command as string
+files = output.splitlines()
+len(files)
+```
+
+* Directory changes through shell commands, `%cd`, or `os.chdir` stay synchronised.
+* Ctrl+C cancels a shell command while retaining the session.
+* `_exit_code` holds the status of the last-executed shell command.
+* `!command` returns a single string merging stdout and stderr (waits until the command finishes). An empty result is `""`. Use `.splitlines()` when you want a list of lines.
+* Commands have empty stdin unless they use a pipe or file redirect. Interactive programs (editors, fzf, password prompts) and background jobs are unsupported; use the normal terminal for those.
 
 ## Git
 

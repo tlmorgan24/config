@@ -9,10 +9,10 @@ alias gap='ga -p .'  # Stage changes interactively, patch by patch (instead of e
 # staged. Complete them instead as the commands that offer the files the first step will stage: `git
 # restore` for gaar (tracked files with unstaged changes, as `git add -u` stages) and `git add` for
 # gadr (modified and untracked files, as `git add .` stages).
-compdef _git gaar=git-restore
+(( $+functions[compdef] )) && compdef _git gaar=git-restore
 gaar() { gaa && git restore --staged "$@"; }
 
-compdef _git gadr=git-add
+(( $+functions[compdef] )) && compdef _git gadr=git-add
 gadr() { gad && git restore --staged "$@"; }
 
 alias gc='git commit -m'
