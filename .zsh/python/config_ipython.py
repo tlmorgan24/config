@@ -245,6 +245,10 @@ class ZshExtension:
         self.old_zsh = ip.user_ns.get("_zsh")
         self.had_zsh = "_zsh" in ip.user_ns
         self.bridge = ZshBridge()
+        self.terminal = None
+        if hasattr(ip, "highlighting_style_overrides"):
+            from ipython_terminal import TerminalConfig
+            self.terminal = TerminalConfig(ip)
         self.text_formatter = ip.display_formatter.formatters["text/plain"]
         self.old_string_formatter = self.text_formatter.for_type(str, display_string)
         ip.user_ns["_zsh"] = self.bridge
@@ -276,6 +280,8 @@ class ZshExtension:
             self.bridge.sync_directory()
 
     def close(self):
+        if self.terminal is not None:
+            self.terminal.close()
         self.ip.events.unregister("post_run_cell", self.after_cell)
         self.ip.input_transformer_manager.token_transformers.remove(EnvironmentTransform)
         self.ip.system = self.old_system
