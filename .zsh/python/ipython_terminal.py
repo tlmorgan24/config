@@ -5,11 +5,15 @@ import shlex
 import subprocess
 import tempfile
 
-from prompt_toolkit.application import run_in_terminal
+from prompt_toolkit.application import get_app, run_in_terminal
 from prompt_toolkit.document import Document
 from prompt_toolkit.filters import emacs_mode, has_selection
 from prompt_toolkit.input.vt100_parser import Vt100Parser
 from prompt_toolkit.key_binding import KeyBindings, merge_key_bindings
+from prompt_toolkit.layout.processors import (
+    ConditionalProcessor, HighlightMatchingBracketProcessor, Processor, Transformation,
+)
+from prompt_toolkit.layout.utils import explode_text_fragments
 from prompt_toolkit.output import ColorDepth
 from prompt_toolkit.styles import Style as PromptStyle, merge_styles
 from pygments.style import Style
@@ -45,10 +49,10 @@ class MochaStyle(Style):
 
 
 MOCHA_PROMPTS = {
-    Token.Prompt: "#89b4fa",
+    Token.Prompt: "#cba6f7",
     Token.PromptNum: "#b4befe",
-    Token.OutPrompt: "#fab387",
-    Token.OutPromptNum: "#fab387",
+    Token.OutPrompt: "#a6e3a1",
+    Token.OutPromptNum: "#a6e3a1",
 }
 
 MOCHA_UI = {
@@ -56,13 +60,90 @@ MOCHA_UI = {
     "selected": "bg:#45475a #cdd6f4",
     "search": "bg:#f9e2af #1e1e2e",
     "search.current": "bg:#fab387 #1e1e2e",
-    "matching-bracket": "bg:#45475a #f5e0dc",
+    "matching-bracket": "bg:#45475a bold",
     "auto-suggestion": "#6c7086",
     "completion-menu": "bg:#313244 #cdd6f4",
     "completion-menu.completion.current": "bg:#45475a #cdd6f4",
     "completion-menu.meta.completion": "bg:#313244 #a6adc8",
     "completion-menu.meta.completion.current": "bg:#45475a #cdd6f4",
 }
+
+
+BRACKET_COLOURS = ("#fab387", "#f9e2af", "#a6e3a1", "#74c7ec", "#cba6f7", "#b4befe")
+
+
+class RainbowBrackets(Processor):
+    """Use the existing lexer to distinguish code from literal/comment brackets.
+
+    Cache the document's pairs across redraws and cursor movements. Keeping the pair search here
+    also prevents the default processor from matching brackets inside strings and comments.
+    """
+
+    def __init__(self, lexer):
+        self.lexer = lexer
+        self.text = None
+        self.depths = {}
+        self.pairs = {}
+
+    def scan(self, document):
+        if self.text == document.text:
+            return
+        self.text = document.text
+        self.depths, self.pairs = {}, {}
+        stack = []
+        # BashLexer's comment rule requires a terminating newline, including at the prompt's EOF.
+        lex_line = self.lexer.lex_document(Document(document.text + '\n'))
+        offset = 0
+        for row, line in enumerate(document.lines):
+            col = 0
+            for style, text, *_ in lex_line(row):
+                literal = ('pygments.comment' in style
+                           or ('pygments.literal.string' in style
+                               and 'pygments.literal.string.interpol' not in style))
+                if not literal:
+                    for index, char in enumerate(text, offset + col):
+                        if char in '([{':
+                            depth = len(stack) % len(BRACKET_COLOURS)
+                            self.depths[index] = depth
+                            stack.append((char, index, depth))
+                        elif char in ')]}' and stack and '([{'.index(stack[-1][0]) == ')]}'.index(char):
+                            _, opening, depth = stack.pop()
+                            self.depths[index] = depth
+                            self.pairs[index], self.pairs[opening] = opening, index
+                col += len(text)
+            offset += len(line) + 1
+
+    def pair_at_cursor(self, document):
+        cursor = document.cursor_position
+        if cursor not in self.pairs and cursor and document.text[cursor - 1] in ')]}':
+            cursor -= 1
+        return {cursor, self.pairs[cursor]} if cursor in self.pairs else set()
+
+    def apply_transformation(self, ti):
+        self.scan(ti.document)
+        # Once accepted, retain rainbow colours but drop the transient cursor highlight.
+        pair = set() if get_app().is_done else self.pair_at_cursor(ti.document)
+        fragments = explode_text_fragments(ti.fragments)
+        offset = ti.document.translate_row_col_to_index(ti.lineno, 0)
+        for col in range(len(ti.document.lines[ti.lineno])):
+            index = offset + col
+            if index not in self.depths:
+                continue
+            display = ti.source_to_display(col)
+            if display >= len(fragments):
+                continue
+            style, text, *rest = fragments[display]
+            style += ' ' + BRACKET_COLOURS[self.depths[index]]
+            if index in pair:
+                style += ' class:matching-bracket'
+            fragments[display] = (style, text, *rest)
+        return Transformation(fragments)
+
+
+def native_bracket_processor(processor):
+    if isinstance(processor, ConditionalProcessor):
+        return native_bracket_processor(processor.processor)
+    return isinstance(processor, HighlightMatchingBracketProcessor)
 
 
 def word_offset(document, direction):
@@ -252,6 +333,16 @@ class TerminalConfig:
         self.ip = ip
         self.session = getattr(ip, "pt_app", None)
         self.old_overrides = ip.highlighting_style_overrides
+        self.old_prompt_options = None
+        self.old_confirm_exit = getattr(ip, 'confirm_exit', None)
+        if self.old_confirm_exit is not None:
+            ip.confirm_exit = False
+        self.has_suggestions_provider = hasattr(ip, 'autosuggestions_provider')
+        if self.has_suggestions_provider:
+            self.old_suggestions_provider = ip.autosuggestions_provider
+            # Disable history ghost text through IPython's setting, which also disconnects its
+            # suggestion handlers and updates the prompt session. Tab completion stays available.
+            ip.autosuggestions_provider = None
         # Include all Pygments token defaults, replacing inherited colours from IPython's base theme
         # too. Overrides work on IPython versions that ignore highlighting_style.
         ip.highlighting_style_overrides = {**MochaStyle.styles, **MOCHA_PROMPTS}
@@ -259,16 +350,46 @@ class TerminalConfig:
             self.old_bindings = self.session.key_bindings
             self.old_session_depth = self.session.color_depth
             self.old_style = self.session.style
+            self.old_processors = self.session.input_processors
             self.session.key_bindings = merge_key_bindings([
                 self.old_bindings, editing_bindings(ip),
             ])
             self.session.color_depth = ColorDepth.DEPTH_24_BIT
             if ip.colors.lower() != "nocolor":
                 self.session.style = merge_styles([self.old_style, PromptStyle.from_dict(MOCHA_UI)])
+                self.session.input_processors = self.bracket_processors(
+                    self.old_processors, self.session.lexer)
+                # IPython passes fresh input_processors and a fresh lexer to every prompt(),
+                # replacing PromptSession's startup values. Apply the same change there too.
+                if hasattr(ip, '_extra_prompt_options'):
+                    self.old_prompt_options = ip._extra_prompt_options
+                    self.had_prompt_options = '_extra_prompt_options' in vars(ip)
+                    ip._extra_prompt_options = self.prompt_options
+
+    @staticmethod
+    def bracket_processors(processors, lexer):
+        return [processor for processor in (processors or [])
+                if not native_bracket_processor(processor)] + [RainbowBrackets(lexer)]
+
+    def prompt_options(self):
+        options = self.old_prompt_options()
+        options['input_processors'] = self.bracket_processors(
+            options.get('input_processors'), options['lexer'])
+        return options
 
     def close(self):
+        if self.old_confirm_exit is not None:
+            self.ip.confirm_exit = self.old_confirm_exit
+        if self.has_suggestions_provider:
+            self.ip.autosuggestions_provider = self.old_suggestions_provider
+        if self.old_prompt_options is not None:
+            if self.had_prompt_options:
+                self.ip._extra_prompt_options = self.old_prompt_options
+            else:
+                del self.ip._extra_prompt_options
         self.ip.highlighting_style_overrides = self.old_overrides
         if self.session is not None:
             self.session.key_bindings = self.old_bindings
             self.session.color_depth = self.old_session_depth
             self.session.style = self.old_style
+            self.session.input_processors = self.old_processors

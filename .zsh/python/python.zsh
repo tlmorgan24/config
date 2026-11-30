@@ -27,7 +27,7 @@ pip3() {
 }
 
 # Load the persistent zsh bridge in whichever IPython is on PATH. Keep this local to the launch;
-# other Python programs do not need our extension directory on their import path.
+# other Python programs do not need the extension directory on their import path.
 _config_python_dir=${${(%):-%x}:A:h}
 ipython() {
   PYTHONPATH="$_config_python_dir${PYTHONPATH:+:$PYTHONPATH}" \

@@ -12,7 +12,7 @@ fi
 if [[ -n "$_cmdlog_secret" ]]; then
   # zsh prints PROMPT_EOL_MARK and padding before precmd to preserve output without a final newline.
   # End output capture before that housekeeping, whose carriage returns would otherwise erase the
-  # last line in the preview. `%{...%}` keeps our invisible marker out of zsh's prompt width
+  # last line in the preview. `%{...%}` keeps the invisible marker out of zsh's prompt width
   # calculation. Preserve a custom or empty eol mark.
   typeset _cmdlog_prompt_marker=$'%{\e]7777;'"$_cmdlog_secret;prompt"$'\a%}'
   if [[ ${PROMPT_EOL_MARK-} != "$_cmdlog_prompt_marker"* ]]; then

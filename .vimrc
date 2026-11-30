@@ -1,4 +1,6 @@
 set termguicolors
+" Prevent matchparen search to avoid conflicts with rainbow-brackets plugin
+let g:loaded_matchparen = 1
 syntax on  " Syntax highlighting
 colorscheme catppuccin_mocha
 hi Comment gui=italic cterm=italic  " Italic comments, as in VS Code's Catppuccin theme

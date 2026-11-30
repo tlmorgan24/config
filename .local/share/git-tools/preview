@@ -11,10 +11,9 @@ branch="$1"  # Name of fzf's highlighted branch
 # plus the usual sed delimiter '/'.
 escaped_branch=$(printf '%s\n' "$branch" | gsed 's#[][\\.*^$/+?(){}|]#\\&#g')
 
-# We want the colour version of git log, however the colour escape codes interfere with regex, which
-# was a pain initially. However, it is a blessing in disguise, because the branch is ALWAYS coloured
-# differently to the characters either side of it. So, we can do the regex search for the colour
-# sequence, followed by the branch, followed by the colour sequence.
+# Use the colour version of git log. The branch is coloured differently to the characters either
+# side of it, so match a colour sequence, followed by the branch, followed by another colour
+# sequence.
 ESC=$(printf '\033')
 ANSI="${ESC}\[[0-9;]*m"
 

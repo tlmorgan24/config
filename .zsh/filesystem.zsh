@@ -40,7 +40,7 @@ mkcd() {
 # operand) is a directory if it ends in / or there are multiple sources, else it's a file path, so
 # take its parent. Flags are passed through to cp/mv, so aren't counted as operands, and nor are
 # flag values. GNU's `-t`/`--target-directory` and `-S`/`--suffix` take a value, but no BSD flag
-# does (BSD cp has an unrelated `-S` that takes none), hence checking which we have.
+# does (BSD cp has an unrelated `-S` that takes none), hence checking which version is installed.
 _mkdestdir() {
   local cmd=$1; shift
   local gnu=0

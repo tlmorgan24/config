@@ -329,8 +329,8 @@ func rebase(todo, onto, cutoff string) (int, error) {
 	}
 	cmd := exec.Command("git", args...)
 	// git runs the sequence editor with the todo file's path as its last argument, so this copies
-	// ours over it. Only this rebase uses it: a later `git rebase --edit-todo` (or `--continue`,
-	// after a stop) opens the usual editor.
+	// the generated todo file over it. Only this rebase uses it: a later `git rebase --edit-todo`
+	// (or `--continue`, after a stop) opens the usual editor.
 	cmd.Env = append(os.Environ(), "GIT_SEQUENCE_EDITOR=cp "+shellQuote(f.Name()))
 	return interactive(cmd)
 }

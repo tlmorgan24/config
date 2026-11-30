@@ -235,8 +235,8 @@ class LiveReflow {
     const state = this.state(editor.document);
     this.cancel(state);
     const generation = state.generation;
-    // Preserve the next-turn handoff so the editor finishes its text and cursor update before we
-    // take a snapshot. This is not a typing debounce.
+    // Preserve the next-turn handoff so the editor finishes its text and cursor update before the
+    // snapshot is taken. This is not a typing debounce.
     state.scheduledReflow = setTimeout(() => {
       state.scheduledReflow = null;
       this.reflow(editor, options, generation).catch((error) => this.reportError(error));
@@ -379,7 +379,7 @@ class LiveReflow {
     state.expectedChanges = changes;
     try {
       // No selection assignment after this await: a newer keystroke may already have reached VS
-      // Code even if we have not received its event.
+      // Code even if its event has not arrived yet.
       const applied = await editor.edit((builder) => {
         for (const change of changes) {
           builder.replace(new vscode.Range(

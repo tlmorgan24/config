@@ -93,7 +93,7 @@ if ($ENV{PRS_L}) { my $o = $_; chomp; POutputSeparator::set_default(substr $o, l
     return
   fi
 
-  # Build the loop ourselves so the transport can localise $/ around each native <> read.
+  # Build the loop explicitly so the transport can localise $/ around each native <> read.
   # Keep LINE and continue semantics, including automatic printing after next LINE.
   local -a reader_flags=()
   local flag auto_print=0

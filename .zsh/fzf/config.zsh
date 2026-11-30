@@ -99,7 +99,7 @@ _fzf_search_mode_opts() {
 
 # Additional fzf configuration for zoxide's `zi` command
 #
-# zoxide passes entries as `<score> <directory>`. We hide the score from the list, and keep only the
+# zoxide passes entries as `<score> <directory>`. Hide the score from the list, and keep only the
 # directory as the searchable/displayed field. The score is still used for zoxide's ranking, which
 # it uses to pass entries to fzf in rank order. `--with-nth=2..` hides zoxide's score (the first
 # field). `--bind=start:change-nth(1)` overrides zoxide's default fzf config to ensure fzf searches

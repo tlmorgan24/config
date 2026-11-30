@@ -398,7 +398,7 @@ A line is "overfull" if it goes beyond MAX_WIDTH. A line is "underfull" if the n
 
 If a trailing comment (i.e., on the same line as actual code) is overfull, it gets moved to the line above the code. If this would place it directly after another comment paragraph, a blank comment separates them so subsequent formatting cannot merge them. The rest of the rules relate only to comments already on their own entire line.
 
-An overfull line is never allowed and will be reflowed onto the next line, unless a single word is longer than the entire MAX_WIDTH. In this case (as we never break up words), it is given its own line and we accept that it must go beyond MAX_WIDTH. The only other situation where we accept going beyond MAX_WIDTH is in certain tables (see below).
+An overfull line is never allowed and will be reflowed onto the next line, unless a single word is longer than the entire MAX_WIDTH. In this case, the word is given its own line and allowed to go beyond MAX_WIDTH, as words are never broken up. The only other situation where exceeding MAX_WIDTH is allowed is in certain tables (see below).
 
 A line is only allowed to be underfull if any of these are true:
 
@@ -412,7 +412,7 @@ Other clarifications:
 
 #### Exceptions
 
-If a single word is longer than the entire MAX_WIDTH, it cannot be broken up. It is given its own line and we accept that it must go beyond MAX_WIDTH.
+If a single word is longer than the entire MAX_WIDTH, it cannot be broken up. It is given its own line and allowed to go beyond MAX_WIDTH.
 
 A comment line consisting of 3+ backticks followed by an optional single word opens a "fenced code example". Whitespace around the word itself is optional. A closing fence is a line consisting of 3+ backticks only. Text between the opening and closing fence is not reformatted. If a fence is still not closed by the time a non-comment line is reached, this acts as the closing fence (so future unrelated comments are not impacted).
 

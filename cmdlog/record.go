@@ -37,7 +37,7 @@ const titleInterval = 200 * time.Millisecond
 //	terminal  <->  cmdlog record (this)  <->  shell
 //
 // Keystrokes pass to the shell unchanged. Output passes to the terminal unchanged except that
-// markers (see marker.go) are removed: they tell us where each command starts and ends, and while a
+// markers (see marker.go) are removed: they identify where each command starts and ends, and while a
 // command runs, its output is captured to be saved to the database when it finishes.
 //
 // If anything goes wrong before the shell starts, the shell is run directly instead (unrecorded),
@@ -176,7 +176,7 @@ loop:
 				}
 				switch ev.marker.kind {
 				case "start":
-					if running != nil { // Its end marker never came, so save what we have.
+					if running != nil { // Its end marker never came, so save the output so far.
 						w.finish(running, nil)
 					}
 					running = w.start(ev.marker.fields[0], ev.marker.fields[1])

@@ -227,7 +227,7 @@ def webview_frame():
 
 
 def cleanup():
-    """Restores everything we touched in the page (best effort, never fatal)."""
+    """Restores all page state changed during capture (best effort, never fatal)."""
     js("""
       var ns = document.getElementById('__nosb');
       if (ns) ns.remove();

@@ -25,8 +25,8 @@ import (
 // as ordinary output.
 const markerPrefix = "\x1b]7777;"
 
-// A sequence longer than this without its closing BEL can't be one of ours, so stop holding it
-// back.
+// A sequence longer than this without its closing BEL can't be a valid marker, so stop holding
+// it back.
 const maxMarkerLen = 1 << 20
 
 type marker struct {
@@ -76,7 +76,7 @@ func (p *markerParser) feed(chunk []byte) []event {
 		end := bytes.IndexByte(buf[j:], '\a')
 		if end < 0 {
 			if len(buf)-j > maxMarkerLen {
-				i = j + 1 // Can't be ours, so leave it in the output and look further on.
+				i = j + 1 // Invalid marker: leave it in the output and look further on.
 				continue
 			}
 			emit(buf[outStart:j])
@@ -91,7 +91,7 @@ func (p *markerParser) feed(chunk []byte) []event {
 			outStart = end + 1
 			i = end + 1
 		} else {
-			// Not ours, so it stays in the output. Search again from just after its start (not its
+			// Invalid marker: leave it in the output. Search again from just after its start (not its
 			// end), in case it is an unterminated look-alike whose BEL actually belongs to a real
 			// marker inside it.
 			i = j + 1

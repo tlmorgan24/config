@@ -5,6 +5,7 @@ import atexit
 import io
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -282,6 +283,77 @@ class IPythonTests(BridgeFixture):
 
 
 class LaunchTests(unittest.TestCase):
+    def test_rainbow_brackets_survive_real_ipython_prompt_options(self):
+        def bracket_styles(output):
+            foreground, background, bold = None, None, False
+            result = []
+            for part in re.split(r'(\x1b\[[0-?]*[ -/]*[@-~])', output):
+                if part.startswith('\x1b['):
+                    if part.endswith('m'):
+                        codes = [int(code or 0) for code in part[2:-1].split(';')]
+                        index = 0
+                        while index < len(codes):
+                            code = codes[index]
+                            if code == 0:
+                                foreground, background, bold = None, None, False
+                            elif code == 1:
+                                bold = True
+                            elif code == 22:
+                                bold = False
+                            elif code in (38, 48) and codes[index + 1:index + 2] == [2]:
+                                colour = tuple(codes[index + 2:index + 5])
+                                if code == 38:
+                                    foreground = colour
+                                else:
+                                    background = colour
+                                index += 4
+                            index += 1
+                else:
+                    result.extend((char, foreground, background, bold)
+                                  for char in part if char in '()')
+            return result
+
+        with tempfile.TemporaryDirectory() as directory:
+            rc = Path(directory) / 'rc.zsh'
+            rc.write_text('')
+            child = pexpect.spawn(
+                sys.executable,
+                ['-m', 'IPython', '--no-banner', '--colors=neutral',
+                 '--ext=config_ipython'],
+                env={**os.environ, 'IPYTHONDIR': directory, 'TERM': 'xterm-256color',
+                     'PROMPT_TOOLKIT_NO_CPR': '1', 'CONFIG_IPYTHON_RC': str(rc),
+                     'PYTHONPATH': str(Path(__file__).resolve().parent)},
+                encoding='utf-8', timeout=10, dimensions=(24, 100),
+            )
+            try:
+                no_suggestions = ('assert get_ipython().auto_suggest is None and '
+                                  'get_ipython().pt_app.auto_suggest is None')
+                for next_command in [no_suggestions, '%reload_ext config_ipython', no_suggestions]:
+                    child.expect(r'\]: ')
+                    self.assertNotIn('AssertionError', child.before)
+                    child.send('\x1b[200~tuple(sum(1,2,3), 4)\x1b[201~')
+                    output = ''
+                    while True:
+                        try:
+                            output += child.read_nonblocking(65536, timeout=.3)
+                        except pexpect.TIMEOUT:
+                            break
+                    brackets = bracket_styles(output)
+                    self.assertNotIn('AssertionError', output)
+                    self.assertEqual([style[1] for style in brackets[-4:]],
+                                     [(250, 179, 135), (249, 226, 175),
+                                      (249, 226, 175), (250, 179, 135)], repr(output))
+                    for style in (brackets[-4], brackets[-1]):
+                        self.assertEqual(style[2:], ((69, 71, 90), True))
+                    child.send('\x15' + next_command + '\r')
+                child.expect(r'\]: ')
+                self.assertNotIn('AssertionError', child.before)
+                child.sendcontrol('d')
+                child.expect(pexpect.EOF)
+                self.assertNotIn('Do you really want to exit', child.before)
+            finally:
+                child.close(force=True)
+
     def test_python_zsh_launcher_in_a_real_ipython_terminal(self):
         with tempfile.TemporaryDirectory() as directory:
             child = pexpect.spawn(

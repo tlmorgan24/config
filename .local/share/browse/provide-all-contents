@@ -5,7 +5,7 @@
 # any depth), not just its own entries. Field 1 is the full path, field 2 the path relative to the
 # directory (coloured by fd), tab-separated. Hidden and git-ignored entries are left out (fd's
 # defaults). If nothing is found, print `<directory>/<TAB><NEWLINE>`, as provide-contents does, so
-# browse-action still knows where we are.
+# browse-action still knows the current directory.
 
 options=()
 while [[ $# -gt 1 ]]; do
