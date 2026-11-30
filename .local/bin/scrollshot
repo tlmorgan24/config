@@ -1,3 +1,3 @@
 #!/bin/bash
-exec "$HOME/.local/share/scrollshot-venv/bin/python" \
-  "$HOME/.local/share/scrollshot/scrollshot.py" "$@"
+exec uv run --no-config --no-project --no-managed-python --python python3 \
+  --script "$HOME/.local/share/scrollshot/scrollshot.py" "$@"

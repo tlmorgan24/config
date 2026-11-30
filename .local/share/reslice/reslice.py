@@ -1,3 +1,6 @@
+# /// script
+# dependencies = ["pymupdf", "numpy"]
+# ///
 """
 Re-paginate a PDF to a different page size, preserving all content.
 
@@ -45,7 +48,7 @@ Options:
     --dpi 50            resolution used for gap detection
 
 Requirements:
-    pip install pymupdf numpy
+    Run via the `reslice` launcher (uv manages PyMuPDF and NumPy).
 """
 import argparse
 import os
@@ -58,7 +61,7 @@ try:
         import fitz  # Older PyMuPDF versions
     import numpy as np
 except ImportError:
-    sys.exit("Requires PyMuPDF and NumPy:  pip install pymupdf numpy")
+    sys.exit("Requires PyMuPDF and NumPy; run via the `reslice` launcher")
 
 MM = 72 / 25.4  # Points per millimetre
 PAGE_SIZES = {

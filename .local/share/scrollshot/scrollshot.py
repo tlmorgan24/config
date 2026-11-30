@@ -1,3 +1,6 @@
+# /// script
+# dependencies = ["pillow", "img2pdf"]
+# ///
 """
 Capture the full content of a scrollable area in your current Safari tab.
 
@@ -35,9 +38,8 @@ Other options:
     --max-slices 200    safety cap for infinite-scroll pages
 
 Requirements:
-    pip install pillow img2pdf
-    For -A/-B/-C: the `reslice` command must be on your PATH, and
-    pip install pymupdf numpy
+    Run via the `scrollshot` launcher (uv manages Pillow and img2pdf).
+    For -A/-B/-C: the `reslice` command must be on your PATH.
     Safari > Develop > "Allow JavaScript from Apple Events"
     Give the terminal Screen Recording permission when prompted.
     Give the terminal Accessibility permission when prompted (optional). It is used to read
@@ -115,8 +117,7 @@ if use_reslice:
                  "(-C supplies either value unless overridden)")
     reslice_cmd = shutil.which("reslice")
     if not reslice_cmd:
-        sys.exit("-A/-B/-C need the `reslice` command on your PATH "
-                 "(and: pip install pymupdf numpy)")
+        sys.exit("-A/-B/-C need the `reslice` command on your PATH")
 
 # Shared JS helpers. `up(e)` returns the nearest scrollable ancestor of e (or e itself). html/body
 # are mapped to document.scrollingElement, because page scrolling normally has `overflow:visible`
@@ -485,7 +486,7 @@ if a.out.lower().endswith(".pdf"):
     try:
         import img2pdf
     except ImportError:
-        sys.exit("PDF output needs img2pdf:  pip install img2pdf")
+        sys.exit("PDF output needs img2pdf; run via the `scrollshot` launcher")
 
     def png_bytes(im):
         b = io.BytesIO(); im.save(b, "PNG"); return b.getvalue()

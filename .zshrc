@@ -156,8 +156,7 @@ source "${${(%):-%x}:A:h}/.zsh/text-processing/perlify/perlify.zsh"
 
 source "${${(%):-%x}:A:h}/.zsh/text-processing/loops.zsh"
 
-alias python='python3'
-alias pip='pip3'
+source "${${(%):-%x}:A:h}/.zsh/python.zsh"
 
 # Usage: `goinit [directory [module name]]`
 #
@@ -205,7 +204,7 @@ pyinit() {
   fi
 
   mkcd "$dir" || return
-  python3 -m venv .venv || return
+  uv venv --no-managed-python --python python3 .venv || return
   source .venv/bin/activate || return
 
   cat > main.py <<'EOF'

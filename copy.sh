@@ -63,13 +63,12 @@ for command_dir in "$script_dir/comment-format/cmd"/*/; do
   (cd "$script_dir/comment-format" && go build -o "$LOCAL_BIN/$command_name" "./cmd/$command_name")
 done
 
-# Create venv for the scrollshot program (see README.md).
-python3 -m venv --clear "$HOME/.local/share/scrollshot-venv" >/dev/null
-"$HOME/.local/share/scrollshot-venv/bin/pip" install pillow img2pdf >/dev/null
+# Personal Python environment with IPython and useful packages for interactive work. Uses the base
+# executable even if this script was started from a virtual environment.
+python_executable="$(python3 -c 'import sys; print(sys._base_executable)')"
+bash "$script_dir/.local/share/python/setup.sh" "$HOME/.local/share/python-env" "$python_executable"
 
-# Create venv for the reslice program (see README.md).
-python3 -m venv --clear "$HOME/.local/share/reslice-venv" >/dev/null
-"$HOME/.local/share/reslice-venv/bin/pip" install pymupdf numpy >/dev/null
+# Python commands declare their dependencies inline; uv prepares cached environments on first run.
 
 if [[ ! " $* " =~ " --skip-safari " ]]; then
   # Enable Safari's Develop menu and "Allow JavaScript from Apple Events" (used by my scrollshot

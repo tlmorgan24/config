@@ -364,4 +364,6 @@
     "*": false,  // Prevent code autocomplete suggestions.
   },
 
+  "python.defaultInterpreterPath": "${env:HOME}/.local/share/python-env/bin/python3",
+
 }

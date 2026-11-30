@@ -23,14 +23,13 @@ Note .zprofile is not shown in the repo, because your .zprofile is instead appen
 
 # Versions
 
-`VERSIONS.md` records the version of every tool this config was last confirmed working with (macOS, Homebrew, every package `./install.sh` installs, the commands that actually run, VS Code extensions and Claude Code). `./install.sh` always installs the latest versions, so if something breaks after an upgrade, this is what to go back to.
+`VERSIONS.md` records the version of every tool this config was last confirmed working with. `./install.sh` always installs the latest versions, so if something breaks after an upgrade, this is what to go back to.
 
-* Update it - run `./versions.sh` once everything is confirmed working (e.g. after `brew upgrade`), check what changed with `git diff VERSIONS.md`, then commit it. It reads the package list from `./install.sh`, so new packages are picked up automatically.
-* Go back to a Homebrew formula's version - Homebrew only installs the latest version, so copy the old one into a local tap: `brew tap-new $USER/local`, `brew extract --version=<version> <formula> $USER/local`, then `brew uninstall <formula>` and `brew install $USER/local/<formula>@<version>`. Run `brew pin <formula>` to stop a working version from being upgraded in the first place.
-* Go back to a Homebrew cask's (app's) version - download that version from the app's website or GitHub releases.
-* Go back to a VS Code extension's version - `code --install-extension <id>@<version>`, then turn off auto-update for it (right-click it in the Extensions view).
-* Go back to Claude Code's version - `claude install <version>`.
-* Go modules (in `cmdlog/`, `git-tools/` and `comment-format/`) are already pinned in their `go.mod` and `go.sum`.
+* To generate `VERSIONS.md`, run `./versions.sh`.
+* To go back to a Homebrew formula's version - Homebrew only installs the latest version, so copy the old one into a local tap: `brew tap-new $USER/local`, `brew extract --version=<version> <formula> $USER/local`, then `brew uninstall <formula>` and `brew install $USER/local/<formula>@<version>`. Run `brew pin <formula>` to stop a working version from being upgraded in the first place.
+* To go back to a Homebrew cask's (app's) version - download that version from the app's website or GitHub releases.
+* To go back to a VS Code extension's version - `code --install-extension <id>@<version>`, then turn off auto-update for it (right-click it in the Extensions view).
+* To go back to Claude Code's version - `claude install <version>`.
 
 # Keybindings
 
@@ -151,7 +150,7 @@ Note fzf provides ctrl+r (search command history) ctrl+t (search for file/direct
 * `mkcp [flags] <source>... <dest>` / `mkmv [flags] <source>... <dest>` - like `cp`/`mv`, but creates the destination directory first if does not exist (and, like my `cp`/`mv`, asks before overwriting). As per `cp`/`mv`'s rules, the directory is `dest` itself if it ends in `/` or there are multiple sources, otherwise its parent (or the directory given to GNU's `-t`).
 * `mkp <path>` - creates the parent directory of `path` if it does not exist, then prints `path`. Useful for redirecting with automatic mkdir, e.g. `cmd > "$(mkp out/sub/file)"` (also works with `>>`, `2>`, etc).
 * `goinit [directory [module name]]` - quickly initialise a Go program: mkcd into the directory, init a module there, create boilerplate main.go, and open in VS Code for you to edit and run. Directory defaults to CWD (pass "" to give a module name without changing directory) and the module name defaults to draft. Aborts if main.go already exists in the directory (should use `code .` to open existing project).
-* `pyinit [directory]` - quickly initialise a Python program: mkcd into the directory, create a .venv there, activate it in the current shell, create boilerplate main.py, and open in VS Code for you to edit and run. Directory defaults to CWD. Aborts if main.py or .venv already exists in the directory (should use `code .` to open existing project).
+* `pyinit [directory]` - quickly initialise a Python program: mkcd into the directory, create a .venv there with `uv venv`, activate it in the current shell, create boilerplate main.py, and open in VS Code for you to edit and run. Directory defaults to CWD. Aborts if main.py or .venv already exists in the directory (should use `code .` to open existing project).
 
 Note the `cp`/`mv`/`rm` protections only apply to commands the shell itself runs: typed directly, loops, subshells etc. Commands started by other programs get the real ones, e.g. `fd -x`, `find -exec`/`-delete`, `xargs`, `sudo`, `sh -c` and scripts. However, my custom `ff`/`fr`/`fl`/`bf`/`br`/`bl` are set up to run through the shell, so the protections apply. Therefore, prefer `ff`/`bf` over `fd -x`/`fd -X` for anything that might be destructive.
 
@@ -195,6 +194,10 @@ EOF
 * `head` and `tail` support finite line counts (`-n N`, including `head -n -N` and `tail -n +N`).
 * `rg` and GNU `grep` both require `-P` (supplied automatically by my .zshrc alias) or `-F`. They support `-v`, `-i`, `-w`, `-x`, and `-e` (and corresponding long options), plus `--no-filename` (`-I` in `rg`, `-h` in `grep`) and `--color=never`. `rg` additionally accepts `-N`/`--no-line-number`, and `--no-heading`. Multiple `-e`/`--regexp` patterns use OR semantics in one fusible stage for `rg` and `grep -F`; GNU `grep -P` requires a single pattern.
 * `sed` requires `-E` (supplied automatically by my .zshrc alias). It supports `s`, `p`, and `d`, single numeric or `/regex/` addresses with optional `!`, `-n`, and multiple `-e` scripts. Substitutions support `g`, `p`, `i`/`I`, occurrence numbers, custom punctuation delimiters, `&`, `\1`–`\9`, and common character escapes.
+
+## Python
+
+`py` and `python` are aliases for `python3`. `uv` is used to manage virtual environments, and `pip`/`pip3` are set up to run `uv pip`. Python defaults to its own personal venv, with ipython and useful packages for interactive work. Activating another venv takes precedence.
 
 ## Git
 

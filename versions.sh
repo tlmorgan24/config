@@ -63,7 +63,7 @@ an app installed outside Homebrew).
 | --- | --- | --- |
 EOF
   for entry in 'zsh --version' 'git --version' 'vim --version' 'jq --version' 'go version' \
-    'python3 --version' \
+    'python3 --version' 'uv --version' 'ipython --version' \
     'docker --version' 'code --version'; do
     read -r cmd flag <<< "$entry"
     printf '| %s | %s | %s |\n' "$cmd" "$(command -v "$cmd" || echo -)" \
@@ -73,13 +73,14 @@ EOF
 
 ## VS Code extensions
 
-Every installed extension, including those pulled in by vscode-extensions.txt's packs/dependencies.
+Installed third-party extensions, including those pulled in by vscode-extensions.txt's packs/dependencies.
+Internal extensions published as tlmorgan24 are tracked by this repo's Git history instead.
 
 | Extension | Version |
 | --- | --- |
 EOF
   { code --list-extensions --show-versions 2>/dev/null || true; } \
-    | sed -E 's/(.*)@(.*)/| \1 | \2 |/'
+    | sed -E '/^tlmorgan24\./d; s/(.*)@(.*)/| \1 | \2 |/'
   cat <<'EOF'
 
 ## Go modules

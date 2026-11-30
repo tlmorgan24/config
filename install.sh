@@ -8,6 +8,10 @@ fi
 
 script_dir="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 
+# Remember the existing interpreter before Homebrew changes PATH. Uses its base executable even if
+# this script was started from a virtual environment.
+python_executable="$(python3 -c 'import sys; print(sys._base_executable)' 2>/dev/null || true)"
+
 # Ensure Zsh is installed and set as the default shell.
 if [[ ! -x /bin/zsh ]]; then
   echo "fatal: Zsh not found. This is unexpected for macOS." >&2
@@ -81,17 +85,16 @@ brew install --cask maccy  # Clipboard history
 
 # Programming languages
 brew install go
-brew install python  # But executable is python3 (I alias it back to python in .zshrc).
+if [[ -z "$python_executable" || ! -x "$python_executable" ]]; then
+  brew install python
+fi
+brew install uv  # Python environments, dependencies, scripts and CLI tools.
 
 # Go packages
 #
 # Required for debugging Go programs in VS Code
 go install -v github.com/go-delve/delve/cmd/dlv@latest
 go install github.com/segmentio/golines@latest # For line wrapping
-
-# Python packages used for the tools in this repo
-pip3 install pillow
-pip3 install img2pdf
 
 # Coding agents
 brew install --cask claude-code  # But command is just `claude`.

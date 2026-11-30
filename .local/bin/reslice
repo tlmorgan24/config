@@ -1,2 +1,3 @@
 #!/bin/bash
-exec "$HOME/.local/share/reslice-venv/bin/python" "$HOME/.local/share/reslice/reslice.py" "$@"
+exec uv run --no-config --no-project --no-managed-python --python python3 \
+  --script "$HOME/.local/share/reslice/reslice.py" "$@"
