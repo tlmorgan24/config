@@ -260,6 +260,7 @@ push @begin, rs_stmt('$\\', $ors)        if defined $ors;
 push @begin, '$^I = ' . sq($inplace) . ';' if defined $inplace;
 push @begin, '$PRS::FS = ' . sq($fs) . ';' if defined $p_rs && $auto_a && length $fs;
 push @out, '', "BEGIN {", (map { "    $_" } @begin), "}" if @begin;
+push @out, output_separator_source(), "BEGIN { POutputSeparator::install() }" if $p_chomp;
 
 push @out, '', $prelude if defined $prelude;
 
@@ -276,7 +277,7 @@ if ($loop) {
     push @out, 'LINE: while (<>) {';
     if ($p_chomp) {
         push @out,
-            '    { my $original_record = $_; chomp; $\\ = substr $original_record, length; }';
+            '    { my $original_record = $_; chomp; POutputSeparator::set_default(substr $original_record, length); }';
     }
     push @out, '    chomp;'                           if $auto_l;
     push @out, "    our \@F = split $split;"         if $auto_a;
@@ -295,7 +296,7 @@ else {
 
 # END blocks run in reverse order: restore p's output settings before the user's END blocks.
 if (defined $p_rs) {
-    push @out, '', $p_chomp ? 'END { $\\ = "\n"; select STDOUT }' : 'END { select STDOUT }';
+    push @out, '', $p_chomp ? 'END { POutputSeparator::set_default("\n"); select STDOUT }' : 'END { select STDOUT }';
 }
 
 my $script = join("\n", @out) . "\n";
@@ -309,6 +310,14 @@ my $document = PPI::Document->new(\$script)
 expand_conditions($document) unless $options && $options->{keep_modifiers};
 layout($document, 0);
 return $document->serialize;
+}
+
+# Embed the same implementation used by the live wrapper so generated scripts stand alone.
+sub output_separator_source {
+    open my $source, '<', File::Basename::dirname(__FILE__) . '/../p-output-separator.pl'
+        or die "perlify: cannot read output separator helper: $!\n";
+    local $/;
+    return <$source>;
 }
 
 # Command translators and composition share switch parsing and PPI formatting with single stages.

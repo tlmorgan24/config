@@ -132,7 +132,11 @@ BEGIN {
   for (@items) { next unless $_->[0] eq "f"; $used{$_->[1]} = 1; $max = $_->[1] if $_->[1] > $max }
 }
 my ($rec, $body, $pre, $post, $bad) = ($_, $_, "", "");
-$\ = $ENV{SH_RO} if $ENV{SH_HAS_RO} && length $\;  # Not for an unterminated final record.
+# This is a per-record wrapper default, not a user override of the separator handling.
+{
+  local $POutputSeparator::internal = 1;
+  $\ = $ENV{SH_RO} if $ENV{SH_HAS_RO} && length $\;  # Not for an unterminated final record.
+}
 if ($ls) { $body =~ s/$ls// ? ($pre = $1) : ($bad = "has no left boundary") }
 if ($es && !$bad) { $body =~ s/$es// ? ($post = $1) : ($bad = "has no right boundary") }
 my @fld;

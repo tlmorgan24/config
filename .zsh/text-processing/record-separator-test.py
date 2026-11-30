@@ -110,6 +110,110 @@ class Separators(unittest.TestCase):
                     b"a,b,,tail", [pattern]), b"A,b,,TAIL")
         self.check_result(shell('p -R"" \'chomp; print "[$_]"\'', b"a,b\n"), b"[a,b\n]")
 
+    def test_regex_input_separator_overrides(self):
+        probes = (
+            # Switch before reading, including a literal containing regex metacharacters.
+            (b"a.*b.*tail", 'BEGIN { $/ = ".*" } print "[$_]"',
+             b"[a.*][b.*][tail]"),
+            (b"a;b;tail", 'INIT { $/ = ";" } print "[$_]"', b"[a;][b;][tail]"),
+            # All of these bytes fit in one regex read-ahead buffer.
+            (b"a,b;;c;tail", '$/ = ";"; print "$.:[$_]"',
+             b"1:[a,]2:[b;]3:[;]4:[c;]5:[tail]"),
+            (b"a,b,,tail", '$/ = "," if $. == 1; print "[$_]"',
+             b"[a,][b,][,][tail]"),
+            (b"a,b,,tail", '$/ = undef; print "[$_]"', b"[a,][b,,tail]"),
+            (b"a,b;;c|tail", '$/ = $. == 1 ? ";" : "|"; print "[$_]"',
+             b"[a,][b;][;c|][tail]"),
+            (b"a,b,,tail", 'if ($. == 1) { local $/ = ";" } print "[$_]"',
+             b"[a,][b,][,][tail]"),
+            (b"a,b;c", '$/ = ";"; next LINE if $. == 1; print "[$_]"', b"[b;][c]"),
+            (b"a,b;tail", '$/ = ";"; print "[$_]"; END { print "<$/>" }',
+             b"[a,][b;][tail]<;>"),
+            (b"", 'BEGIN { $/ = ";" } END { print "<$/>" }', b"<;>"),
+        )
+        for data, code, expected in probes:
+            with self.subTest(code=code):
+                self.check_result(shell('p -R",+" "$1"', data, [code]), expected)
+
+    def test_regex_native_modes(self):
+        # Compare native Perl with a regex reader switched before its first read. This covers
+        # paragraph mode, fixed-length records, slurping, binary data, and native chomp semantics.
+        data = b"\n\nfirst\n\n\nsecond\n\nlast\0tail"
+        for assignment in ('undef', '""', '"\\0"', '\\3'):
+            for flags in ('', '-l', '-p', '-lp'):
+                code = 'BEGIN { $/ = ' + assignment + ' } print "$.:[$_]";'
+                with self.subTest(assignment=assignment, flags=flags):
+                    expected = shell('p ' + flags + ' -R"," "$1"', data, [code])
+                    self.check_result(shell('p ' + flags + ' -R",+" "$1"', data, [code]),
+                                      expected.stdout)
+                    self.assertEqual((expected.returncode, expected.stderr), (0, b""))
+                    command = shlex.join(["p", *([flags] if flags else []), "-R,", code])
+                    generated = shell('perlify - "$1"', args=[command])
+                    self.assertEqual(generated.returncode, 0, generated.stderr)
+                    self.check_result(subprocess.run(["perl", "-e", generated.stdout],
+                                                     input=data, capture_output=True), expected.stdout)
+        # Switch after a regex record, then change the referenced length between reads.
+        self.check_result(shell('p -R",+" "$1"', b"a,bcdefghi", [
+            'our $size; if ($. == 1) { $size=2; $/ = \\$size } '
+            'else { $size=3 } print "[$_]"']), b"[a,][bc][def][ghi]")
+        # Paragraph mode must consume the already-buffered remainder using native rules.
+        self.check_result(shell('p -R",+" \'$/=""; print "[$_]"\'',
+                                b"a,\n\nb\n\n\nc\n\nlast"), b"[a,][b\n\n][c\n\n][last]")
+
+    def test_regex_switch_large_input_and_files(self):
+        data = b"a," + b"x" * 70000 + b";" + b"y" * 70000 + b";tail"
+        self.check_result(shell('p -R",+" \'$/=";"; print "[$_]"\'', data),
+                          b"[a,][" + b"x" * 70000 + b";][" + b"y" * 70000 + b";][tail]")
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [Path(directory) / name for name in ("first", "second")]
+            for path, data in zip(paths, (b"a,b;tail", b"c;d;end")):
+                path.write_bytes(data)
+            self.check_result(shell('p -R",+" \'$/=";"; print "$.:[$_]"\' "$@"',
+                                    args=list(map(str, paths))),
+                              b"1:[a,]2:[b;]3:[tail]4:[c;]5:[d;]6:[end]")
+            self.check_result(shell('p -i.bak -lp -R",+" \'$/=";"; $_=uc\' "$@"',
+                                    args=list(map(str, paths))), b"")
+            for path, original in zip(paths, (b"a,b;tail", b"c;d;end")):
+                self.assertEqual(path.read_bytes(), original.upper())
+                self.assertEqual(path.with_suffix(".bak").read_bytes(), original)
+
+    def test_shuffle_output_separator_preserves_unterminated_tail(self):
+        for pattern, data in ((",", b"a,b,tail"), (",+", b"a,b,,tail")):
+            self.check_result(shell('shuffle "-R$1" -r: ...', data, [pattern]),
+                              b"a:b:tail")
+
+    def test_explicit_output_separator(self):
+        probes = (
+            (b"a,b,,tail", '', b"a,b,,tail"),
+            (b"a,b,,tail", 'BEGIN { $\\ = "\\n" }', b"a\nb\ntail\n"),
+            (b"a,b,,tail", '$\\ = "|" if $. == 2', b"a,b|tail|"),
+            # A same-value write must still opt out before the separator changes.
+            (b"a,b,,tail", '$\\ = "," if $. == 1', b"a,b,tail,"),
+            (b"a,b,,tail", 'BEGIN { $\\ = undef }', b"abtail"),
+            (b"a,b,,tail", '$\\ = "" if $. == 1', b"abtail"),
+            (b"a,b,,tail", 'if ($. == 1) { local $\\ = "|"; print "x" }',
+             b"x|a,b,tail,"),
+            (b"a,b,,tail", 'BEGIN { $\\ = "|" } END { print "end" }',
+             b"a|b|tail|end|"),
+            (b"", 'BEGIN { $\\ = "|" } END { print "end" }', b"end|"),
+            (b"", 'END { print "end" }', b"end\n"),
+        )
+        for pattern in (",", ",+"):
+            for data, code, expected in probes:
+                # With a fixed separator, consecutive commas yield an empty record.
+                if pattern == "," and data:
+                    data = b"a,b,tail"
+                    if not code:
+                        expected = data
+                with self.subTest(pattern=pattern, code=code):
+                    command = shlex.join(["p", "-lp", "-R" + pattern, code])
+                    self.check_result(shell(command, data), expected)
+                    if pattern == ",":
+                        generated = shell('perlify - "$1"', args=[command])
+                        self.assertEqual(generated.returncode, 0, generated.stderr)
+                        self.check_result(subprocess.run(["perl", "-e", generated.stdout],
+                                                         input=data, capture_output=True), expected)
+
     def test_binary_and_newline_separators(self):
         for pattern, data in ((r"\0", b"a\0b\0tail"), (r"[\x00]", b"a\0b\0tail"),
                               (r"\n", b"a\nb\ntail"), ("\n", b"a\nb\ntail")):
