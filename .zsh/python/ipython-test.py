@@ -25,6 +25,96 @@ from config_ipython import (
 )
 
 
+class LauncherTests(unittest.TestCase):
+    def test_shell_changes_return_to_parent_for_both_launchers(self):
+        value = 'quotes \' " $HOME `echo bad` $(echo bad)\\backslash\nnext line'
+        commands = (
+            f'launcher_text={shlex.quote(value)}',
+            'launcher_new="new value"; launcher_number=43; launcher_exported=updated',
+            'unset launcher_deleted',
+            'launcher_empty=""; launcher_readonly=changed',
+        )
+        code = f'_zsh.run({commands[0]!r})\n'
+        code += '\n'.join(f'get_ipython().run_cell({("!" + command)!r})'
+                          for command in commands[1:])
+        code += """
+launcher_python_only = 'python value'
+import os
+os.environ['launcher_environment_only'] = 'python environment'
+get_ipython().run_line_magic('reload_ext', 'config_ipython')
+get_ipython().run_cell('!launcher_after_reload=present')
+"""
+        for launcher, status in (('ipython', 0), ('py', 1)):
+            with self.subTest(launcher=launcher), tempfile.TemporaryDirectory() as directory:
+                launch_code = code + ('\nraise RuntimeError("expected exit failure")' if status else '')
+                script = """
+source .zsh/python/python.zsh
+launcher_text=original
+integer launcher_number=42
+export launcher_exported=original
+launcher_deleted=original
+readonly launcher_readonly=original
+eval "$1"
+[[ $? == $2 ]] || exit 1
+[[ $launcher_text == $3 ]] || exit 2
+[[ $launcher_new == 'new value' && $launcher_number == 43 ]] || exit 3
+[[ $launcher_exported == updated && $parameters[launcher_exported] == *export* ]] || exit 4
+[[ $parameters[launcher_text] != *export* && $parameters[launcher_new] != *export* ]] || exit 5
+[[ ! -v launcher_deleted && -v launcher_empty && -z $launcher_empty ]] || exit 6
+[[ ! -v launcher_python_only && ! -v launcher_environment_only ]] || exit 7
+[[ $launcher_readonly == original && $launcher_after_reload == present ]] || exit 8
+print -r -- 'shell changes OK'
+"""
+                result = subprocess.run(
+                    ['zsh', '-f', '-c', script, 'launcher-test',
+                     f'{launcher} -c {shlex.quote(launch_code)}',
+                     str(status), value],
+                    cwd=Path(__file__).resolve().parents[2],
+                    env={**os.environ, 'IPYTHONDIR': directory, 'MPLCONFIGDIR': directory},
+                    capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('shell changes OK', result.stdout)
+
+    def test_both_launchers_inherit_scalars_without_exporting_in_parent(self):
+        code = """
+import os
+assert $launcher_text == 'hello \\"world\\"\\nnext line'
+assert os.environ['launcher_number'] == '42'
+assert $launcher_exported == 'already exported'
+assert 'launcher_array' not in os.environ
+assert 'launcher_mapping' not in os.environ
+assert 'launcher_nul' not in os.environ
+assert '_ipy_private' not in os.environ
+print('launcher inheritance OK')
+"""
+        for launcher in ('ipython', 'py'):
+            with self.subTest(launcher=launcher), tempfile.TemporaryDirectory() as directory:
+                script = """
+source .zsh/python/python.zsh
+launcher_text=$'hello "world"\\nnext line'
+integer launcher_number=42
+export launcher_exported='already exported'
+launcher_array=(one two)
+typeset -A launcher_mapping=(key value)
+launcher_nul=$'before\\0after'
+_ipy_private=hidden
+eval "$1" || exit $?
+[[ $parameters[launcher_text] != *export* ]] || exit 1
+[[ $parameters[launcher_number] != *export* ]] || exit 1
+[[ $parameters[launcher_exported] == *export* ]] || exit 1
+"""
+                result = subprocess.run(
+                    ['zsh', '-f', '-c', script, 'launcher-test',
+                     f'{launcher} -c {shlex.quote(code)}'],
+                    cwd=Path(__file__).resolve().parents[2],
+                    env={**os.environ, 'IPYTHONDIR': directory, 'MPLCONFIGDIR': directory},
+                    capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('launcher inheritance OK', result.stdout)
+
+
 class BridgeFixture(unittest.TestCase):
     def setUp(self):
         self.cwd = os.getcwd()
@@ -48,6 +138,25 @@ greet() { print -r -- "hello $1"; }
         os.environ.clear()
         os.environ.update(self.env)
         self.temp.cleanup()
+
+
+class PersistenceTests(BridgeFixture):
+    def test_only_changes_after_startup_are_saved(self):
+        changes = Path(self.temp.name) / 'changes'
+        os.environ['_CONFIG_IPYTHON_CHANGES'] = str(changes)
+        self.bridge = ZshBridge(self.rc)
+        self.assertFalse(changes.exists())
+        self.bridge.run("name=Bob; new_empty=''; unset kind", True)
+        fields = changes.read_bytes().split(b'\0')[:-1]
+        records = {fields[index + 1]: (fields[index], fields[index + 2])
+                   for index in range(0, len(fields), 3)}
+        self.assertEqual(records, {
+            b'name': (b'set', b'Bob'),
+            b'new_empty': (b'set', b''),
+            b'kind': (b'unset', b''),
+        })
+        self.bridge.run('name=Alice', True)
+        self.assertIn(b'set\0name\0Alice\0', changes.read_bytes())
 
 
 class BridgeTests(BridgeFixture):

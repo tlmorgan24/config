@@ -196,9 +196,13 @@ EOF
 
 ## Python
 
-`py` and `python` are aliases for `python3`. `uv` is used to manage virtual environments, and `pip`/`pip3` are set up to run `uv pip`. Python defaults to its own personal venv, with ipython and useful packages for interactive work. Activating another venv takes precedence.
+`python` is an alias for `python3`. `uv` is used to manage virtual environments, and `pip`/`pip3` are set up to run `uv pip`. Python defaults to its own personal venv, with ipython and useful packages for interactive work. Activating another venv takes precedence.
 
 ### ipython
+
+`py` launches `ipython` with `from math import *; from statistics import *; from numpy import argmin, argmax, argsort, percentile` run automatically at startup.
+
+`ipython` (and `py`) inherits scalar variables from the calling shell, including unexported ones, as strings accessible through `$name` or `os.environ`. Shell assignments and deletions made during the session (for example, `!price=25` or `!unset price`) are applied to the calling shell on exit. Existing export attributes are preserved, and new variables are unexported. Ordinary Python assignments and direct `os.environ` changes stay within IPython.
 
 `ipython` starts a Python REPL with a persistent zsh, configured by `.zsh/python/python.zsh`. It loads `.zshrc` once, skipping terminal setup. You can execute zsh commands by prefixing with `!`, use Python expressions in zsh by wrapping between `{}`, and use zsh variables in Python (treated as strings) by prefixing with `$`:
 

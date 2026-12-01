@@ -64,6 +64,15 @@ class ZshBridge:
         self.process = None
         self.selector = selectors.DefaultSelector()
         self.environment = {}
+        self.changes_path = os.environ.get("_CONFIG_IPYTHON_CHANGES")
+        self.changes = {}
+        self._have_snapshot = False
+        if self.changes_path and Path(self.changes_path).exists():
+            fields = Path(self.changes_path).read_bytes().split(b"\0")
+            for index in range(0, len(fields) - 2, 3):
+                action, name, value = (part.decode("utf-8", "surrogateescape")
+                                       for part in fields[index:index + 3])
+                self.changes[name] = value if action == "set" else None
         self.directory = os.getcwd()
         self._control = bytearray()
         self._closed = False
@@ -97,6 +106,11 @@ class ZshBridge:
         try:
             self._send(f"source {shlex.quote(str(HERE / 'ipython-worker.zsh'))} "
                        f"{shlex.quote(str(rc_path))} {write_fd}\n")
+            self._receive(capture=False, timeout=20)
+            # zsh creates some interactive defaults (such as WATCHFMT) after its first command.
+            # Let that initialization finish before establishing the writeback baseline.
+            self._have_snapshot = False
+            self._send("\\_ipy_snapshot 0\n")
             self._receive(capture=False, timeout=20)
         except BaseException:
             self.close()
@@ -186,6 +200,20 @@ class ZshBridge:
         elif tail:
             sys.stdout.write(tail)
         status, self.directory, environment = response
+        if self._have_snapshot and self.changes_path:
+            # Compare worker snapshots, not os.environ: Python assignments and rc startup changes
+            # must not be copied back to the launching shell. Keep earlier changes across reloads.
+            for name in self.environment.keys() | environment.keys():
+                if self.environment.get(name) != environment.get(name):
+                    self.changes[name] = environment.get(name)
+            data = bytearray()
+            for name, value in self.changes.items():
+                for field in ("unset" if value is None else "set", name, value or ""):
+                    data.extend(field.encode("utf-8", "surrogateescape") + b"\0")
+            temporary = Path(self.changes_path + ".tmp")
+            temporary.write_bytes(data)
+            temporary.replace(self.changes_path)
+        self._have_snapshot = True
         # Remove variables unset in zsh, while preserving Python-only environment additions.
         for name in self.environment.keys() - environment.keys():
             os.environ.pop(name, None)
