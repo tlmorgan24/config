@@ -208,25 +208,24 @@ The outputted script still depends on whatever external tools the original code 
 
 `py` launches `ipython` with `from math import *; from statistics import *; from numpy import argmin, argmax, argsort, percentile` run automatically at startup.
 
-IPython is like regular python, with some useful additions like `!<shell code>` to execute shell code. `ipython` (and `py`) is set up to inherit scalar variables from the calling shell, including unexported ones, at startup as Python strings. Shell assignments made during the session (e.g. `!price=25`) do not change the Python variables, but Python can use `$name` to get the live shell values. Any updated shell values are applied to the calling shell on exit. Standard Python assignments stay within Python.
-
-`ipython` starts a Python REPL with a persistent zsh, configured by `.zsh/python/python.zsh`. It loads `.zshrc` once, skipping terminal setup. You can execute zsh commands by prefixing with `!`, use Python expressions in zsh by wrapping between `{}`, and use zsh variables in Python (treated as strings) by prefixing with `$`:
+IPython is like a regular python REPL, with some useful additions like `!<shell code>` to execute shell code and `{}` to substitute result of python expression within that shell code. E.g.:
 
 ```python
-!price=25
-float($price) * 1.09  # 27.25
-quantity = 3
-!echo {quantity * 2}  # 6: evaluate Python, then pass the result to zsh
-output = !ls          # Store stdout of command as string
-files = output.splitlines()
-len(files)
+# Bash: price=25; ipython
+price = float(price) * 1.09  # 27.25
+!echo {price + 3}            # 30.25 (evaluate Python, then pass the result to shell)
+output = !ls                 # Store stdout of command as string
 ```
+
+`ipython` is set up to start with a persistent zsh which loads my `.zshrc`, so shell code can use my custom aliases etc. It also inherits scalar variables from the calling shell, including unexported ones, as Python strings. Shell assignments made during the session (e.g. `!price=25`) do not change the Python variables. Any updated shell values are applied to the calling shell on exit. Standard Python assignments stay within Python.
 
 * Directory changes through shell commands, `%cd`, or `os.chdir` stay synchronised.
 * Ctrl+C cancels a shell command while retaining the session.
 * `_exit_code` holds the status of the last-executed shell command.
 * `!command` returns stdout as a single string (waits until the command finishes). Stderr is displayed separately, or use `!command 2>&1` to include stderr in the string. An empty result is `""`. Use `.splitlines()` when you want a list of lines.
 * Commands have empty stdin unless they use a pipe or file redirect. Interactive programs (editors, fzf, password prompts) and background jobs are unsupported; use the normal terminal for those.
+
+`ipython` also provides `_` for last result (like `ans` on a calculator). However, this behaviour is lost if you ever assign to `_` (which happens a lot when ignoring return values). I have not done anything to improve this.
 
 ## Git
 

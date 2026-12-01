@@ -1,4 +1,4 @@
-"""IPython extension: a persistent, non-terminal zsh and $environment expressions."""
+"""IPython extension: a persistent, non-terminal zsh."""
 
 import atexit
 import builtins
@@ -12,10 +12,8 @@ import signal
 import subprocess
 import sys
 import time
-import tokenize
 
 from IPython.utils.text import FullEvalFormatter
-from IPython.core.inputtransformer2 import TokenTransformBase
 
 
 HERE = Path(__file__).resolve().parent
@@ -24,41 +22,6 @@ HERE = Path(__file__).resolve().parent
 def display_string(value, printer, cycle):
     """Display string contents with literal line breaks instead of quotes and escapes."""
     printer.text(value)
-
-
-class EnvironmentTransform(TokenTransformBase):
-    """Recognize $NAME alongside IPython's escapes, including during multiline input checks.
-
-    IPython transforms earlier !/% escapes first, turning their arguments into string literals
-    before this transform sees them. Token matching also leaves strings and comments untouched.
-    """
-
-    @classmethod
-    def find(cls, tokens_by_line):
-        previous = None
-        string_depth = 0
-        for line in tokens_by_line:
-            for token in line:
-                token_name = tokenize.tok_name[token.type]
-                if token_name in ("FSTRING_START", "TSTRING_START"):
-                    string_depth += 1
-                if (not string_depth and previous is not None and previous.string == "$"
-                        and previous.type in (tokenize.ERRORTOKEN, tokenize.OP)
-                        and token.type == tokenize.NAME and previous.end == token.start):
-                    transform = cls(previous.start)
-                    transform.name = token.string
-                    transform.end_col = token.end[1]
-                    return transform
-                if token_name in ("FSTRING_END", "TSTRING_END"):
-                    string_depth -= 1
-                previous = token
-
-    def transform(self, lines):
-        lines = lines.copy()
-        line = lines[self.start_line]
-        lines[self.start_line] = (line[:self.start_col] + f"_zsh.getenv({self.name!r})"
-                                  + line[self.end_col:])
-        return lines
 
 
 class ZshBridge:
@@ -246,9 +209,6 @@ class ZshBridge:
             self._send(f"builtin cd -- {shlex.quote(directory)}\n\\_config_shell_snapshot $?\n")
             self._receive(capture=False)
 
-    def getenv(self, name):
-        return self.environment[name]
-
     def close(self):
         if self._closed:
             return
@@ -281,8 +241,8 @@ class ZshExtension:
         self.had_zsh = "_zsh" in ip.user_ns
         inherited = dict(os.environ)
         self.bridge = ZshBridge()
-        # Import once. Shell updates remain available through $name; subsequent
-        # Python assignments are independent. Keep existing names and builtins.
+        # Import once; subsequent Python assignments and shell updates are independent.
+        # Keep existing names and builtins.
         for name, value in inherited.items():
             if (name.isidentifier() and not keyword.iskeyword(name)
                     and name not in ("_", "_zsh", "_exit_code", "P_SHELL_LIB",
@@ -300,7 +260,6 @@ class ZshExtension:
         ip.user_ns["_zsh"] = self.bridge
         ip.system = self.system
         ip.getoutput = self.getoutput
-        ip.input_transformer_manager.token_transformers.append(EnvironmentTransform)
         ip.events.register("post_run_cell", self.after_cell)
 
     def execute(self, command, depth=1):
@@ -329,7 +288,6 @@ class ZshExtension:
         if self.terminal is not None:
             self.terminal.close()
         self.ip.events.unregister("post_run_cell", self.after_cell)
-        self.ip.input_transformer_manager.token_transformers.remove(EnvironmentTransform)
         self.ip.system = self.old_system
         self.ip.getoutput = self.old_getoutput
         if self.old_string_formatter is None:

@@ -21,7 +21,7 @@ from IPython.core.interactiveshell import InteractiveShell
 from traitlets.config import Config
 
 from config_ipython import (
-    ZshBridge, EnvironmentTransform, load_ipython_extension, unload_ipython_extension,
+    ZshBridge, load_ipython_extension, unload_ipython_extension,
 )
 
 
@@ -82,7 +82,7 @@ import os
 assert launcher_text == 'hello \\"world\\"\\nnext line'
 assert launcher_number == '42'
 assert os.environ['launcher_number'] == '42'
-assert $launcher_exported == 'already exported'
+assert launcher_exported == 'already exported'
 assert 'launcher_array' not in os.environ
 assert 'launcher_mapping' not in os.environ
 assert 'launcher_nul' not in os.environ
@@ -172,22 +172,22 @@ class BridgeTests(BridgeFixture):
                          (0, "later\ncustom\n1\n"))
 
     def test_auto_export_startup_assignments_declarations_and_unset(self):
-        self.assertEqual(self.bridge.getenv("name"), "Alice")
-        self.assertEqual(self.bridge.getenv("kind"), "solid")
+        self.assertEqual(self.bridge.environment["name"], "Alice")
+        self.assertEqual(self.bridge.environment["kind"], "solid")
         self.bridge.run("bridge_price=25; typeset bridge_declared='a b'; bridge_empty=", True)
-        self.assertEqual(self.bridge.getenv("bridge_price"), "25")
+        self.assertEqual(self.bridge.environment["bridge_price"], "25")
         self.assertEqual(os.environ["bridge_declared"], "a b")
-        self.assertEqual(self.bridge.getenv("bridge_empty"), "")
+        self.assertEqual(self.bridge.environment["bridge_empty"], "")
         self.assertEqual(subprocess.check_output(
             [sys.executable, "-c", "import os; print(os.environ['bridge_price'])"], text=True), "25\n")
         self.bridge.run("unset bridge_price", True)
         with self.assertRaises(KeyError):
-            self.bridge.getenv("bridge_price")
+            self.bridge.environment["bridge_price"]
         self.assertNotIn("bridge_price", os.environ)
 
     def test_control_channel_is_separate_from_arbitrary_output(self):
         self.bridge.run("bridge_text=$'line1\\nline2=with spaces'; bridge_array=(a b)", True)
-        self.assertEqual(self.bridge.getenv("bridge_text"), "line1\nline2=with spaces")
+        self.assertEqual(self.bridge.environment["bridge_text"], "line1\nline2=with spaces")
         self.assertNotIn("bridge_array", self.bridge.environment)
         self.assertEqual(self.bridge.run("printf '0\\0fake status\\nno newline'", True),
                          (0, "0\0fake status\nno newline"))
@@ -281,6 +281,7 @@ class IPythonTests(BridgeFixture):
         super().setUp()
         os.environ["CONFIG_IPYTHON_RC"] = str(self.rc)
         os.environ["bridge_inherited"] = "original"
+        os.environ["bridge_inherited_price"] = "25"
         os.environ["str"] = "shell string"
         os.environ["bridge_existing"] = "shell value"
         self.ip = InteractiveShell.instance(config=Config({"HistoryManager": {"hist_file": ":memory:"}}))
@@ -301,9 +302,9 @@ class IPythonTests(BridgeFixture):
         self.assertIsNone(result.error_in_exec)
         return result
 
-    def test_python_dollars_and_shell_capture(self):
+    def test_python_variables_and_shell_capture(self):
+        self.cell("calculated = float(bridge_inherited_price) * 1.09")
         self.cell("!bridge_price=25")
-        self.cell("calculated = float($bridge_price) * 1.09")
         self.assertAlmostEqual(self.ip.user_ns["calculated"], 27.25)
         self.cell("bridge_price = 'python value'")
         out = io.StringIO()
@@ -321,8 +322,8 @@ class IPythonTests(BridgeFixture):
         self.cell("bridge_inherited = 'Python value'")
         self.cell("!bridge_inherited='shell value'")
         self.assertEqual(self.ip.user_ns["bridge_inherited"], "Python value")
-        self.cell("live_value = $bridge_inherited")
-        self.assertEqual(self.ip.user_ns["live_value"], "shell value")
+        self.cell("live_value = !print -r -- $bridge_inherited")
+        self.assertEqual(self.ip.user_ns["live_value"], "shell value\n")
         self.cell("%reload_ext config_ipython")
         self.assertEqual(self.ip.user_ns["bridge_inherited"], "Python value")
 
@@ -364,20 +365,17 @@ class IPythonTests(BridgeFixture):
         self.assertEqual(caught.exception.stdout, "out\n")
         self.assertIsNone(caught.exception.stderr)
 
-    def test_multiline_dollars_and_literals(self):
-        self.cell("!bridge_price=25")
-        self.cell("def calculate():\n    return (\n        float($bridge_price) * 2\n    )\n")
-        self.cell("answer = calculate()")
-        self.assertEqual(self.ip.user_ns["answer"], 50)
-        self.cell("literal = '$bridge_price' # $bridge_price\n")
-        self.assertEqual(self.ip.user_ns["literal"], "$bridge_price")
-        self.cell('formatted = f"literal $bridge_price {1+1}"')
-        self.assertEqual(self.ip.user_ns["formatted"], "literal $bridge_price 2")
-        # The terminal's completeness checks must recognize the custom syntax too, so function
-        # definitions are not submitted prematurely when a body line contains $name.
-        manager = self.ip.input_transformer_manager
-        self.assertEqual(manager.check_complete("def f():\n    return float($bridge_price)")[0],
-                         "incomplete")
+    def test_python_dollar_expressions_are_invalid_but_literals_are_unchanged(self):
+        for code in ("value = $bridge_inherited", "def f():\n    return float($bridge_inherited)\n"):
+            with self.subTest(code=code), contextlib.redirect_stdout(io.StringIO()):
+                result = self.ip.run_cell(code)
+                self.assertIsInstance(result.error_before_exec, SyntaxError)
+                self.assertEqual(self.ip.input_transformer_manager.check_complete(code)[0],
+                                 "invalid")
+        self.cell("literal = '$bridge_inherited' # $bridge_inherited\n")
+        self.assertEqual(self.ip.user_ns["literal"], "$bridge_inherited")
+        self.cell('formatted = f"literal $bridge_inherited {1+1}"')
+        self.assertEqual(self.ip.user_ns["formatted"], "literal $bridge_inherited 2")
 
     def test_strings_display_as_text_without_changing_their_values(self):
         value = "first\nsecond\tcolumn\n"
@@ -409,14 +407,16 @@ class IPythonTests(BridgeFixture):
         self.cell("%reload_ext config_ipython")
         self.bridge = self.ip._config_zsh_extension.bridge
         self.cell("!bridge_reloaded=yes")
-        self.cell("assert $bridge_reloaded == 'yes'")
+        self.cell("reloaded = !print -r -- $bridge_reloaded")
+        self.assertEqual(self.ip.user_ns["reloaded"], "yes\n")
 
     def test_unload_restores_hooks(self):
         old = self.ip._config_zsh_extension.old_system
         old_formatter = self.ip._config_zsh_extension.old_string_formatter
+        transformers = self.ip.input_transformer_manager.token_transformers.copy()
         unload_ipython_extension(self.ip)
         self.assertEqual(self.ip.system, old)
-        self.assertNotIn(EnvironmentTransform, self.ip.input_transformer_manager.token_transformers)
+        self.assertEqual(self.ip.input_transformer_manager.token_transformers, transformers)
         self.assertNotIn("_zsh", self.ip.user_ns)
         self.assertIs(self.ip.display_formatter.formatters["text/plain"].for_type(str), old_formatter)
 
@@ -508,7 +508,9 @@ ipython --simple-prompt --no-banner --no-confirm-exit --no-autoindent --colors=N
                 child.expect(prompt)
                 child.sendline("!bridge_launch_price=25")
                 child.expect(prompt)
-                child.sendline("float($bridge_launch_price) * 1.09")
+                child.sendline("bridge_launch_price = !print -r -- $bridge_launch_price")
+                child.expect(prompt)
+                child.sendline("float(bridge_launch_price) * 1.09")
                 child.expect("27.25")
                 child.expect(prompt)
                 child.sendline("output = !printf captured_value; printf error_value >&2")
@@ -525,7 +527,7 @@ ipython --simple-prompt --no-banner --no-confirm-exit --no-autoindent --colors=N
                 child.expect(prompt)
                 child.sendline("def calculate():")
                 child.expect(r"\.\.\.: ")
-                child.sendline("    return float($bridge_launch_price) * 2")
+                child.sendline("    return float(bridge_launch_price) * 2")
                 child.expect(r"\.\.\.: ")
                 child.sendline("")
                 child.expect(prompt)
@@ -537,7 +539,9 @@ ipython --simple-prompt --no-banner --no-confirm-exit --no-autoindent --colors=N
                     time.sleep(.2)
                     child.sendintr()
                     child.expect(prompt)
-                child.sendline("assert $bridge_launch_price == '25'")
+                child.sendline("output = !print -r -- $bridge_launch_price")
+                child.expect(prompt)
+                child.sendline("assert output == '25\\n'")
                 child.expect(prompt)
                 self.assertNotIn("Error", child.before)
                 child.sendline("exit")
