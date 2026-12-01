@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Check exported pipelines against the original helpers in a clean Bash process."""
+"""Check exported pipelines against the original helpers in a clean Zsh process."""
 from pathlib import Path
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 HERE = Path(__file__).resolve().parent
 SOURCE = '\n'.join('source ' + shlex.quote(str(HERE / name))
-                   for name in ('p.zsh', 'shuffle.zsh', 'bashify.zsh')) + '\n'
+                   for name in ('p.zsh', 'shuffle.zsh', 'shellify.zsh')) + '\n'
 
 
 def shell(code, data=b'', args=()):
@@ -17,14 +18,15 @@ def shell(code, data=b'', args=()):
                           input=data, capture_output=True)
 
 
-class Bashify(unittest.TestCase):
+class Shellify(unittest.TestCase):
     def generate(self, pipeline, setup=''):
-        result = shell(setup + '\nbashify - "$1"', args=[pipeline])
+        result = shell(setup + '\nshellify - "$1"', args=[pipeline])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b'')
-        self.assertTrue(result.stdout.startswith(b'#!/usr/bin/env bash\n'))
+        if not pipeline.startswith('#!'):
+            self.assertFalse(result.stdout.startswith(b'#!'))
         self.assertNotIn(str(HERE).encode(), result.stdout)
-        checked = subprocess.run(['bash', '-n'], input=result.stdout, capture_output=True)
+        checked = subprocess.run(['zsh', '-f', '-o', 'no_bgnice', '-n'], input=result.stdout, capture_output=True)
         self.assertEqual(checked.returncode, 0, checked.stderr)
         return result.stdout
 
@@ -34,7 +36,7 @@ class Bashify(unittest.TestCase):
             path.write_bytes(script)
             env = dict(os.environ)
             env.pop('BASH_ENV', None)
-            return subprocess.run(['bash', str(path), *args], input=data,
+            return subprocess.run(['zsh', '-f', '-o', 'no_bgnice', str(path), *args], input=data,
                                   capture_output=True, cwd=directory, env=env)
 
     def parity(self, pipeline, data):
@@ -88,7 +90,7 @@ class Bashify(unittest.TestCase):
         for command, expected in cases:
             with self.subTest(command=command):
                 script = self.generate(command).decode()
-                self.assertEqual(script, '#!/usr/bin/env bash\n\n' + expected + '\n')
+                self.assertEqual(script, expected + '\n')
         for command in ("p -R, 'print uc'", "p -l -R',+' 'print uc'", 'shuffle 1,0'):
             script = self.generate(command)
             self.assertNotIn(b'p() (', script)
@@ -206,8 +208,8 @@ prefix() { printf '!'; }
             command = 'printf "%s" "$(touch ' + shlex.quote(str(marker)) + ')"'
             self.generate(command)
             self.assertFalse(marker.exists())
-        for command in ('', '| cat', 'cat |', 'if true', 'for x in a'):
-            result = shell('bashify - "$1"', args=[command])
+        for command in ('', '| cat', 'cat |', 'if true', 'for x in a; do'):
+            result = shell('shellify - "$1"', args=[command])
             self.assertNotEqual(result.returncode, 0, command)
             self.assertEqual(result.stdout, b'', command)
 
@@ -237,7 +239,7 @@ prefix() { printf '!'; }
             (r"print qx(printf 'a b' | p 'print \$F[1]')", b'b'),
             ('my $word="two words"; print qx(printf "%s" "$word" | p \'print uc\')', b'TWO WORDS'),
             ('my @words=("one", "two"); print qx(printf "%s" "@words")', b'one two'),
-            ('my $_bashify_command="kept"; print qx(printf \"%s\" \"$_bashify_command\")', b'kept'),
+            ('my $_shellify_command="kept"; print qx(printf \"%s\" \"$_shellify_command\")', b'kept'),
             ('my $obj={value=>"a b"}; print qx(printf "%s" "$obj->{value}")', b'a b'),
             ('my $word=q{O\'Reilly}; print qx(printf "%s" "$word")', b"O'Reilly"),
             ('my $label="café";\n\tprint qx(printf x | p \'print uc\')', b'X'),
@@ -248,8 +250,7 @@ prefix() { printf '!'; }
                 self.assertNotIn(b'p() (', script)
                 self.assertNotIn(b'shuffle() (', script)
                 self.assertNotIn(b'_p_parse() {', script)
-                self.assertNotIn(b'export -f', script)
-                self.assertIn(b'CORE::readpipe', script)
+                self.assertNotIn(b'_SHELLIFY_CONTEXT', script)
                 result = self.run_script(script, b'x\n')
                 self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
 
@@ -389,20 +390,117 @@ p 'print qx(local_alias source)'
         result = self.run_script(script, b'x\n')
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'portable\n', b''))
 
+    def test_native_zsh_syntax(self):
+        cases = [
+            ('value=HELLO; print -r -- "${(L)value}"', b'hello\n'),
+            ('items=(one two); print -r -- "$items[1]"', b'one\n'),
+            ('items=(one two); printf "<%s>" $items', b'<one><two>'),
+            ('typeset -A items=(a one b two); print -r -- "$items[b]"', b'two\n'),
+            ('items=(a a b); print -rl -- ${(u)items}', b'a\nb\n'),
+            ('printf x > a.txt; mkdir b.txt; print -rl -- *.txt(.)', b'a.txt\n'),
+            ('printf x > a.txt; mkdir b.txt; p \'print uc\' *.txt(.)', b'X'),
+            ('setopt extendedglob; touch a.txt b.txt; print -rl -- *.txt~a.txt', b'b.txt\n'),
+        ]
+        for command, expected in cases:
+            with self.subTest(command=command):
+                script = self.generate(command)
+                result = self.run_script(script)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+
+    def test_native_zsh_function_fallback_and_backticks(self):
+        setup = 'lower() { print -r -- "${(L)1}"; }'
+        for command in ('lower HELLO', 'p \'print qx(lower HELLO)\''):
+            script = self.generate(command, setup)
+            self.assertIn(b'lower()', script)
+            result = self.run_script(script, b'x\n')
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'hello\n', b''))
+        code = r'print qx(value=HELLO; print -r -- "\${(L)value}")'
+        script = self.generate(shlex.join(['p', code]))
+        self.assertNotIn(b'p() (', script)
+        result = self.run_script(script, b'x\n')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'hello\n', b''))
+        code = r'print qx(file=/tmp/name; printf %s "\${file:h}")'
+        result = self.run_script(self.generate(shlex.join(['p', code])), b'x\n')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'/tmp', b''))
+
+    def test_no_added_interpreter_and_native_backticks(self):
+        script = self.generate("p 'print qx(printf ordinary)'")
+        self.assertFalse(script.startswith(b'#!'))
+        self.assertNotIn(b'exec zsh', script)
+        self.assertNotIn(b'_SHELLIFY_CONTEXT', script)
+        self.assertIn(b'qx(printf ordinary)', script)
+        for interpreter in ('sh', 'bash', 'zsh'):
+            with self.subTest(interpreter=interpreter):
+                with tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / 'script'
+                    path.write_bytes(script)
+                    result = subprocess.run([shutil.which(interpreter), str(path)],
+                                            input=b'x\n', capture_output=True)
+                    self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                     (0, b'ordinary', b''))
+
+    def test_bash_exports_work_without_zsh_on_path(self):
+        cases = [
+            ("p 'print qx(printf hello | p \"print uc\")'", b'HELLO', ''),
+            ("code='print uc'; p \"$code\"", b'X\n', ''),
+            ("code='print qx(printf nested | p \"print uc\")'; p \"$code\"", b'NESTED', ''),
+            ("p 'print qx(decorate data)'", b'<data>', 'decorate() { printf "<%s>" "$1"; }'),
+            ("p 'print qx(printf data | shuffle ...)'", b'data', ''),
+            ("p 'print qx(cat <(printf bash))'", b'bash', ''),
+            ("p 'print qx([[ x == x ]] && printf match)'", b'match', ''),
+            (r'''p 'print qx(value=hello; printf %s "\${value:1}")' ''', b'ello', ''),
+        ]
+        for command, expected, setup in cases:
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as directory:
+                directory = Path(directory)
+                script = self.generate(command, setup)
+                self.assertNotIn(b'exec zsh', script)
+                path = directory / 'script'
+                path.write_bytes(script)
+                tools = directory / 'bin'
+                tools.mkdir()
+                for name in ('perl', 'printf', 'cat'):
+                    (tools / name).symlink_to(shutil.which(name))
+                env = {**os.environ, 'PATH': str(tools), 'SHELL': '/not/the/interpreter',
+                       'ZSH_VERSION': 'inherited-not-the-current-shell'}
+                env.pop('BASH_ENV', None)
+                result = subprocess.run([shutil.which('bash'), '--noprofile', '--norc', str(path)],
+                                        input=b'x\n', capture_output=True, env=env)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+
+    def test_existing_shebang_stays_first_even_with_fallback_definitions(self):
+        command = '#!/bin/bash\ncode="print uc"; p "$code"'
+        script = self.generate(command)
+        self.assertTrue(script.startswith(b'#!/bin/bash\n'))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'script'
+            path.write_bytes(script)
+            path.chmod(0o755)
+            result = subprocess.run([str(path)], input=b'x\n', capture_output=True)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'X\n', b''))
+
+    def test_posix_function_context_uses_static_definitions(self):
+        script = self.generate("p 'print qx(greet hello)'", 'greet() { printf "%s" "$1"; }')
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'script'
+            path.write_bytes(script)
+            result = subprocess.run(['/bin/sh', str(path)], input=b'x\n', capture_output=True)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'hello', b''))
+
     def test_output_interface(self):
         command = "p -l 'print uc' | cat"
         script = self.generate(command)
-        self.assertEqual(shell('bashify', command.encode()).stdout, script)
+        self.assertEqual(shell('shellify', command.encode()).stdout, script)
         with tempfile.TemporaryDirectory() as directory:
             dest = Path(directory) / 'export.sh'
-            result = shell('bashify "$1"', command.encode(), [str(dest)])
+            result = shell('shellify "$1"', command.encode(), [str(dest)])
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(dest.read_bytes(), script)
             self.assertTrue(os.access(dest, os.X_OK))
-            result = shell('bashify "$1"', b'cat', [str(dest)])
+            result = shell('shellify "$1"', b'cat', [str(dest)])
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(dest.read_bytes(), script)
-            result = shell('bashify -f "$1"', b'cat', [str(dest)])
+            result = shell('shellify -f "$1"', b'cat', [str(dest)])
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(dest.read_bytes().endswith(b'cat\n'))
 

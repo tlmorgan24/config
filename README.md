@@ -181,24 +181,24 @@ Limitations of `ff`/`fr`/`fl`/`fw`/`bf`/`br`/`bl`/`bw`:
 * Records containing NUL bytes are split at them.
 * Unlike `fd -X` and `xargs` (which split a long list of arguments across several runs), `bf`/`br`/`bl` pass all arguments at once. If it's a huge list (tens of thousands), the command taking the arguments can fail with "argument list too long".
 
-#### Bashify
+#### Shellify
 
-`bashify [-f] [destination]` reads shell source from stdin and exports an executable Bash script, where my custom aliases and functions used in the code are integrated so it can run without depending on my config. Omit the destination (or use `-`) to print the converted script; `-f` allows overwriting a file. You can also pass the source as a second argument after the destination. Use `"$@"` wherever the script should accept runtime arguments.
+`shellify [-f] [destination]` reads shell source from stdin and exports standalone shell source, where my custom aliases and functions used in the code are integrated so it can run without depending on my config. Omit the destination (or use `-`) to print the converted script; `-f` allows overwriting a file. You can also pass the source as a second argument after the destination. Use `"$@"` wherever the script should accept runtime arguments.
 
 ```zsh
 # Converting:
-bashify transform.sh <<'EOF'
+shellify transform.sh <<'EOF'
 rg 'error' "$@" | p -l 'print uc' | shuffle 1,0
 EOF
 # Running the outputted script:
-./transform.sh log.txt
+zsh transform.sh log.txt  # Or bash, if the source is compatible.
 ```
 
 All aliases and certain supported functions are converted directly within the output code, while the rest get their definitions pasted above the output code as a fallback (within those definitions, calls to other, supported functions may still be converted in-place).
 
-Currently supported functions: `p` and `shuffle`, except for dynamic calls such as `p "$code"` or `shuffle "$order"`. Inside exported `p` code, backticks and `qx(...)` run in a fresh Bash with the exported aliases and functions available. This works recursively, including commands that call `p` again. Unlike interactive `p`, separate backtick calls do not share shell state.
+Currently supported functions: `p` and `shuffle`, except for dynamic calls such as `p "$code"` or `shuffle "$order"`. Inside exported `p` code, ordinary backticks and `qx(...)` keep Perl's native execution. Commands needing helper definitions or richer shell syntax use a fresh instance of the interpreter executing the generated script. This works recursively, including commands that call `p` again. Unlike interactive `p`, separate backtick calls do not share shell state.
 
-The outputted script still depends on whatever external tools the original code used (e.g. `rg`, `fd`, etc).
+No shebang is added; an existing input shebang is preserved. Choose an interpreter compatible with the exported source. The outputted script still depends on whatever external tools the original code used (e.g. `rg`, `fd`, etc).
 
 ## Python
 

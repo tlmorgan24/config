@@ -44,8 +44,8 @@
 #
 # My regex highlighter (in syntax-highlighting.zsh) parses the arguments of this function too, to
 # colour the regexes given to `-R`, `-F`, `-S`, `-E` and `-B` and the `<new-order>`, so update it to
-# match if they change. Shared with bashify. Assigns caller locals: mode, trim, code, rs, files,
-# and SH_* settings. Keep the parser valid in Bash as well as Zsh.
+# match if they change. Shared with shellify. Assigns caller locals: mode, trim, code, rs, files,
+# and SH_* settings. The exporter uses this parser too.
 _shuffle_prepare() {
   local o_R= o_r= o_F= o_f= o_S= o_s= o_E= o_e= o_B= o_b=
   local has_R=0 has_r=0 has_F=0 has_f=0 has_S=0 has_s=0 has_E=0 has_e=0 has_B=0 has_b=0

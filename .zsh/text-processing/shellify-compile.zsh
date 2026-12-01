@@ -2,12 +2,12 @@
 source "${${(%):-%x}:A:h}/p.zsh"
 source "${${(%):-%x}:A:h}/shuffle.zsh"
 
-_bashify_quote() {
+_shellify_quote() {
   if [[ -n $1 && $1 != *[^a-zA-Z0-9_./:@%+,-]* ]]; then REPLY=$1
   else REPLY=${(qq)1}; fi
 }
 
-_bashify_capture() {
+_shellify_capture() {
   local arg previous= name source needle replacement text= prefix= REPLY
   local -a env_names=() output=("$@")
   # p always autosplits interactively; a known program can omit that work when it doesn't use @F.
@@ -36,20 +36,20 @@ _bashify_capture() {
       done
     fi
     previous=$arg
-    _bashify_quote "$arg"
+    _shellify_quote "$arg"
     text+=" $REPLY"
   done
   (( has_rs )) && env_names=(PRS_RS PRS_FS PRS_L)
   [[ $kind == regex ]] && env_names+=(PRS_IP PRS_BAK PRS_PRINT)
   env_names+=("${settings_names[@]}")
   for name in "${env_names[@]}"; do
-    _bashify_quote "${(P)name}"
+    _shellify_quote "${(P)name}"
     prefix+="$name=$REPLY "
   done
   print -r -- "${prefix}perl$text"
 }
 
-local _p_portable=1 _p_executor=_bashify_capture
+local _p_portable=1 _p_executor=_shellify_capture
 local -a settings_names=()
 case $1 in
   p) shift; _p_run "$@" ;;

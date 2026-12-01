@@ -1,4 +1,4 @@
-# Shared by interactive Zsh and standalone Bash exports. Keep this file valid in both shells.
+# Shared invocation builder for interactive p and standalone Zsh exports.
 _p_parse() {
   local b plain c
   while [[ $1 == -* ]]; do
@@ -37,7 +37,7 @@ _p_run() {
   local prelude=
   local rs= has_rs=0 has_0=0 kind= fs= nl=0 inplace= ip=0 code
   _p_parse "$@"
-  # Exports use fresh Bash backtick commands instead of the persistent interactive Zsh worker.
+  # Exports use native backticks or a fresh caller-selected shell, without the persistent worker.
   if (( ${_p_portable:-0} )); then
     prelude=${_P_BACKTICKS_PRELUDE-}
     [[ $code == *'once('* ]] && prelude+=$_P_PRELUDE

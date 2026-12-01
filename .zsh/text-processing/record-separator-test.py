@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Separator decoding and observable parity between p, its consumers, and generated Bash."""
+"""Separator decoding and observable parity between p, its consumers, and generated Zsh."""
 import json
 from pathlib import Path
 import shlex
@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 LIB = HERE / "record-separator.pl"
 SOURCE = "\n".join(
     "source " + shlex.quote(str(HERE / name))
-    for name in ("p.zsh", "loops.zsh", "shuffle.zsh", "bashify.zsh")
+    for name in ("p.zsh", "loops.zsh", "shuffle.zsh", "shellify.zsh")
 ) + "\n"
 COMMAS = (",", "/,/", r"\,", r"\x2c", r"\x{2c}", r"\o{54}", r"\054",
           "[,]", "[,,]", "(?:,)", r"(?:[\x2c])")
@@ -63,9 +63,9 @@ class Separators(unittest.TestCase):
                 with self.subTest(pattern=pattern, code=code):
                     self.check_result(shell('p "-R$1" "$2"', data, [pattern, code]), expected)
                     command = shlex.join(["p", "-R" + pattern, code])
-                    generated = shell('bashify - "$1"', args=[command])
+                    generated = shell('shellify - "$1"', args=[command])
                     self.assertEqual(generated.returncode, 0, generated.stderr)
-                    self.check_result(subprocess.run(["bash", "-c", generated.stdout],
+                    self.check_result(subprocess.run(["zsh", "-f", "-c", generated.stdout],
                                                      input=data, capture_output=True), expected)
 
     def test_consumers_and_inplace(self):
@@ -91,9 +91,9 @@ class Separators(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 command = shlex.join(["p", "-R" + pattern,
                     '$_ .= ","; my $n=chomp; print "$n:[$_]"']) + " | p 'print'"
-                generated = shell('bashify - "$1"', args=[command])
+                generated = shell('shellify - "$1"', args=[command])
                 self.assertEqual(generated.returncode, 0, generated.stderr)
-                self.check_result(subprocess.run(["bash", "-c", generated.stdout],
+                self.check_result(subprocess.run(["zsh", "-f", "-c", generated.stdout],
                     input=b"a,b,tail", capture_output=True), b"1:[a,]1:[b,]1:[tail]")
 
     def test_variable_regex(self):
@@ -148,9 +148,9 @@ class Separators(unittest.TestCase):
                                       expected.stdout)
                     self.assertEqual((expected.returncode, expected.stderr), (0, b""))
                     command = shlex.join(["p", *([flags] if flags else []), "-R,", code])
-                    generated = shell('bashify - "$1"', args=[command])
+                    generated = shell('shellify - "$1"', args=[command])
                     self.assertEqual(generated.returncode, 0, generated.stderr)
-                    self.check_result(subprocess.run(["bash", "-c", generated.stdout],
+                    self.check_result(subprocess.run(["zsh", "-f", "-c", generated.stdout],
                                                      input=data, capture_output=True), expected.stdout)
         # Switch after a regex record, then change the referenced length between reads.
         self.check_result(shell('p -R",+" "$1"', b"a,bcdefghi", [
@@ -210,9 +210,9 @@ class Separators(unittest.TestCase):
                 command = shlex.join(['shuffle', *args, '1,0'])
                 with self.subTest(command=command):
                     self.check_result(shell(command, b'a b\nc d'), expected)
-                    generated = shell('bashify - "$1"', args=[command])
+                    generated = shell('shellify - "$1"', args=[command])
                     self.assertEqual(generated.returncode, 0, generated.stderr)
-                    self.check_result(subprocess.run(['bash', '-c', generated.stdout],
+                    self.check_result(subprocess.run(['zsh', '-f', '-c', generated.stdout],
                         input=b'a b\nc d', capture_output=True), expected)
 
     def test_explicit_output_separator(self):
@@ -242,9 +242,9 @@ class Separators(unittest.TestCase):
                     command = shlex.join(["p", "-lp", "-R" + pattern, code])
                     self.check_result(shell(command, data), expected)
                     if pattern == ",":
-                        generated = shell('bashify - "$1"', args=[command])
+                        generated = shell('shellify - "$1"', args=[command])
                         self.assertEqual(generated.returncode, 0, generated.stderr)
-                        self.check_result(subprocess.run(["bash", "-c", generated.stdout],
+                        self.check_result(subprocess.run(["zsh", "-f", "-c", generated.stdout],
                                                          input=data, capture_output=True), expected)
 
     def test_binary_and_newline_separators(self):

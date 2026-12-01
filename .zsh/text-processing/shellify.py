@@ -148,6 +148,9 @@ def lex(text):
                     quote = ''
                 i += 1
                 continue
+            if text.startswith('${', i):
+                i = closing(text, i + 1, '{', '}')
+                continue
             if text.startswith('$(', i) or (not quote and text.startswith(('<(', '>('), i)):
                 i = closing(text, i + 1)
                 continue
@@ -170,7 +173,7 @@ def lex(text):
             elif c.isspace() or OPS.match(text, i):
                 break
             i += 1
-        # Malformed input is left for bash -n, rather than hanging the tokenizer.
+        # Malformed input is left for zsh -n, rather than hanging the tokenizer.
         if i == start:
             i += 1
         token = Token(text[start:i])
@@ -298,7 +301,7 @@ def perl_template(raw, delimiter):
                     if raw[i:i + 1] not in ('[', '{'): break
                     i = closing(raw, i, raw[i], paired[raw[i]])
             fragment = raw[start:i]
-            placeholder = '${__BASHIFY_PERL_' + str(len(variables)) + '__}'
+            placeholder = '${__SHELLIFY_PERL_' + str(len(variables)) + '__}'
             while placeholder in raw: placeholder = placeholder.replace('__}', 'X__}')
             variables[placeholder] = 'qq{' + fragment + '}'
             output.append(placeholder)
@@ -314,16 +317,40 @@ def perl_expression(template, variables):
                       for piece in re.split(pattern, template) if piece) or "''"
 
 
-def perl_readpipe(expression, context=False):
-    # CORE::readpipe preserves scalar/list context, $/, stderr and wait status. Only Bash's
-    # command argument needs quoting; the expression still interpolates at the original call site.
-    variable = '$_bashify_command'
-    while variable in expression:
-        variable += '_'
-    script = ('($ENV{_BASHIFY_ALIASES} // "") . "\\n" . (' + expression + ')') if context else expression
-    return ("CORE::readpipe('exec bash -c ' . do { my " + variable + ' = ' + script
-            + '; ' + variable + " =~ s/'/'\\\\''/g; "
-            + "\"'" + variable + "'\" })")
+def perl_readpipe(expression):
+    # Ordinary commands keep Perl's native execution. A shell/context-dependent expression
+    # uses a small Perl runner, selecting the interpreter that is executing the outer source.
+    runner = (HERE / 'p-export-backticks.pl').read_text()
+    return 'do { (' + runner + ')->(' + expression + ') }'
+
+
+def requires_caller_shell(source):
+    # Do not impose an interpreter on ordinary commands. Preserve richer shell constructs in
+    # the caller's interpreter instead of assuming that /bin/sh understands them.
+    visible, quote, i = [], '', 0
+    while i < len(source):
+        c = source[i]
+        if quote == "'":
+            if c == quote: quote = ''
+        elif c == '\\':
+            i += 1
+        elif c == "'" and quote != '"':
+            quote = c
+        else:
+            if c == '"': quote = '' if quote else '"'
+            visible.append(c)
+        i += 1
+    shell_text = ''.join(visible)
+    if re.search(r'\$\{[=(^~!+]|\$\{[^}]*\[|\$\{[^}]*:[^=+?\-]|\$\{[^}]*[/^,]|\$[A-Za-z_]\w*(?:\[|:[A-Za-z])|[<>]\(|<<<|\|&|&>|\{[^{}]*,[^{}]*\}|\b\w+=\(', shell_text):
+        return True
+    special = {'print', 'setopt', 'unsetopt', 'emulate', 'typeset', 'declare', 'shopt',
+               'autoload', 'zmodload', 'whence', 'source', 'readarray', 'mapfile', 'let'}
+    tokens = lex(source)
+    return (any(token.kind == 'compound' for token in tokens)
+            or any(literal(tokens[i].text) in special for i in positions(tokens))
+            or any(tokens[i].text.startswith('=') for i in positions(tokens))
+            or bool(re.search(r'[\w*?+\]@^!~.}]\(', shell_text)))
+
 
 
 class Translator:
@@ -340,6 +367,7 @@ class Translator:
             elif kind == 'S': self.original = value
         self.needed, self.context_sources = set(), []
         self.compiled = {}
+        self.emits_context = False
         self.context_required = bool(re.search(r'\balias\b|\b\w+\s*\(\s*\)\s*\{', self.original))
 
     def expand_aliases(self, tokens):
@@ -422,7 +450,7 @@ class Translator:
     def perl_commands(self, code):
         if not re.search(r'`|\b(?:qx|readpipe)\b', code):
             return code, False, False
-        result = subprocess.run(['perl', str(HERE / 'bashify-perl-quotes.pl')],
+        result = subprocess.run(['perl', str(HERE / 'shellify-perl-quotes.pl')],
                                 input=json.dumps(code), capture_output=True, text=True)
         if result.returncode:
             # No evaluation or rejection: unusual Perl (or a missing parser) uses the runtime
@@ -453,12 +481,15 @@ class Translator:
                                       for index in positions(template_tokens))
                 if dynamic_command or (variables and runtime_helper):
                     self.context_sources.append(code)
-                quote_context = bool(self.needed) or dynamic_command or self.context_required
-                if not quote_context and not variables:
-                    replacement = 'CORE::readpipe(' + perl_string('exec bash -c ' + shlex.quote(translated)) + ')'
+                quote_context = (bool(self.needed) or dynamic_command or self.context_required
+                                 or requires_caller_shell(translated))
+                expression = perl_expression(translated, variables)
+                if quote_context:
+                    replacement = perl_readpipe(expression)
+                elif translated == template:
+                    replacement = quote['content']
                 else:
-                    expression = perl_expression(translated, variables)
-                    replacement = perl_readpipe(expression, quote_context)
+                    replacement = 'CORE::readpipe(' + expression + ')'
                 context |= quote_context
             except (ValueError, IndexError):
                 self.context_sources.append(code)
@@ -468,7 +499,7 @@ class Translator:
                     expression = 'qq' + token
                 else:
                     expression = re.sub(r'^qx', 'q' if quote['delimiter'] == "'" else 'qq', token, count=1)
-                replacement = perl_readpipe(expression, True)
+                replacement = perl_readpipe(expression)
             start = offsets[quote['line'] - 1] + quote['column'] - 1
             replacements.append((start, start + len(quote['content']), replacement))
         for start, end, replacement in reversed(replacements):
@@ -477,16 +508,14 @@ class Translator:
         self.context_required |= context
         return code, context, bool(runtime)
 
-    @staticmethod
-    def shell_context(command):
-        # Capture source-defined functions/aliases too, without requiring a personal p wrapper.
-        return ('(\n  export _BASHIFY_ALIASES=$\'shopt -s expand_aliases\\n\'"$(alias -p)"\n'
-                '  export _P_PRELUDE _P_BACKTICKS_PRELUDE _P_SEPARATOR_LIB _P_INPUT_LIB _P_OUTPUT_LIB\n'
-                '  while IFS= read -r _bashify_name; do export -f "$_bashify_name"; done < <(compgen -A function)\n'
-                '  ' + command + '\n)')
+    def shell_context(self, command):
+        self.emits_context = True
+        return ('(\n' + (HERE / 'export-shell-context.sh').read_text()
+                + '  export _P_PRELUDE _P_BACKTICKS_PRELUDE _P_SEPARATOR_LIB _P_INPUT_LIB _P_OUTPUT_LIB\n'
+                + '  ' + command + '\n)')
 
     def compile_helper(self, name, words):
-        values = [None if '${__BASHIFY_PERL_' in word else literal(word) for word in words]
+        values = [None if '${__SHELLIFY_PERL_' in word else literal(word) for word in words]
         i = 0
         if name == 'p':
             while i < len(values):
@@ -516,8 +545,9 @@ class Translator:
         cache_key = (hook, *key)
         if cache_key not in self.compiled:
             env = dict(os.environ)
-            env['_P_BACKTICKS_PRELUDE'] = (HERE / 'p-bash-backticks.pl').read_text() if hook else ''
-            result = subprocess.run(['zsh', '-f', str(HERE / 'bashify-compile.zsh'), *key],
+            env['_P_BACKTICKS_PRELUDE'] = ('BEGIN { *CORE::GLOBAL::readpipe = '
+                                           + (HERE / 'p-export-backticks.pl').read_text() + ' }') if hook else ''
+            result = subprocess.run(['zsh', '-f', str(HERE / 'shellify-compile.zsh'), *key],
                                     capture_output=True, text=True, env=env)
             if result.returncode:
                 raise ValueError(result.stderr.strip() or f'cannot compile {name}')
@@ -579,12 +609,19 @@ class Translator:
                 if name in ('p', 'shuffle'): continue
                 body = self.transform(self.functions[name])
                 definitions.append(f'{name}() {{\n{body}\n}}\n')
-        parts = ['#!/usr/bin/env bash']
+        parts = []
+        if main.startswith('#!'):
+            header, _, main = main.partition('\n')
+            parts.append(header)
         if included & {'p', 'shuffle'}: parts.append(self.runtime_p)
         if 'shuffle' in included: parts.append(self.runtime_shuffle)
         parts.extend(definitions)
-        if aliases or re.search(r'\balias\b', main):
-            parts.append('shopt -s expand_aliases\n')
+        if self.emits_context or included & {'p', 'shuffle'}:
+            static_context = '\n'.join(definitions) + '\n'.join(
+                'alias ' + shlex.quote(name + '=' + body) for name, body in sorted(aliases.items()))
+            if static_context:
+                parts.append('_SHELLIFY_STATIC_CONTEXT=' + shlex.quote(static_context))
+        if aliases:
             parts.extend('alias ' + shlex.quote(name + '=' + body) + '\n' for name, body in sorted(aliases.items()))
         parts.append(main)
         return '\n\n'.join(part.rstrip('\n') for part in parts if part) + '\n'
@@ -597,7 +634,7 @@ def main():
     try:
         sys.stdout.write(Translator(records).script())
     except ValueError as error:
-        print(f'bashify: {error}', file=sys.stderr)
+        print(f'shellify: {error}', file=sys.stderr)
         return 1
     return 0
 

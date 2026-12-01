@@ -1,5 +1,5 @@
 # p's backticks share one lazily started zsh, with the same worker setup as IPython.
-# bashify instead runs fresh Bash commands with standalone exported helpers.
+# shellify instead uses native commands or fresh shells with standalone exported helpers.
 package PZsh;
 use strict;
 use warnings;

@@ -26,7 +26,7 @@
 #
 # My regex highlighter (in syntax-highlighting.zsh) parses these options too, to colour the regexes
 # in them and the code, so update it to match if they change. The prototype forces scalar context;
-# E0 marks the final true value. Define before compiling the user's code. Shared with bashify, which
+# E0 marks the final true value. Define before compiling the user's code. Shared with shellify, which
 # pastes it into generated scripts that use `once()`.
 typeset -g _P_SEPARATOR_LIB="${${(%):-%x}:A:h}/record-separator.pl"
 typeset -g _P_INPUT_LIB="${${(%):-%x}:A:h}/p-input-separator.pl"
@@ -34,7 +34,7 @@ typeset -g _P_OUTPUT_LIB="${${(%):-%x}:A:h}/p-output-separator.pl"
 typeset -g _P_SHELL_LIB="${${(%):-%x}:A:h}/p-shell.pl"
 typeset -g _P_PRELUDE='sub once($){my $r=shift;my $k=join ":",(caller)[1,2];our %ONCE;return "" if $ONCE{$k};$ONCE{$k}=1 if $r=~/E0$/;$r}'
 
-# The invocation builder is shared with standalone Bash exports.
+# The invocation builder is shared with standalone Zsh exports.
 source "${${(%):-%x}:A:h}/p-command.sh"
 
 _p_separator_kind() { perl "$_P_SEPARATOR_LIB" "$@" }
