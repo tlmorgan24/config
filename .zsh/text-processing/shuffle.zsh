@@ -1,13 +1,20 @@
-# Usage: `shuffle [options] <new-order> [files]`
+# Usage: `shuffle [options] [<new-order> [files]]`
 #
 # `<new-order>` contains comma-separated fields, where each field can be:
-#   An integer i, to mean the original field i (0-based)
+#   An integer i, to mean the original field i (0-based); negative indices count from the end
+#     (-1 is the last field). Range endpoints can also be negative.
 #   A range `i-j`, as shorthand for `i,i+1,etc,j-1,j` (if `i < j`) or `i,i-1,etc,j+1,j` (if `i > j`)
 #     or i (if `i == j`)
-#   `-i`, to mean "ignore field i" for the `...` syntax below
+#   `!i` or `!i-j`, to exclude fields from `...` without outputting them. Negative indices
+#     work here too (`!-1` excludes the last field). Explicit selections still output those fields.
 #   `...`, to mean "all fields not captured by explicit integers/ranges, in their original order"
+#   `join("delimiter", list)`, to combine a list of items into one output field. Fields used
+#     inside joins are also excluded from `...`. Joins can be nested.
 #   A string `"s"` (double quotes are necessary and must be passed without being interpreted by the
 #     shell)
+#
+# With no positional arguments, read stdin using `0--1` (all fields in order). Otherwise the first
+# positional argument is always `<new-order>`; file input requires an explicit order.
 #
 # Each record of the input (a line, by default) is split into fields, which are shuffled according
 # to `<new-order>` and printed back out. Uppercase options describe the input and lowercase ones the
@@ -39,7 +46,7 @@
 #   `-d, --drop`                       drop such records.
 #   `-x, --error`                      stop with an error on such records (the default).
 #
-# E.g.: `shuffle -tB'\|' -F'\|' -f' | ' -s'| ' -e' |' '-0,1-2,"hi",...' file.txt` turns `|a|b|c |
+# E.g.: `shuffle -tB'\|' -F'\|' -f' | ' -s'| ' -e' |' '!0,1-2,"hi",...' file.txt` turns `|a|b|c |
 # d|` into `| b | c | hi | d |`.
 #
 # My regex highlighter (in syntax-highlighting.zsh) parses the arguments of this function too, to
@@ -96,9 +103,11 @@ _shuffle_prepare() {
       esac
     done
   done
-  (( $# >= 1 )) || { echo "usage: shuffle [options] <new-order> [files]" >&2; return 2; }
-  local order=$1 k v
-  shift
+  local order=0--1 k v
+  if (( $# )); then
+    order=$1
+    shift
+  fi
 
   if (( has_B )); then
     (( has_S )) || { o_S=$o_B; has_S=1; }
@@ -148,18 +157,78 @@ BEGIN {
   our $fs = $custom ? qr/$ENV{SH_F}/ : qr/\s+/;
   our $ls = length $ENV{SH_S} ? qr/\A($ENV{SH_S})/ : undef;
   our $es = length $ENV{SH_E} ? qr/($ENV{SH_E})\z/ : undef;
-  our (@items, %used, %ign); our $max = -1;
+  our @items;
+  our $needed = 0;
   my $o = $ENV{SH_ORDER};
-  while ($o =~ /\G\s*(?:"((?:[^"\\]|\\.)*)"|-(\d+)|(\d+)-(\d+)|(\d+)|(\.\.\.))\s*(?:,|\z)/gc) {
-    if    (defined $1) { (my $s = $1) =~ s/\\(.)/$1/g; push @items, ["s", $s] }
-    elsif (defined $2) { $ign{$2} = 1 }
-    elsif (defined $3) { push @items, map { ["f", $_] } ($3 <= $4 ? $3 .. $4 : reverse $4 .. $3) }
-    elsif (defined $5) { push @items, ["f", $5] }
-    else               { push @items, ["rest"] }
-  }
-  die "shuffle: bad <new-order>\n"
-      unless $o =~ /\S/ && $o !~ /,\s*\z/ && (pos($o) // 0) == length $o;
-  for (@items) { next unless $_->[0] eq "f"; $used{$_->[1]} = 1; $max = $_->[1] if $_->[1] > $max }
+  pos($o) = 0;
+  # Parse a tree once; signed indices and range directions resolve separately for each record.
+  my ($list, $string);
+  $string = sub {
+    $o =~ /\G\s*"((?:[^"\\]|\\.)*)"/gc or die "shuffle: bad <new-order>\n";
+    (my $s = $1) =~ s/\\(.)/$1/gs;
+    return $s;
+  };
+  $list = sub {
+    my @nodes;
+    while (1) {
+      if ($o =~ /\G\s*(?=")/gc) {
+        push @nodes, ["s", $string->()];
+      } elsif ($o =~ /\G\s*join\s*\(/gc) {
+        my $delimiter = $string->();
+        $o =~ /\G\s*,/gc or die "shuffle: bad <new-order>\n";
+        my $children = $list->();
+        $o =~ /\G\s*\)/gc or die "shuffle: bad <new-order>\n";
+        push @nodes, ["join", $delimiter, $children];
+      } elsif ($o =~ /\G\s*(!\s*)?(-?\d+)(?:\s*-\s*(-?\d+))?/gc) {
+        my ($exclude, $from, $to) = (defined $1, 0 + $2, defined $3 ? 0 + $3 : 0 + $2);
+        for ($from, $to) {
+          my $need = $_ < 0 ? -$_ : $_ + 1;
+          $needed = $need if !$exclude && $need > $needed;
+        }
+        push @nodes, [$exclude ? "exclude" : "range", $from, $to];
+      } elsif ($o =~ /\G\s*\.\.\./gc) {
+        push @nodes, ["rest"];
+      } else {
+        die "shuffle: bad <new-order>\n";
+      }
+      last unless $o =~ /\G\s*,/gc;
+    }
+    return \@nodes;
+  };
+  @items = @{$list->()};
+  $o =~ /\G\s*\z/gc or die "shuffle: bad <new-order>\n";
+}
+# Resolve explicit selections throughout the tree before expanding any `...`, including in joins.
+sub shuffle_resolve {
+  my ($nodes, $count, $used) = @_;
+  return [map {
+    my ($type, $a, $b) = @$_;
+    if ($type eq "range" || $type eq "exclude") {
+      $a += $count if $a < 0;
+      $b += $count if $b < 0;
+      if ($type eq "exclude") {
+        # Exclusions outside this record have no effect, as with the original exclusion syntax.
+        ($a, $b) = ($b, $a) if $a > $b;
+        $a = 0 if $a < 0;
+        $b = $count - 1 if $b >= $count;
+      }
+      my @indices = ($type eq "exclude" || $a <= $b) ? $a .. $b : reverse $b .. $a;
+      $used->{$_} = 1 for @indices;
+      $type eq "exclude" ? () : map { ["f", $_] } @indices;
+    } elsif ($type eq "join") {
+      ["join", $a, shuffle_resolve($b, $count, $used)];
+    } else { $_ }
+  } @$nodes];
+}
+sub shuffle_render {
+  my ($nodes, $fields, $used) = @_;
+  return map {
+    my ($type, $a, $b) = @$_;
+    $type eq "s" ? $a
+    : $type eq "f" ? $fields->[$a]
+    : $type eq "join" ? join($a, shuffle_render($b, $fields, $used))
+    : map { $fields->[$_] } grep { !$used->{$_} } 0 .. $#$fields;
+  } @$nodes;
 }
 my ($rec, $body, $pre, $post, $bad) = ($_, $_, "", "");
 # This is a per-record wrapper default, not a user override of the separator handling.
@@ -172,7 +241,7 @@ if ($es && !$bad) { $body =~ s/$es// ? ($post = $1) : ($bad = "has no right boun
 my @fld;
 unless ($bad) {
   @fld = $custom ? split($fs, $body, -1) : split(" ", $body, -1);
-  $bad = "has " . @fld . " fields, needs at least " . ($max + 1) if @fld <= $max;
+  $bad = "has " . @fld . " fields, needs at least " . $needed if @fld < $needed;
 }
 if ($bad) {
   if    ($ENV{SH_MODE} eq "print") { print $rec; next }
@@ -183,11 +252,9 @@ if ($ENV{SH_TRIM}) { s/\A\s+|\s+\z//g for @fld }
 my $j  = $ENV{SH_HAS_FO} ? $out_field : ($body =~ /($fs)/ ? $1 : "");
 my $lo = $ENV{SH_HAS_SO} ? $out_start : $pre;
 my $ro = $ENV{SH_HAS_EO} ? $out_end : $post;
-my @out = map {
-  $_->[0] eq "s" ? $_->[1]
-  : $_->[0] eq "f" ? $fld[$_->[1]]
-  : (map { $fld[$_] } grep { !$used{$_} && !$ign{$_} } 0 .. $#fld)
-} @items;
+my %used;
+my $resolved = shuffle_resolve(\@items, scalar @fld, \%used);
+my @out = shuffle_render($resolved, \@fld, \%used);
 print $lo, join($j, @out), $ro;
 '
   rs=$'\n'

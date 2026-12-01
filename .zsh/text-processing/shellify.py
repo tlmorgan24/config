@@ -536,11 +536,15 @@ class Translator:
                 if arg.startswith('--') and '=' not in arg and arg[2:] in valued:
                     if i >= len(values) or values[i] is None: return None
                     i += 1
-        if i >= len(values) or values[i] is None: return None
-        count = i + 1
         context = hook = False
         if name == 'p':
+            if i >= len(values) or values[i] is None: return None
+            count = i + 1
             values[i], context, hook = self.perl_commands(values[i])
+        else:
+            if i < len(values) and values[i] is None: return None
+            # The first positional argument is always the order; no arguments means stdin.
+            count = i + (i < len(values))
         key = (name, *values[:count])
         cache_key = (hook, *key)
         if cache_key not in self.compiled:

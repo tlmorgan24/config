@@ -53,6 +53,29 @@ class OutputHighlighting(unittest.TestCase):
         cases.append((r"shuffle -f'\n' 1,0", '1,0', ['fg=#f9e2af', 'fg=#9399b2', 'fg=#f9e2af']))
         self.check_cases(cases, 'shuffle() { :; }\n')
 
+    def test_shuffle_order(self):
+        number, operator, punctuation = 'fg=#f9e2af', 'fg=#89dceb', 'fg=#9399b2'
+        keyword = 'fg=#cba6f7'
+        self.check_cases([
+            ("shuffle '!0,...'", '!0,...',
+             [operator, punctuation, punctuation] + [keyword] * 3),
+            ("shuffle '!-1--2,...'", '!-1--2',
+             [operator, operator, punctuation, operator, operator, punctuation]),
+            ("shuffle '!oops'", '!oops', [ERROR] * 5),
+            ("shuffle '0--2'", '0--2', [number, operator, operator, number]),
+            ("shuffle '-1-0'", '-1-0', [operator, number, operator, number]),
+            ("shuffle '-1--2'", '-1--2', [operator, number, operator, operator, number]),
+            ('shuffle \'join("",1-5,7),...\'', 'join("",1-5,7),...',
+             [keyword] * 4 + [punctuation] + [GREEN] * 2 +
+             [punctuation, number, operator, number, punctuation, number, punctuation,
+              punctuation] + [keyword] * 3),
+            ('shuffle \'join("/",0,join("",-1)),...\'', '-1)),...',
+             [operator, number, punctuation, punctuation, punctuation] + [keyword] * 3),
+            ('shuffle \'join(0,1)\'', '0,1)', [ERROR] * 4),
+            ('shuffle \'join("",0,)\'', ')', [ERROR]),
+            ('shuffle -f: input.txt', 'input.txt', [ERROR] * 9),
+        ], 'shuffle() { :; }\n')
+
     def test_runtime_escape_rules(self):
         # Check the semantic differences that the colouring relies on, against the actual builtin
         # implementations.

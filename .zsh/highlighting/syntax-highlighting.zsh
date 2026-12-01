@@ -176,7 +176,7 @@ ZSH_HIGHLIGHT_STYLES[perl-quote-operator]='fg=#cba6f7'
 ZSH_HIGHLIGHT_STYLES[perl-delimiter]='fg=#9399b2'  # Overlay 2: the `/`s of `/.../` `s/.../.../` etc
 # Yellow: an included field number in shuffle's `<new-order>`
 ZSH_HIGHLIGHT_STYLES[shuffle-number]='fg=#f9e2af'
-# Overlay 2: an excluded field number in shuffle's `<new-order>`
+# Overlay 2: a field excluded from `...` with `!`
 ZSH_HIGHLIGHT_STYLES[shuffle-excluded-number]='fg=#9399b2'
 
 # Other
@@ -1930,7 +1930,8 @@ _zsh_highlight_regex_sed_part() {
 # Colours the `<new-order>` given to my shuffle function (in .zsh/text-processing/shuffle.zsh),
 # whose characters are at the given positions on the command line, as shuffle reads it:
 # comma-separated items, each a field number `2` or a range `1-3` (numbers, with the `-` an
-# operator), an ignored field `-0`, `...`, or a "string" (with its `\` escapes). The commas are
+# operator; either endpoint may be negative), an exclusion `!2` or `!1-3`, `...`, a "string"
+# (with its `\` escapes), or `join("delimiter", items...)` (which may nest). The commas are
 # punctuation, and what shuffle rejects (an unknown item, two items with no comma between them, a
 # lone `-`, a leading, doubled or trailing comma) is coloured as an error, from where it starts to
 # the end (except a comma, which is just itself). An unclosed string is left as a string, as it may
@@ -1938,7 +1939,8 @@ _zsh_highlight_regex_sed_part() {
 _zsh_highlight_regex_order() {
   emulate -L zsh
   local s=$1
-  local -a pos=("${@:2}")
+  local -a pos=("${@:2}") joins=()
+  local numeric number_style
   # item: whether an item has just been read, comma: where a trailing comma is
   local -i i j k n=$#1 item=0 comma=0
   # Colour the order as text, rather than as the shell string it's in, a stretch at a time (as
@@ -1949,7 +1951,18 @@ _zsh_highlight_regex_order() {
   done
   for (( i = 1; i <= n; i++ )); do
     [[ $s[i] == [[:space:]] ]] && continue
+    if [[ $s[i] == ')' ]]; then
+      if (( ! $#joins || ! item )) || [[ $joins[-1] != list ]]; then
+        _zsh_highlight_regex_add $i $n syntax-error
+        return
+      fi
+      _zsh_highlight_regex_add $i $i perl-punctuation
+      joins[-1]=()
+      item=1 comma=0
+      continue
+    fi
     if [[ $s[i] == , ]]; then
+      [[ $joins[-1] == delimiter-comma ]] && joins[-1]=list
       _zsh_highlight_regex_add $i $i perl-punctuation
       (( item )) || _zsh_highlight_regex_add $i $i syntax-error  # Nothing before it
       item=0 comma=i
@@ -1958,6 +1971,17 @@ _zsh_highlight_regex_order() {
     if (( item )); then  # Two items with no comma between them
       _zsh_highlight_regex_add $i $n syntax-error
       return
+    fi
+    if [[ $joins[-1] == delimiter && $s[i] != '"' ]]; then
+      _zsh_highlight_regex_add $i $n syntax-error
+      return
+    fi
+    if [[ ${s[i,-1]} =~ '^join[[:space:]]*\(' ]]; then
+      _zsh_highlight_regex_add $i $(( i + 3 )) perl-keyword
+      (( i += ${#MATCH} - 1 ))
+      _zsh_highlight_regex_add $i $i perl-punctuation
+      joins+=(delimiter)
+      continue
     fi
     case $s[i] in
       ('"')
@@ -1972,31 +1996,24 @@ _zsh_highlight_regex_order() {
           # `n`.
           [[ $s[k] == '\' ]] && { _zsh_highlight_regex_add $k $k perl-escape; (( k++ )) }
         done
+        [[ $joins[-1] == delimiter ]] && joins[-1]=delimiter-comma
         i=j ;;
-      ('-')  # `-0`: ignore a field
-        if [[ $s[i+1] == [0-9] ]]; then
-          _zsh_highlight_regex_add $i $i perl-operator
-          for (( j = i + 1; j < n; j++ )); do [[ $s[j+1] == [0-9] ]] || break; done
-          _zsh_highlight_regex_add $(( i + 1 )) $j shuffle-excluded-number
-          i=j
+      ('!'|-|[0-9])  # Signed selections or exclusions, resolved per record by shuffle.
+        if [[ ${s[i,-1]} =~ '^(![[:space:]]*)?-?[0-9]+([[:space:]]*-[[:space:]]*-?[0-9]+)?' ]]; then
+          numeric=$MATCH
+          number_style=shuffle-number
+          [[ $s[i] == '!' ]] && number_style=shuffle-excluded-number
+          for (( j = i; j < i + $#numeric; j++ )); do
+            if [[ $s[j] == [-!] ]]; then
+              _zsh_highlight_regex_add $j $j perl-operator
+            elif [[ $s[j] == [0-9] ]]; then
+              _zsh_highlight_regex_add $j $j $number_style
+            fi
+          done
+          (( i += $#numeric - 1 ))
         else
           _zsh_highlight_regex_add $i $n syntax-error
           return
-        fi ;;
-      ([0-9])  # `2`, or a range `1-3` (which can descend)
-        for (( j = i; j < n; j++ )); do [[ $s[j+1] == [0-9] ]] || break; done
-        _zsh_highlight_regex_add $i $j shuffle-number
-        i=j
-        if [[ $s[i+1] == - ]]; then
-          _zsh_highlight_regex_add $(( i + 1 )) $(( i + 1 )) perl-operator
-          if [[ $s[i+2] == [0-9] ]]; then
-            for (( j = i + 2; j < n; j++ )); do [[ $s[j+1] == [0-9] ]] || break; done
-            _zsh_highlight_regex_add $(( i + 2 )) $j shuffle-number
-            i=j
-          else  # A range with no end, e.g. while still typing
-            _zsh_highlight_regex_add $(( i + 1 )) $n syntax-error
-            return
-          fi
         fi ;;
       (.)
         if [[ $s[i,i+2] == '...' ]]; then
