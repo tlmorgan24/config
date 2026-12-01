@@ -157,10 +157,10 @@ alias rg='rg -P'
 
 source "${${(%):-%x}:A:h}/.zsh/filesystem.zsh"
 
-# Load command definitions before perlify, which shares their parsers and code builders.
+# Load command definitions before bashify, which shares their parsers and code builders.
 source "${${(%):-%x}:A:h}/.zsh/text-processing/p.zsh"
 source "${${(%):-%x}:A:h}/.zsh/text-processing/shuffle.zsh"
-source "${${(%):-%x}:A:h}/.zsh/text-processing/perlify/perlify.zsh"
+source "${${(%):-%x}:A:h}/.zsh/text-processing/bashify.zsh"
 
 source "${${(%):-%x}:A:h}/.zsh/text-processing/loops.zsh"
 

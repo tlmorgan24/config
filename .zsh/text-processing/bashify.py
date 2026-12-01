@@ -1,0 +1,606 @@
+#!/usr/bin/env python3
+"""Expand known shell commands without evaluating shell words or changing unrelated source."""
+from dataclasses import dataclass, replace
+from pathlib import Path
+import re
+import json
+import os
+import shlex
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+OPS = re.compile(r'(?:[0-9]+)?(?:&>>|&>|<<<|<<-|<<|>>|<>|<&|>&|>\||[<>])|;;&|;;|;&|&&|\|\||\|&|[|;&()]')
+IDENT = re.compile(r'[A-Za-z_][A-Za-z_0-9]*=')
+
+
+@dataclass
+class Token:
+    text: str
+    kind: str = 'word'
+    blocked: frozenset = frozenset()
+    force_alias: bool = False
+
+
+def closing(text, start, opener='(', closer=')'):
+    """Find the end of a shell substitution, respecting strings and nested substitutions."""
+    depth, quote, i = 1, '', start + 1
+    while i < len(text):
+        c = text[i]
+        if c == '\\' and quote != "'":
+            i += 2
+            continue
+        if quote:
+            if c == quote:
+                quote = ''
+            elif quote == '"' and text.startswith('$(', i):
+                i = closing(text, i + 1)
+                continue
+        elif c in "'\"`":
+            quote = c
+        elif c == opener:
+            depth += 1
+        elif c == closer:
+            depth -= 1
+            if not depth:
+                return i + 1
+        i += 1
+    return len(text)
+
+
+def literal(word):
+    quote, output, i = '', [], 0
+    while i < len(word):
+        c = word[i]
+        if quote == "'":
+            if c == quote: quote = ''
+            else: output.append(c)
+        elif c == '\\':
+            if i + 1 >= len(word): return None
+            following = word[i + 1]
+            if quote == '"' and following not in '$`"\\\n': output.extend((c, following))
+            elif following != '\n': output.append(following)
+            i += 1
+        elif quote:
+            if c == quote: quote = ''
+            elif c in '$`': return None
+            else: output.append(c)
+        elif c in "'\"": quote = c
+        elif c in '$`*?[]{}' or (c == '~' and i == 0): return None
+        else: output.append(c)
+        i += 1
+    return ''.join(output) if not quote else None
+
+
+def lex(text):
+    tokens, docs, want_doc, i = [], [], None, 0
+    while i < len(text):
+        start = i
+        c = text[i]
+        if text.startswith('\\\n', i):
+            tokens.append(Token(text[i:i + 2], 'space'))
+            i += 2
+            continue
+        if text.startswith('((', i):
+            i = closing(text, i)
+            tokens.append(Token(text[start:i], 'compound'))
+            continue
+        if text.startswith('[[', i) and (i + 2 == len(text) or text[i + 2].isspace()):
+            i += 2
+            quote = ''
+            while i < len(text):
+                if text[i] == '\\': i += 2; continue
+                if text.startswith('$(', i): i = closing(text, i + 1); continue
+                if quote:
+                    if text[i] == quote: quote = ''
+                elif text[i] in "'\"": quote = text[i]
+                elif text.startswith(']]', i): i += 2; break
+                i += 1
+            tokens.append(Token(text[start:i], 'compound'))
+            continue
+        if c in '{}' and (i + 1 == len(text) or text[i + 1].isspace() or text[i + 1] in ';()'):
+            tokens.append(Token(c, 'op')); i += 1; continue
+        if c in ' \t\r':
+            while i < len(text) and text[i] in ' \t\r':
+                i += 1
+            tokens.append(Token(text[start:i], 'space'))
+            continue
+        if c == '\n':
+            tokens.append(Token('\n', 'op'))
+            i += 1
+            for delimiter, tabs, expand in docs:
+                start = i
+                if delimiter is None:
+                    i = len(text)
+                while i < len(text):
+                    end = text.find('\n', i)
+                    if end < 0:
+                        end = len(text)
+                    line = text[i:end].lstrip('\t') if tabs else text[i:end]
+                    i = min(end + 1, len(text))
+                    if line == delimiter:
+                        break
+                tokens.append(Token(text[start:i], 'heredoc_expanded' if expand else 'heredoc'))
+            docs = []
+            continue
+        if c == '#':
+            i = text.find('\n', i)
+            if i < 0:
+                i = len(text)
+            tokens.append(Token(text[start:i], 'comment'))
+            continue
+        op = OPS.match(text, i)
+        if op and not text.startswith(('<(', '>('), i):
+            value = op.group()
+            tokens.append(Token(value, 'op'))
+            i = op.end()
+            if value in ('<<', '<<-'):
+                want_doc = value
+            continue
+        quote = ''
+        while i < len(text):
+            c = text[i]
+            if c == '\\' and quote != "'":
+                i += 2
+                continue
+            if quote == "'":
+                if c == quote:
+                    quote = ''
+                i += 1
+                continue
+            if text.startswith('$(', i) or (not quote and text.startswith(('<(', '>('), i)):
+                i = closing(text, i + 1)
+                continue
+            if c == '`':
+                i += 1
+                while i < len(text):
+                    if text[i] == '\\':
+                        i += 2
+                    elif text[i] == '`':
+                        i += 1
+                        break
+                    else:
+                        i += 1
+                continue
+            if quote:
+                if c == quote:
+                    quote = ''
+            elif c in "'\"":
+                quote = c
+            elif c.isspace() or OPS.match(text, i):
+                break
+            i += 1
+        # Malformed input is left for bash -n, rather than hanging the tokenizer.
+        if i == start:
+            i += 1
+        token = Token(text[start:i])
+        tokens.append(token)
+        if want_doc:
+            try:
+                delimiter = shlex.split(token.text)[0]
+                if token.text.startswith("$'"):
+                    delimiter = token.text[2:-1] if '\\' not in token.text else None
+            except (ValueError, IndexError):
+                delimiter = None
+            docs.append((delimiter, want_doc == '<<-', token.text == delimiter))
+            want_doc = None
+    return tokens
+
+
+def redirection(token):
+    return token.kind == 'op' and bool(re.match(r'^(?:[0-9]+)?[<>]|^&>', token.text))
+
+
+def positions(tokens):
+    """Find simple-command starts; leave shell structure and redirections in place."""
+    command, redirect, header, pattern = True, False, None, False
+    for i, token in enumerate(tokens):
+        if token.kind in ('space', 'comment', 'heredoc', 'heredoc_expanded'):
+            continue
+        text = token.text
+        if redirection(token):
+            redirect = True
+            continue
+        if redirect:
+            redirect = False
+            continue
+        if token.kind == 'op':
+            if text in (';;', ';&', ';;&'):
+                pattern, command = True, False
+            elif text == ')':
+                command, pattern = pattern, False
+            elif text in ('|', '|&', '&&', '||', ';', '\n', '&', '(', '{'):
+                command = not pattern and header is None
+            continue
+        if header:
+            if text == 'do' and header == 'for':
+                command, header = True, None
+            elif text == 'in' and header == 'case':
+                pattern, command, header = True, False, None
+            continue
+        if pattern:
+            if text == 'esac':
+                pattern, command = False, False
+            continue
+        if command and text in ('if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', 'time'):
+            continue
+        if command and text in ('for', 'select', 'case'):
+            header, command = ('case' if text == 'case' else 'for'), False
+            continue
+        if text in ('fi', 'done', 'esac'):
+            command = False
+            continue
+        if command and IDENT.match(text):
+            continue
+        # A function declaration's name isn't a command invocation.
+        following = next((t for t in tokens[i + 1:] if t.kind != 'space'), None)
+        if command and following and following.text == '(':
+            command = False
+            continue
+        if command:
+            yield i
+        command = False
+
+
+def perl_string(text):
+    """A noninterpolating Perl literal: generated shell syntax must not become Perl interpolation."""
+    return "'" + text.replace('\\', '\\\\').replace("'", "\\'") + "'"
+
+
+def perl_template(raw, delimiter):
+    """Separate shell text from Perl interpolation before recursively converting shell commands.
+
+    Interpolation stays as Perl qq expressions. Shell-shaped placeholders prevent the shell
+    converter from mistaking a runtime word for a known helper argument or command name.
+    """
+    output, variables, i = [], {}, 0
+    paired = {'(': ')', '{': '}', '[': ']', '<': '>'}
+    special = {'n': '\n', 'r': '\r', 't': '\t', 'f': '\f', 'b': '\b', 'a': '\a', 'e': '\x1b'}
+    interpolating = delimiter != "'"
+    while i < len(raw):
+        c = raw[i]
+        if c == '\\':
+            if i + 1 >= len(raw): raise ValueError('unfinished Perl escape')
+            following = raw[i + 1]
+            if not interpolating:
+                output.append(following if following in "\\'" else '\\' + following)
+                i += 2; continue
+            if following in 'QELlUuFN':
+                raise ValueError('Perl case/quoting or named-character escape needs runtime handling')
+            if following in special:
+                output.append(special[following]); i += 2; continue
+            if following == 'c' and i + 2 < len(raw):
+                output.append(chr(ord(raw[i + 2].upper()) ^ 64)); i += 3; continue
+            if following in 'xo' and i + 2 < len(raw) and raw[i + 2] == '{':
+                end = raw.index('}', i + 3)
+                output.append(chr(int(raw[i + 3:end], 16 if following == 'x' else 8)))
+                i = end + 1; continue
+            if following == 'x':
+                match = re.match(r'[0-9a-fA-F]{1,2}', raw[i + 2:])
+                if not match: raise ValueError('unsupported hexadecimal escape')
+                output.append(chr(int(match[0], 16))); i += 2 + len(match[0]); continue
+            if following in '01234567':
+                match = re.match(r'[0-7]{1,3}', raw[i + 1:])
+                output.append(chr(int(match[0], 8))); i += 1 + len(match[0]); continue
+            output.append(following); i += 2; continue
+        if interpolating and c in '$@':
+            start = i
+            i += 1
+            if i >= len(raw): raise ValueError('incomplete Perl interpolation')
+            if raw[i] == '{':
+                i = closing(raw, i, '{', '}')
+            else:
+                match = re.match(r'(?:\#?[A-Za-z_]\w*(?:::\w+)*|\^[A-Za-z]|[^\w\s])', raw[i:])
+                if not match: raise ValueError('unsupported Perl interpolation')
+                i += len(match[0])
+                while i < len(raw):
+                    if raw.startswith(('->[', '->{'), i): i += 2
+                    if raw[i:i + 1] not in ('[', '{'): break
+                    i = closing(raw, i, raw[i], paired[raw[i]])
+            fragment = raw[start:i]
+            placeholder = '${__BASHIFY_PERL_' + str(len(variables)) + '__}'
+            while placeholder in raw: placeholder = placeholder.replace('__}', 'X__}')
+            variables[placeholder] = 'qq{' + fragment + '}'
+            output.append(placeholder)
+            continue
+        output.append(c); i += 1
+    return ''.join(output), variables
+
+
+def perl_expression(template, variables):
+    if not variables: return perl_string(template)
+    pattern = '(' + '|'.join(re.escape(key) for key in variables) + ')'
+    return ' . '.join(variables.get(piece, perl_string(piece))
+                      for piece in re.split(pattern, template) if piece) or "''"
+
+
+def perl_readpipe(expression, context=False):
+    # CORE::readpipe preserves scalar/list context, $/, stderr and wait status. Only Bash's
+    # command argument needs quoting; the expression still interpolates at the original call site.
+    variable = '$_bashify_command'
+    while variable in expression:
+        variable += '_'
+    script = ('($ENV{_BASHIFY_ALIASES} // "") . "\\n" . (' + expression + ')') if context else expression
+    return ("CORE::readpipe('exec bash -c ' . do { my " + variable + ' = ' + script
+            + '; ' + variable + " =~ s/'/'\\\\''/g; "
+            + "\"'" + variable + "'\" })")
+
+
+class Translator:
+    def __init__(self, records):
+        self.aliases, self.globals, self.suffixes, self.functions = {}, {}, {}, {}
+        self.runtime_p = self.runtime_shuffle = self.original = ''
+        for kind, name, value in records:
+            if kind == 'A': self.aliases[name] = value
+            elif kind == 'G': self.globals[name] = value
+            elif kind == 'L': self.suffixes[name] = value
+            elif kind == 'F': self.functions[name] = value
+            elif kind == 'P': self.runtime_p = value
+            elif kind == 'H': self.runtime_shuffle = value
+            elif kind == 'S': self.original = value
+        self.needed, self.context_sources = set(), []
+        self.compiled = {}
+        self.context_required = bool(re.search(r'\balias\b|\b\w+\s*\(\s*\)\s*\{', self.original))
+
+    def expand_aliases(self, tokens):
+        while True:
+            starts = set(positions(tokens))
+            for i, token in enumerate(tokens):
+                if token.kind != 'word':
+                    continue
+                name = token.text
+                body = self.globals.get(name)
+                if body is None and (i in starts or token.force_alias):
+                    body = self.aliases.get(name)
+                if body is None and i in starts and '.' in name:
+                    suffix = name.rsplit('.', 1)[-1]
+                    if suffix in self.suffixes:
+                        body = self.suffixes[suffix] + ' ' + name
+                        name = '.' + suffix
+                if body is None or name in token.blocked:
+                    continue
+                expanded = [replace(t, blocked=t.blocked | token.blocked | {name}) for t in lex(body)]
+                if body and body[-1].isspace():
+                    for following in tokens[i + 1:]:
+                        if following.kind != 'space':
+                            following.force_alias = True
+                            break
+                tokens[i:i + 1] = expanded
+                break
+            else:
+                return tokens
+
+    def substitutions(self, text, heredoc=False):
+        output, quote, i = [], ('heredoc' if heredoc else ''), 0
+        while i < len(text):
+            c = text[i]
+            if c == '\\' and quote != "'":
+                output.append(text[i:i + 2]); i += 2; continue
+            if quote == "'":
+                output.append(c)
+                if c == quote: quote = ''
+                i += 1; continue
+            if text.startswith('$(', i) or (not quote and text.startswith(('<(', '>('), i)):
+                end = closing(text, i + 1)
+                if text.startswith('$((', i):
+                    output.append('$((' + self.substitutions(text[i + 3:end - 2]) + '))')
+                else:
+                    output.append(text[i:i + 2] + self.transform(text[i + 2:end - 1]) + ')')
+                i = end; continue
+            if c == '`':
+                end = i + 1
+                while end < len(text):
+                    if text[end] == '\\': end += 2
+                    elif text[end] == '`': break
+                    else: end += 1
+                inner = text[i + 1:end]
+                # Legacy backticks have their own escape rules. Keep escaped bodies as fallback.
+                if '\\' not in inner:
+                    output.append('`' + self.transform(inner) + '`')
+                else:
+                    output.append(text[i:end + 1])
+                    self.context_sources.append(inner)
+                i = end + 1; continue
+            if not heredoc and c in "'\"":
+                if not quote: quote = c
+                elif quote == c: quote = ''
+            output.append(c); i += 1
+        return ''.join(output)
+
+    @staticmethod
+    def arguments(tokens, start):
+        args, redirect = [], False
+        for i in range(start + 1, len(tokens)):
+            token = tokens[i]
+            if token.kind in ('space', 'comment'): continue
+            if redirection(token): redirect = True; continue
+            if redirect: redirect = False; continue
+            if token.kind != 'word': break
+            args.append(i)
+        return args
+
+    def perl_commands(self, code):
+        if not re.search(r'`|\b(?:qx|readpipe)\b', code):
+            return code, False, False
+        result = subprocess.run(['perl', str(HERE / 'bashify-perl-quotes.pl')],
+                                input=json.dumps(code), capture_output=True, text=True)
+        if result.returncode:
+            # No evaluation or rejection: unusual Perl (or a missing parser) uses the runtime
+            # readpipe hook, while the surrounding p invocation can still become plain Perl.
+            self.context_sources.append(code)
+            self.context_required = True
+            return code, True, True
+        parsed = json.loads(result.stdout)
+        lines = code.splitlines(keepends=True)
+        offsets, offset = [], 0
+        for line in lines:
+            offsets.append(offset)
+            offset += len(line)
+        replacements = []
+        runtime = parsed['runtime']
+        context = bool(runtime) or self.context_required
+        for quote in parsed['commands']:
+            try:
+                template, variables = perl_template(quote['inner'], quote['delimiter'])
+                translated = self.transform(template)
+                # Data interpolation doesn't require any definitions. Only a command name
+                # constructed at runtime needs conservative dependency discovery.
+                template_tokens = lex(template)
+                translated_tokens = lex(translated)
+                runtime_helper = any(literal(translated_tokens[index].text) in ('p', 'shuffle')
+                                     for index in positions(translated_tokens))
+                dynamic_command = any(any(marker in template_tokens[index].text for marker in variables)
+                                      for index in positions(template_tokens))
+                if dynamic_command or (variables and runtime_helper):
+                    self.context_sources.append(code)
+                quote_context = bool(self.needed) or dynamic_command or self.context_required
+                if not quote_context and not variables:
+                    replacement = 'CORE::readpipe(' + perl_string('exec bash -c ' + shlex.quote(translated)) + ')'
+                else:
+                    expression = perl_expression(translated, variables)
+                    replacement = perl_readpipe(expression, quote_context)
+                context |= quote_context
+            except (ValueError, IndexError):
+                self.context_sources.append(code)
+                context = True
+                token = quote['content']
+                if token.startswith('`'):
+                    expression = 'qq' + token
+                else:
+                    expression = re.sub(r'^qx', 'q' if quote['delimiter'] == "'" else 'qq', token, count=1)
+                replacement = perl_readpipe(expression, True)
+            start = offsets[quote['line'] - 1] + quote['column'] - 1
+            replacements.append((start, start + len(quote['content']), replacement))
+        for start, end, replacement in reversed(replacements):
+            code = code[:start] + replacement + code[end:]
+        if runtime: self.context_sources.append(code)
+        self.context_required |= context
+        return code, context, bool(runtime)
+
+    @staticmethod
+    def shell_context(command):
+        # Capture source-defined functions/aliases too, without requiring a personal p wrapper.
+        return ('(\n  export _BASHIFY_ALIASES=$\'shopt -s expand_aliases\\n\'"$(alias -p)"\n'
+                '  export _P_PRELUDE _P_BACKTICKS_PRELUDE _P_SEPARATOR_LIB _P_INPUT_LIB _P_OUTPUT_LIB\n'
+                '  while IFS= read -r _bashify_name; do export -f "$_bashify_name"; done < <(compgen -A function)\n'
+                '  ' + command + '\n)')
+
+    def compile_helper(self, name, words):
+        values = [None if '${__BASHIFY_PERL_' in word else literal(word) for word in words]
+        i = 0
+        if name == 'p':
+            while i < len(values):
+                arg = values[i]
+                if arg is None: return None
+                if arg == '--': i += 1; break
+                if not arg.startswith('-'): break
+                i += 1
+        else:
+            valued = {'record-sep', 'out-record-sep', 'field-sep', 'out-field-sep',
+                      'start', 'out-start', 'end', 'out-end', 'bounds', 'out-bounds'}
+            while i < len(values):
+                arg = values[i]
+                if arg is None: return None
+                if arg == '--': i += 1; break
+                if not arg.startswith('-') or arg == '-' or re.match(r'-\d', arg): break
+                i += 1
+                if arg.startswith('--') and '=' not in arg and arg[2:] in valued:
+                    if i >= len(values) or values[i] is None: return None
+                    i += 1
+        if i >= len(values) or values[i] is None: return None
+        count = i + 1
+        context = hook = False
+        if name == 'p':
+            values[i], context, hook = self.perl_commands(values[i])
+        key = (name, *values[:count])
+        cache_key = (hook, *key)
+        if cache_key not in self.compiled:
+            env = dict(os.environ)
+            env['_P_BACKTICKS_PRELUDE'] = (HERE / 'p-bash-backticks.pl').read_text() if hook else ''
+            result = subprocess.run(['zsh', '-f', str(HERE / 'bashify-compile.zsh'), *key],
+                                    capture_output=True, text=True, env=env)
+            if result.returncode:
+                raise ValueError(result.stderr.strip() or f'cannot compile {name}')
+            self.compiled[cache_key] = result.stdout.rstrip('\n')
+        command = self.compiled[cache_key]
+        return (self.shell_context(command) if context else command), count
+
+    def transform(self, source):
+        tokens = self.expand_aliases(lex(source))
+        starts = list(positions(tokens))
+        for index in starts:
+            name = literal(tokens[index].text)
+            if name == 'alias':
+                for j in self.arguments(tokens, index):
+                    definition = literal(tokens[j].text)
+                    if definition is not None and '=' in definition:
+                        alias, body = definition.split('=', 1)
+                        tokens[j] = Token(shlex.quote(alias + '=' + self.transform(body)), 'compiled')
+            if name in ('p', 'shuffle'):
+                args = self.arguments(tokens, index)
+                result = self.compile_helper(name, [tokens[j].text for j in args])
+                if result:
+                    command, count = result
+                    tokens[index] = Token(command, 'compiled')
+                    for j in args[:count]:
+                        tokens[j].text = ''
+                        if j and tokens[j - 1].kind == 'space': tokens[j - 1].text = ''
+                    continue
+            if name in self.functions or name in ('p', 'shuffle'):
+                self.needed.add(name)
+        argument_positions = {j for start in starts for j in self.arguments(tokens, start)}
+        for i, token in enumerate(tokens):
+            if token.kind in ('word', 'compound', 'heredoc_expanded'):
+                token.text = self.substitutions(token.text, token.kind == 'heredoc_expanded')
+            # Unusual shell grammar can keep a call from being statically recognized. Supply
+            # the known helper as a fallback, rather than rejecting the surrounding syntax.
+            if token.kind == 'word' and i not in argument_positions and token.text in ('p', 'shuffle'):
+                self.needed.add(token.text)
+        return ''.join(t.text for t in tokens)
+
+    def script(self):
+        main = self.transform(self.original)
+        definitions, aliases, included = [], {}, set()
+        while True:
+            # Only runtime shell contexts need conservative discovery inside Perl strings.
+            for source in self.context_sources:
+                for name, body in self.aliases.items():
+                    if re.search(r'(?<![\w./-])' + re.escape(name) + r'(?![\w-])', source):
+                        if name not in aliases:
+                            aliases[name] = body
+                            self.context_sources.append(body)
+                for name in self.functions:
+                    if re.search(r'(?<![\w./-])' + re.escape(name) + r'(?![\w-])', source):
+                        self.needed.add(name)
+            pending = self.needed - included
+            if not pending: break
+            for name in sorted(pending):
+                included.add(name)
+                if name in ('p', 'shuffle'): continue
+                body = self.transform(self.functions[name])
+                definitions.append(f'{name}() {{\n{body}\n}}\n')
+        parts = ['#!/usr/bin/env bash']
+        if included & {'p', 'shuffle'}: parts.append(self.runtime_p)
+        if 'shuffle' in included: parts.append(self.runtime_shuffle)
+        parts.extend(definitions)
+        if aliases or re.search(r'\balias\b', main):
+            parts.append('shopt -s expand_aliases\n')
+            parts.extend('alias ' + shlex.quote(name + '=' + body) + '\n' for name, body in sorted(aliases.items()))
+        parts.append(main)
+        return '\n\n'.join(part.rstrip('\n') for part in parts if part) + '\n'
+
+
+def main():
+    fields = sys.stdin.buffer.read().decode().split('\0')
+    if fields[-1] == '': fields.pop()
+    records = list(zip(fields[::3], fields[1::3], fields[2::3]))
+    try:
+        sys.stdout.write(Translator(records).script())
+    except ValueError as error:
+        print(f'bashify: {error}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

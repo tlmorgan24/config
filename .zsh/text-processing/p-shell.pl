@@ -1,5 +1,5 @@
 # p's backticks share one lazily started zsh, with the same worker setup as IPython.
-# perlify retains native backticks in its portable, standalone generated scripts.
+# bashify instead runs fresh Bash commands with standalone exported helpers.
 package PZsh;
 use strict;
 use warnings;

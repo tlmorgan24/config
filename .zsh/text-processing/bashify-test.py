@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+"""Check exported pipelines against the original helpers in a clean Bash process."""
+from pathlib import Path
+import os
+import shlex
+import subprocess
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent
+SOURCE = '\n'.join('source ' + shlex.quote(str(HERE / name))
+                   for name in ('p.zsh', 'shuffle.zsh', 'bashify.zsh')) + '\n'
+
+
+def shell(code, data=b'', args=()):
+    return subprocess.run(['zsh', '-f', '-c', SOURCE + code, 'test', *args],
+                          input=data, capture_output=True)
+
+
+class Bashify(unittest.TestCase):
+    def generate(self, pipeline, setup=''):
+        result = shell(setup + '\nbashify - "$1"', args=[pipeline])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b'')
+        self.assertTrue(result.stdout.startswith(b'#!/usr/bin/env bash\n'))
+        self.assertNotIn(str(HERE).encode(), result.stdout)
+        checked = subprocess.run(['bash', '-n'], input=result.stdout, capture_output=True)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        return result.stdout
+
+    def run_script(self, script, data=b'', args=()):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'export.sh'
+            path.write_bytes(script)
+            env = dict(os.environ)
+            env.pop('BASH_ENV', None)
+            return subprocess.run(['bash', str(path), *args], input=data,
+                                  capture_output=True, cwd=directory, env=env)
+
+    def parity(self, pipeline, data):
+        expected = shell(pipeline, data)
+        actual = self.run_script(self.generate(pipeline), data)
+        self.assertEqual((actual.returncode, actual.stdout, actual.stderr),
+                         (expected.returncode, expected.stdout, expected.stderr), pipeline)
+
+    def test_helpers_and_pipelines(self):
+        cases = [
+            "p ''",
+            "p 'print q{require $ENV{PRS_LIB};}'",
+            "p -lp ''",
+            "p -lp -R',+' ''",
+            "p -l 'print uc'",
+            "p -lp 'next LINE if /b/; $_=uc' | cat",
+            "p -l 'print $F[1]' | p -l 'print length'",
+            "p -l 'print if once(/a/ ... /c/)'",
+            "p -R, 'chomp; print qq{[$_]} ' | p -l 'print uc'",
+            "p -lp -R',+' 'next LINE if /b/; $_=uc'",
+            "p -lp -R',+' '$/=q{;} if $. == 1; $_=uc'",
+            "p -R'' 'print length'",
+            r'p "print q{\q}"',
+            r"""p -R"\s+" 'print uc'""",
+            "shuffle 1,0",
+            "shuffle -p 0,5,...",
+            "shuffle -d 0,5,...",
+            "shuffle -R',+' -F: -f/ -r';' 1,0",
+            "shuffle -tF, -f: -b'[]' '1,0,\"quoted\\\"text\",...'",
+            "shuffle -p 1,0 | p -l 'print qq{$.: $_}'",
+            "p -l 'print uc' | shuffle -p 1,0",
+            "grep -v foo | p -l 'print uc' | head -n 2",
+            "awk '{print NR, $1}' | sed 's/foo/bar/g'",
+            "perl -ne 'print if /foo/' | cat",
+        ]
+        for pipeline in cases:
+            for data in (b'a b\nb c\nc d\nfoo bar\nlast', b'', b'a:b,c:d,,e:f'):
+                with self.subTest(pipeline=pipeline, data=data):
+                    self.parity(pipeline, data)
+
+    def test_direct_helper_expansion(self):
+        cases = [
+            ("p 'print uc'", "perl -ne 'print uc'"),
+            ("p -l 'print uc'", "perl -nle 'print uc'"),
+            ("p 'print $F[0]'", "perl -ane 'print $F[0]'"),
+            ("p 'print $F [0]'", "perl -ane 'print $F [0]'"),
+            ("p 'print scalar @F'", "perl -ane 'print scalar @F'"),
+            ("p -l 'print uc' \"$file\" > out", "perl -nle 'print uc' \"$file\" > out"),
+            ("VALUE=x p -l 'print uc' 2>/dev/null", "VALUE=x perl -nle 'print uc' 2>/dev/null"),
+        ]
+        for command, expected in cases:
+            with self.subTest(command=command):
+                script = self.generate(command).decode()
+                self.assertEqual(script, '#!/usr/bin/env bash\n\n' + expected + '\n')
+        for command in ("p -R, 'print uc'", "p -l -R',+' 'print uc'", 'shuffle 1,0'):
+            script = self.generate(command)
+            self.assertNotIn(b'p() (', script)
+            self.assertNotIn(b'shuffle() (', script)
+            self.assertIn(b'perl ', script)
+        script = self.generate("code='print uc'; p -l \"$code\"")
+        self.assertIn(b'p() (', script)
+        script = self.generate("order=1,0; shuffle \"$order\"")
+        self.assertIn(b'shuffle() (', script)
+
+    def test_alias_expansion_in_shell_structures(self):
+        setup = """
+alias upper="p -l 'print uc'"
+alias -g UPPER="| upper"
+alias -s datum='printf'
+"""
+        for command, expected in (
+            ('printf hello UPPER', b'HELLO\n'),
+            ('if true; then upper; fi', b'INPUT\n'),
+            ('printf "%s" "$(printf nested | upper)"', b'NESTED'),
+            ('name.datum', b'name.datum'),
+            ("printf '%s' 'upper'", b'upper'),
+        ):
+            script = self.generate(command, setup)
+            self.assertNotIn(b'p() (', script)
+            self.assertNotIn(b'alias ', script)
+            result = self.run_script(script, b'INPUT\n')
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+
+    def test_arithmetic_heredocs_and_continuations(self):
+        cases = [
+            ("p=2; (( p - 1 )); printf '%s' \"$p\"", b'2'),
+            ("p=yes; [[ x == x && p == p ]]; printf ok", b'ok'),
+            ("p \\\n -l \\\n 'print uc'", b'INPUT\n'),
+            ("cat <<END\n$(printf nested | p 'print uc')\nEND", b'NESTED\n'),
+            ("alias upper=\"p -l 'print uc'\"\nupper", b'INPUT\n'),
+            ("printf '%s' p", b'p'),
+        ]
+        for command, expected in cases:
+            with self.subTest(command=command):
+                result = self.run_script(self.generate(command), b'INPUT\n')
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+
+    def test_literal_quoting(self):
+        words = ['', 'a b', "a'b", '"', '$HOME', '`touch bad`', '|', '>', ';',
+                 '*', '[a]', '{x,y}', '~', 'a\\b', 'line\nbreak', '--foo=bar']
+        pipeline = 'printf \'<%s>\\n\' ' + shlex.join(words)
+        self.parity(pipeline, b'')
+
+    def test_aliases_and_functions(self):
+        setup = """
+alias rg='rg -P'
+alias find_errors='rg error'
+alias cleanup="p -l 'print uc' | cat"
+alias chain='cleanup'
+alias echo_args='printf '
+alias argument='hello'
+greeting() { prefix; printf 'hi %s' "$1"; }
+prefix() { printf '!'; }
+"""
+        script = self.generate('find_errors file.txt | chain', setup)
+        self.assertIn(b"rg -P error file.txt | perl -nle 'print uc' | cat", script)
+        self.assertNotIn(b'p() (', script)
+        self.assertNotIn(b'alias ', script)
+        for command, expected, data in (
+            ('echo_args argument', b'hello', b''),
+            ('printf "%s" "$(greeting world)"', b'!hi world', b''),
+            ('chain', b'HELLO\n', b'hello\n'),
+        ):
+            result = self.run_script(self.generate(command, setup), data)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+
+    def test_shell_syntax_is_preserved(self):
+        cases = [
+            ('value=hello; printf "%s" "$value"', b'hello'),
+            ('false || printf fallback; true && printf success', b'fallbacksuccess'),
+            ('for x in a b; do printf "%s" "$x"; done', b'ab'),
+            ('i=0; while (( i < 2 )); do printf x; (( i++ )); done; true', b'xx'),
+            ('if true; then printf yes; else printf no; fi', b'yes'),
+            ('case abc in a*) printf matched;; esac', b'matched'),
+            ('(printf sub); { printf group; }', b'subgroup'),
+            ("printf '%s' \"$(printf nested | p -l 'print uc')\"", b'NESTED'),
+            ('printf "%s" "`printf nested`"', b'nested'),
+            ('cat <(printf process)', b'process'),
+            ('printf x > out; cat < out; cat out 2>/dev/null', b'xx'),
+            ("printf '%s\n' {a,b} > names; cat n*", b'a\nb\n'),
+            ('code="print uc"; p -l "$code"', b'INPUT\n'),
+            ('sep=,; order=...; shuffle -R"$sep" "$order"', b'INPUT\n'),
+            ('printf first & wait; printf second', b'firstsecond'),
+            ("cat <<'END'\np -l \"$untouched\"\nEND", b'p -l "$untouched"\n'),
+            ('# keep comments\nprintf hello # trailing comment', b'hello'),
+            ('set -euo pipefail; p -l \'print uc\'', b'INPUT\n'),
+            ('set -euo pipefail; shuffle ...', b'INPUT\n'),
+            ('files=(one two); printf "%s" "${files[@]}"', b'onetwo'),
+        ]
+        for command, expected in cases:
+            with self.subTest(command=command):
+                script = self.generate(command)
+                if 'p ' not in command and 'shuffle ' not in command:
+                    self.assertTrue(script.rstrip().endswith(command.encode()))
+                result = self.run_script(script, b'INPUT\n')
+                self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                 (0, expected, b''))
+
+    def test_shuffle_bounds(self):
+        command = "shuffle -tF, -f: -b'[]' 1,0"
+        for result in (shell(command, b'a, b\n'),
+                       self.run_script(self.generate(command), b'a, b\n')):
+            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                             (0, b'[]b:a[]\n', b''))
+
+    def test_export_never_executes_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / 'marker'
+            command = 'printf "%s" "$(touch ' + shlex.quote(str(marker)) + ')"'
+            self.generate(command)
+            self.assertFalse(marker.exists())
+        for command in ('', '| cat', 'cat |', 'if true', 'for x in a'):
+            result = shell('bashify - "$1"', args=[command])
+            self.assertNotEqual(result.returncode, 0, command)
+            self.assertEqual(result.stdout, b'', command)
+
+    def test_files_and_runtime_arguments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            a, b = (Path(directory) / name for name in ('a file', 'b file'))
+            a.write_bytes(b'first\n')
+            b.write_bytes(b'second\n')
+            for command in ("p -l 'print uc' \"$@\"", "cat \"$@\" | p -l 'print uc'", 'shuffle ... "$@"'):
+                result = self.run_script(self.generate(command), args=[str(a), str(b)])
+                expected = b'first\nsecond\n' if command.startswith('shuffle') else b'FIRST\nSECOND\n'
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+            script = self.generate("p -l 'print uc' " + shlex.quote(str(a)))
+            self.assertEqual(self.run_script(script).stdout, b'FIRST\n')
+            for separator in (',', ',+'):
+                a.write_bytes(b'a,b,,tail')
+                script = self.generate(shlex.join(['p', '-lp', '-i.bak', '-R' + separator, '$_=uc']) + ' "$@"')
+                result = self.run_script(script, args=[str(a)])
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'', b''))
+                self.assertEqual(a.read_bytes(), b'A,B,,TAIL')
+                self.assertEqual(Path(str(a) + '.bak').read_bytes(), b'a,b,,tail')
+
+    def test_static_backticks_do_not_bundle_helper_definitions(self):
+        cases = [
+            ("print qx(printf 'a b' | shuffle 1,0)", b'b a'),
+            ("print `printf nested | p 'print uc'`", b'NESTED'),
+            (r"print qx(printf 'a b' | p 'print \$F[1]')", b'b'),
+            ('my $word="two words"; print qx(printf "%s" "$word" | p \'print uc\')', b'TWO WORDS'),
+            ('my @words=("one", "two"); print qx(printf "%s" "@words")', b'one two'),
+            ('my $_bashify_command="kept"; print qx(printf \"%s\" \"$_bashify_command\")', b'kept'),
+            ('my $obj={value=>"a b"}; print qx(printf "%s" "$obj->{value}")', b'a b'),
+            ('my $word=q{O\'Reilly}; print qx(printf "%s" "$word")', b"O'Reilly"),
+            ('my $label="café";\n\tprint qx(printf x | p \'print uc\')', b'X'),
+        ]
+        for code, expected in cases:
+            with self.subTest(code=code):
+                script = self.generate(shlex.join(['p', code]))
+                self.assertNotIn(b'p() (', script)
+                self.assertNotIn(b'shuffle() (', script)
+                self.assertNotIn(b'_p_parse() {', script)
+                self.assertNotIn(b'export -f', script)
+                self.assertIn(b'CORE::readpipe', script)
+                result = self.run_script(script, b'x\n')
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+
+    def test_aliases_inside_perl_quotes_expand_in_place(self):
+        code = 'print qx(printf hello UPPER)'
+        script = self.generate(shlex.join(['p', code]), "alias -g UPPER=\"| p -l 'print uc'\"")
+        self.assertNotIn(b'p() (', script)
+        self.assertNotIn(b'\nalias ', script)
+        self.assertNotIn(b'UPPER', script)
+        result = self.run_script(script, b'x\n')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'HELLO\n', b''))
+
+    def test_perl_quote_lookalikes_are_left_alone(self):
+        cases = [
+            ('print q{qx(p \"print uc\") `shuffle 1,0`}', b'qx(p "print uc") `shuffle 1,0`'),
+            ('print "qx(p)"; # `p`\n', b'qx(p)'),
+            ('print <<\'END\';\nqx(p) `shuffle 1,0`\nEND\n', b'qx(p) `shuffle 1,0`\n'),
+            ('print "yes" if "qx(p)" =~ /qx\\(p\\)/', b'yes'),
+        ]
+        for code, expected in cases:
+            with self.subTest(code=code):
+                script = self.generate(shlex.join(['p', code]))
+                self.assertNotIn(b'p() (', script)
+                self.assertNotIn(b'CORE::readpipe', script)
+                result = self.run_script(script, b'x\n')
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+
+    def test_dynamic_nested_commands_keep_only_required_fallbacks(self):
+        cases = [
+            ('my $command=q{printf x | p "print uc"}; print qx{$command}', b'X'),
+            ('my $code="print uc"; print qx(printf hello | p \'$code\')', b'HELLO'),
+        ]
+        for code, expected in cases:
+            with self.subTest(code=code):
+                script = self.generate(shlex.join(['p', code]))
+                self.assertIn(b'p() (', script)
+                self.assertNotIn(b'shuffle() (', script)
+                result = self.run_script(script, b'x\n')
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+
+    def test_runtime_code_keeps_its_nested_dependencies(self):
+        code = "my $code=q{print qx(leaf)}; print qx(printf x | p '$code')"
+        script = self.generate(shlex.join(['p', code]), 'leaf() { printf nested; }')
+        self.assertIn(b'p() (', script)
+        result = self.run_script(script, b'x\n')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'nested', b''))
+
+    def test_recursive_conversion_keeps_interpolated_files(self):
+        code = 'my $path="input file"; print qx(p "print uc" "$path")'
+        command = 'printf data > "input file"; ' + shlex.join(['p', code])
+        script = self.generate(command)
+        self.assertNotIn(b'p() (', script)
+        result = self.run_script(script, b'x\n')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'DATA', b''))
+
+    def test_perl_begin_blocks_are_not_executed_during_export(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / 'marker'
+            code = 'BEGIN { open my $f, ">", ' + repr(str(marker)) + ' or die $!; } print qx(printf runtime)'
+            script = self.generate(shlex.join(['p', code]))
+            self.assertFalse(marker.exists())
+            result = self.run_script(script, b'x\n')
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'runtime', b''))
+            self.assertTrue(marker.exists())
+
+    def test_perl_backticks_aliases_functions_and_helpers(self):
+        setup = """
+alias capture='decorate'
+decorate() { printf '<%s>' "$1"; }
+"""
+        cases = [
+            ('my $word="two words"; print `capture "$word"`', b'<two words>'),
+            ('print qx{capture "braces"}', b'<braces>'),
+            ("print qx'capture literal'", b'<literal>'),
+            ("print qx(printf 'a b' | shuffle 1,0)", b'b a'),
+            ("print qx(printf nested | p 'print uc')", b'NESTED'),
+            (r"print qx(printf data | p -lp -R',' '\$_=uc')", b'DATA'),
+            (r"print qx(printf data | p -lp -R',+' '\$_=uc')", b'DATA'),
+        ]
+        for code, expected in cases:
+            with self.subTest(code=code):
+                command = shlex.join(['p', code])
+                result = self.run_script(self.generate(command, setup), b'x\n')
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+
+    def test_backticks_see_functions_and_aliases_defined_in_the_script(self):
+        command = """local_helper() { printf '<%s>' "$1"; }
+alias local_alias='local_helper'
+p 'print qx(local_alias source)'
+"""
+        result = self.run_script(self.generate(command), b'x\n')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'<source>', b''))
+
+    def test_recursive_perl_backticks(self):
+        code = 'print `leaf`'
+        for _ in range(3):
+            inner = 'printf x | ' + shlex.join(['p', code])
+            code = 'print qx{' + inner + '}'
+        script = self.generate(shlex.join(['p', code]), "leaf() { printf recursive; }")
+        self.assertNotIn(b'p() (', script)
+        self.assertNotIn(b'shuffle() (', script)
+        result = self.run_script(script, b'x\n')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'recursive', b''))
+
+    def test_perl_backtick_context_and_status(self):
+        cases = [
+            (r"my $out=qx(printf 'a\nb\n'); print qq{<$out>}", b'<a\nb\n>'),
+            (r"my @out=qx(printf 'a\nb\n'); print scalar(@out), q{|}, join(q{/}, @out)",
+             b'2|a\n/b\n'),
+            (r"local $/=':'; my @out=qx(printf 'a:b:tail'); print scalar(@out), q{|}, join(q{/}, @out)",
+             b'3|a:/b:/tail'),
+            (r'my $out=qx(printf partial; exit 7); print "$out:", $? >> 8', b'partial:7'),
+            (r"print qx(printf 'stderr' >&2; printf stdout)", b'stdout'),
+        ]
+        for code, expected in cases:
+            with self.subTest(code=code):
+                result = self.run_script(self.generate(shlex.join(['p', code])), b'x\n')
+                stderr = b'stderr' if '>&2' in code else b''
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, stderr))
+
+    def test_backtick_state_is_local_to_each_call(self):
+        # Deliberately stateful input is accepted: only separate calls lose the state.
+        code = "print qx(export CALL_STATE=kept; printf %s \\$CALL_STATE); print qx(printf %s \\${CALL_STATE-unset})"
+        result = self.run_script(self.generate(shlex.join(['p', code])), b'x\n')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'keptunset', b''))
+
+    def test_backtick_export_does_not_execute_commands(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / 'marker'
+            code = 'print qx(touch ' + shlex.quote(str(marker)) + ')'
+            self.generate(shlex.join(['p', code]))
+            self.assertFalse(marker.exists())
+
+    def test_backticks_do_not_capture_unrelated_environment(self):
+        script = self.generate("p -l 'print qx(printf portable)'", "typeset -A settings=(PERSONAL secret)")
+        self.assertNotIn(b'PERSONAL', script)
+        result = self.run_script(script, b'x\n')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'portable\n', b''))
+
+    def test_output_interface(self):
+        command = "p -l 'print uc' | cat"
+        script = self.generate(command)
+        self.assertEqual(shell('bashify', command.encode()).stdout, script)
+        with tempfile.TemporaryDirectory() as directory:
+            dest = Path(directory) / 'export.sh'
+            result = shell('bashify "$1"', command.encode(), [str(dest)])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(dest.read_bytes(), script)
+            self.assertTrue(os.access(dest, os.X_OK))
+            result = shell('bashify "$1"', b'cat', [str(dest)])
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(dest.read_bytes(), script)
+            result = shell('bashify -f "$1"', b'cat', [str(dest)])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(dest.read_bytes().endswith(b'cat\n'))
+
+
+if __name__ == '__main__':
+    unittest.main()

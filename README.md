@@ -181,21 +181,24 @@ Limitations of `ff`/`fr`/`fl`/`fw`/`bf`/`br`/`bl`/`bw`:
 * Records containing NUL bytes are split at them.
 * Unlike `fd -X` and `xargs` (which split a long list of arguments across several runs), `bf`/`br`/`bl` pass all arguments at once. If it's a huge list (tens of thousands), the command taking the arguments can fail with "argument list too long".
 
-#### Perlify
+#### Bashify
 
-`perlify [-f] [destination]` - read a command from stdin and turn it into an executable Perl script, saved as `destination` path. Omit destination (or use `-`) to print the script as stdout. `-f` allows overwriting an existing file. File operands in the original command are dropped; pass input files when running the generated script. A quoted heredoc lets you paste the original command without escaping anything:
+`bashify [-f] [destination]` reads shell source from stdin and exports an executable Bash script, where my custom aliases and functions used in the code are integrated so it can run without depending on my config. Omit the destination (or use `-`) to print the converted script; `-f` allows overwriting a file. You can also pass the source as a second argument after the destination. Use `"$@"` wherever the script should accept runtime arguments.
 
 ```zsh
-perlify <<'EOF'
-p -i 's/>\s{2,}/> - / if 554 < $. && $. < 562' README.md
+# Converting:
+bashify transform.sh <<'EOF'
+rg 'error' "$@" | p -l 'print uc' | shuffle 1,0
 EOF
+# Running the outputted script:
+./transform.sh log.txt
 ```
 
-* Supports pipelines of any length using the following supported commands: `p`, `perl -e`, `cat`, `rg`, `grep`, `sed`, `awk`, `head`, `tail`, `shuffle`. Aliases are expanded before checking the command.
-* `p` and `shuffle` only support fixed `-R` separators (including escaped characters, or an empty separator to slurp). Other options are fully supported.
-* `head` and `tail` support finite line counts (`-n N`, including `head -n -N` and `tail -n +N`).
-* `rg` and GNU `grep` both require `-P` (supplied automatically by my .zshrc alias) or `-F`. They support `-v`, `-i`, `-w`, `-x`, and `-e` (and corresponding long options), plus `--no-filename` (`-I` in `rg`, `-h` in `grep`) and `--color=never`. `rg` additionally accepts `-N`/`--no-line-number`, and `--no-heading`. Multiple `-e`/`--regexp` patterns use OR semantics in one fusible stage for `rg` and `grep -F`; GNU `grep -P` requires a single pattern.
-* `sed` requires `-E` (supplied automatically by my .zshrc alias). It supports `s`, `p`, and `d`, single numeric or `/regex/` addresses with optional `!`, `-n`, and multiple `-e` scripts. Substitutions support `g`, `p`, `i`/`I`, occurrence numbers, custom punctuation delimiters, `&`, `\1`–`\9`, and common character escapes.
+All aliases and certain supported functions are converted directly within the output code, while the rest get their definitions pasted above the output code as a fallback (within those definitions, calls to other, supported functions may still be converted in-place).
+
+Currently supported functions: `p` and `shuffle`, except for dynamic calls such as `p "$code"` or `shuffle "$order"`. Inside exported `p` code, backticks and `qx(...)` run in a fresh Bash with the exported aliases and functions available. This works recursively, including commands that call `p` again. Unlike interactive `p`, separate backtick calls do not share shell state.
+
+The outputted script still depends on whatever external tools the original code used (e.g. `rg`, `fd`, etc).
 
 ## Python
 

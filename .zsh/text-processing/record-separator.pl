@@ -1,4 +1,4 @@
-# Shared, conservative decoder for the byte-oriented record readers in p and perlify.
+# Shared, conservative decoder for the byte-oriented record readers in p and bashify.
 # Recognise syntax rather than evaluating source. Unknown or context-sensitive constructs keep
 # their regex meaning; a successful decode supplies the actual bytes for Perl's native $/.
 package RecordSeparator;

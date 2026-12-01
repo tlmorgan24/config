@@ -44,14 +44,11 @@
 #
 # My regex highlighter (in syntax-highlighting.zsh) parses the arguments of this function too, to
 # colour the regexes given to `-R`, `-F`, `-S`, `-E` and `-B` and the `<new-order>`, so update it to
-# match if they change. Shared with perlify. Assigns caller locals: o, mode, trim, settings, code,
-# rs, files.
+# match if they change. Shared with bashify. Assigns caller locals: mode, trim, code, rs, files,
+# and SH_* settings. Keep the parser valid in Bash as well as Zsh.
 _shuffle_prepare() {
-  local -A long=(
-    record-sep R out-record-sep r field-sep F out-field-sep f
-      start S out-start s end E out-end e bounds B out-bounds b
-    trim t print p drop d error x
-  )
+  local o_R= o_r= o_F= o_f= o_S= o_s= o_E= o_e= o_B= o_b=
+  local has_R=0 has_r=0 has_F=0 has_f=0 has_S=0 has_s=0 has_E=0 has_e=0 has_B=0 has_b=0
   local valued=RrFfSsEeBb arg name c bundle val hasval
   # Options end at the first argument that isn't one: a lone `-`, or something like `-0,1-2` (an
   # order, not an option).
@@ -61,14 +58,21 @@ _shuffle_prepare() {
     if [[ $arg == --* ]]; then
       name=${arg#--} val= hasval=0
       if [[ $name == *=* ]]; then val=${name#*=} name=${name%%=*} hasval=1; fi
-      c=${long[$name]}
+      case $name in
+        record-sep) c=R ;; out-record-sep) c=r ;;
+        field-sep) c=F ;; out-field-sep) c=f ;;
+        start) c=S ;; out-start) c=s ;; end) c=E ;; out-end) c=e ;;
+        bounds) c=B ;; out-bounds) c=b ;;
+        trim) c=t ;; print) c=p ;; drop) c=d ;; error) c=x ;; *) c= ;;
+      esac
       [[ -n $c ]] || { echo "shuffle: unknown option --$name" >&2; return 2; }
       if [[ $valued == *$c* ]]; then
         if (( !hasval )); then
           (( $# )) || { echo "shuffle: --$name needs an argument" >&2; return 2; }
           val=$1; shift
         fi
-        o[$c]=$val
+        printf -v "o_$c" '%s' "$val"
+        printf -v "has_$c" '%s' 1
         continue
       fi
       (( hasval )) && { echo "shuffle: --$name takes no argument" >&2; return 2; }
@@ -84,7 +88,10 @@ _shuffle_prepare() {
         d) mode=drop ;;
         x) mode=error ;;
         # The value is the rest of the bundle, as in perl and p.
-        [RrFfSsEeBb]) o[$c]=$bundle bundle= ;;
+        [RrFfSsEeBb])
+          printf -v "o_$c" '%s' "$bundle"
+          printf -v "has_$c" '%s' 1
+          bundle= ;;
         *) echo "shuffle: unknown option -$c" >&2; return 2 ;;
       esac
     done
@@ -93,22 +100,26 @@ _shuffle_prepare() {
   local order=$1 k v
   shift
 
-  (( ${+o[B]} )) && { (( ${+o[S]} )) || o[S]=${o[B]}; (( ${+o[E]} )) || o[E]=${o[B]}; }
-  (( ${+o[b]} )) && { (( ${+o[s]} )) || o[s]=${o[b]}; (( ${+o[e]} )) || o[e]=${o[b]}; }
+  if (( has_B )); then
+    (( has_S )) || { o_S=$o_B; has_S=1; }
+    (( has_E )) || { o_E=$o_B; has_E=1; }
+  fi
+  if (( has_b )); then
+    (( has_s )) || { o_s=$o_b; has_s=1; }
+    (( has_e )) || { o_e=$o_b; has_e=1; }
+  fi
   # Input regexes may be written `/like this/`. (`-R` is unwrapped by p itself.)
   for k in F S E; do
-    v=${o[$k]-}
-    [[ $v == /*/ && ${#v} -ge 2 ]] && o[$k]=${v:1:${#v}-2}
+    eval 'v=$o_'"$k"
+    [[ $v == /*/ && ${#v} -ge 2 ]] && printf -v "o_$k" '%s' "${v:1:${#v}-2}"
   done
-  (( ${+o[F]} )) && [[ -z ${o[F]} ]] && \
+  (( has_F )) && [[ -z $o_F ]] &&
     { echo "shuffle: -F separator can't be empty" >&2; return 2; }
 
-  settings=(
-    SH_ORDER "$order" SH_MODE "$mode" SH_TRIM "$trim" \
-      SH_F "${o[F]-}" SH_S "${o[S]-}" SH_E "${o[E]-}"
-    SH_FO "${o[f]-}" SH_SO "${o[s]-}" SH_EO "${o[e]-}" SH_RO "${o[r]-}"
-    SH_HAS_FO ${+o[f]} SH_HAS_SO ${+o[s]} SH_HAS_EO ${+o[e]} SH_HAS_RO ${+o[r]}
-  )
+  SH_ORDER=$order SH_MODE=$mode SH_TRIM=$trim
+  SH_F=$o_F SH_S=$o_S SH_E=$o_E
+  SH_FO=$o_f SH_SO=$o_s SH_EO=$o_e SH_RO=$o_r
+  SH_HAS_FO=$has_f SH_HAS_SO=$has_s SH_HAS_EO=$has_e SH_HAS_RO=$has_r
 
   # p `-l` strips each record's separator from `$_` and puts the exact matched one back on every
   # print, via `$\` . Fixed separators (including escaped spellings) use Perl's native reader.
@@ -160,18 +171,17 @@ my @out = map {
 } @items;
 print $lo, join($j, @out), $ro;
 '
-  rs=${o[R]-$'\n'}
+  rs=$'\n'
+  (( has_R )) && rs=$o_R
   files=("$@")
 }
 
 # p provides record reading, including regex `-R` support for the interactive function.
 shuffle() {
-  local -A o=() settings=()
-  local mode=error trim=0 code rs k
+  local mode=error trim=0 code rs
   local -a files=()
+  local -x SH_ORDER SH_MODE SH_TRIM SH_F SH_S SH_E SH_FO SH_SO SH_EO SH_RO
+  local -x SH_HAS_FO SH_HAS_SO SH_HAS_EO SH_HAS_RO
   _shuffle_prepare "$@" || return
-  for k in ${(k)settings}; do
-    local -x "$k=$settings[$k]"
-  done
   p -l -R"$rs" -- "$code" "${files[@]}"
 }

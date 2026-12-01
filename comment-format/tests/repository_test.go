@@ -47,7 +47,7 @@ func TestRepositorySectionRulesAndFencedExamples(t *testing.T) {
 			for _, fence := range []string{"```", "`````"} {
 				lines := []string{
 					" -------------------------", " Section title", " -------------------------",
-					"", " " + fence + "sh", "   perlify [-f] [DEST] <<'EOF'",
+					"", " " + fence + "sh", "   bashify [-f] [DEST] <<'EOF'",
 					"   p -l 'print $F[0]'", "   EOF", "   --- literal example ----------------------------------------",
 					"   \"//    a\\n//      b\" becomes \"// a\\n//   b\".", "", " " + fence,
 					" paragraph after the example with enough words to wrap",

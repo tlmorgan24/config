@@ -1,4 +1,4 @@
-# Shared by p and embedded into perlify output. Keep wrapper defaults separate from user writes.
+# Shared by p and embedded into bashify output. Keep wrapper defaults separate from user writes.
 {
     package POutputSeparator;
     our $internal;
