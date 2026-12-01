@@ -35,6 +35,42 @@ mkcd() {
   mkdir -p "$1" && cd "$1"
 }
 
+# Snapshot the current directory under ~/backups, mirroring its parent path within home.
+bak() {
+  (( $# == 0 )) || { print -u2 -r -- 'usage: bak'; return 1 }
+  local source_dir="${PWD:A}" home_dir="${HOME:A}"
+  local backup_root="${HOME}/backups"
+  backup_root="${backup_root:A}"
+  if [[ "$source_dir" != "$home_dir"/* ]]; then
+    print -u2 -r -- 'bak: run from a directory inside your home directory'
+    return 1
+  fi
+  if [[ "$source_dir" == "$backup_root" || "$source_dir" == "$backup_root"/* \
+    || "$backup_root" == "$source_dir"/* ]]; then
+    print -u2 -r -- 'bak: cannot copy the backups directory or copy a directory into itself'
+    return 1
+  fi
+  local relative="${source_dir#"$home_dir"/}" stamp
+  stamp=$(command date +%y-%m-%d_%H-%M-%S) || return
+  local parent="$backup_root/${relative:h}"
+  # Resolve existing symlinks in the mirrored parent too, before creating anything.
+  parent="${parent:A}"
+  if [[ "$parent" == "$source_dir" || "$parent" == "$source_dir"/* ]]; then
+    print -u2 -r -- 'bak: destination would be inside the current directory'
+    return 1
+  fi
+  local destination="$parent/${stamp}_${source_dir:t}"
+  command mkdir -p -- "$parent" || return
+  # Reserve the name atomically: even two calls in the same second cannot merge snapshots.
+  command mkdir -- "$destination" || return
+  if command cp -a -- "$source_dir/." "$destination/"; then
+    print -r -- "$destination"
+  else
+    print -u2 -r -- "bak: copy failed; partial snapshot remains at $destination"
+    return 1
+  fi
+}
+
 # Prints the directory that mkcp/mkmv must create, given the command (cp or mv) and its args, using
 # the same rule as cp/mv themselves: with GNU's `-t DIR` it's DIR, otherwise the destination (last
 # operand) is a directory if it ends in / or there are multiple sources, else it's a file path, so
