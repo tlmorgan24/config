@@ -31,6 +31,8 @@ if [[ -z "$_CONFIG_IPYTHON_ZSH" ]]; then
   # to break.
   [[ -n "$CLAUDECODE" ]] && return
 
+  source "${${(%):-%x}:A:h}/.zsh/terminal-directory.zsh"
+
   # Set the editor.
   export EDITOR=vim
   export VISUAL=vim
