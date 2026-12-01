@@ -182,6 +182,39 @@ class Separators(unittest.TestCase):
             self.check_result(shell('shuffle "-R$1" -r: ...', data, [pattern]),
                               b"a:b:tail")
 
+    def test_shuffle_fixed_output_escapes(self):
+        probes = [
+            (r'-f\n', b'b\na\nd\nc'),
+            (r'-f\t', b'b\ta\nd\tc'),
+            (r'-f\0', b'b\0a\nd\0c'),
+            (r'-f\x7c', b'b|a\nd|c'),
+            (r'-f\u263a', 'b☺a\nd☺c'.encode()),
+            (r'-f\0123', b'bSa\ndSc'),
+            (r'-f\123', b'b\\123a\nd\\123c'),
+            (r'-f|\cignored', b'b|a\nd|c'),
+            (r'-f\\n', b'b\\na\nd\\nc'),
+            ('-f.*(a)+', b'b.*(a)+a\nd.*(a)+c'),
+            (r'-f\d', b'b\\da\nd\\dc'),
+            (r'-s\n', b'\nb a\n\nd c'),
+            (r'-e\n', b'b a\n\nd c\n'),
+            (r'-b\n', b'\nb a\n\n\nd c\n'),
+            (r'-b\\n', b'\\nb a\\n\n\\nd c\\n'),
+            (r'-r\t', b'b a\td c'),
+        ]
+        names = {'f': 'out-field-sep', 'r': 'out-record-sep', 's': 'out-start',
+                 'e': 'out-end', 'b': 'out-bounds'}
+        for option, expected in probes:
+            for args in ([option], ['-t' + option[1:]],
+                         ['--' + names[option[1]] + '=' + option[2:]],
+                         ['--' + names[option[1]], option[2:]]):
+                command = shlex.join(['shuffle', *args, '1,0'])
+                with self.subTest(command=command):
+                    self.check_result(shell(command, b'a b\nc d'), expected)
+                    generated = shell('bashify - "$1"', args=[command])
+                    self.assertEqual(generated.returncode, 0, generated.stderr)
+                    self.check_result(subprocess.run(['bash', '-c', generated.stdout],
+                        input=b'a b\nc d', capture_output=True), expected)
+
     def test_explicit_output_separator(self):
         probes = (
             (b"a,b,,tail", '', b"a,b,,tail"),

@@ -15,6 +15,44 @@ ERROR = "fg=#f38ba8"
 
 
 class OutputHighlighting(unittest.TestCase):
+    def test_escaped_path_brackets(self):
+        filename = 'CS4218-QuestionBank(Unit+Integration+CFG+TestGen+PerfTest).pdf'
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / filename
+            path.touch()
+            for existing in (True, False):
+                if not existing:
+                    path.unlink()
+                command = 'pdftotext ' + str(path).replace('(', r'\(').replace(')', r'\)')
+                plain = 'fg=#cdd6f4' + (',underline' if existing else '')
+                escape = PINK + (',underline' if existing else '')
+                self.check_cases([
+                    (command, r'\(', [escape, plain]),
+                    (command, r'\)', [escape, plain]),
+                ])
+
+    def test_shuffle_output_strings(self):
+        cases = []
+        for short, long in [('r', 'out-record-sep'), ('f', 'out-field-sep'),
+                            ('s', 'out-start'), ('e', 'out-end'), ('b', 'out-bounds')]:
+            for value, expected in [
+                ('.*(a)+', [GREEN] * 6),
+                (r'\n', [PINK] * 2),
+                (r'\t', [PINK] * 2),
+                (r'\x41', [PINK] * 4),
+                (r'\0123', [PINK] * 5),
+                (r'\123', [GREEN] * 4),
+                (r'\d', [GREEN] * 2),
+                (r'\\', [PINK, GREEN]),
+            ]:
+                for option in ('-' + short, '-t' + short, '--' + long + '=', '--' + long + ' '):
+                    cases.append(('shuffle ' + option + shlex.quote(value) + ' 1,0', value, expected))
+        # Uppercase input options still use regex syntax, and option parsing still finds the order.
+        for option in ('-F', '--field-sep=', '--field-sep '):
+            cases.append(('shuffle ' + option + "'.*' -f'|' 1,0", '.*', [PINK, 'fg=#89dceb']))
+        cases.append((r"shuffle -f'\n' 1,0", '1,0', ['fg=#f9e2af', 'fg=#9399b2', 'fg=#f9e2af']))
+        self.check_cases(cases, 'shuffle() { :; }\n')
+
     def test_runtime_escape_rules(self):
         # Check the semantic differences that the colouring relies on, against the actual builtin
         # implementations.

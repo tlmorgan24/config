@@ -12,7 +12,7 @@
 # Each record of the input (a line, by default) is split into fields, which are shuffled according
 # to `<new-order>` and printed back out. Uppercase options describe the input and lowercase ones the
 # output. Input separators and boundaries are perl regexes, optionally written `/like this/`; output
-# ones are used literally.
+# ones are fixed strings with printf-style backslash escapes (e.g. `\n`, `\t`, `\\`).
 #
 # Options (short flags can be bundled, long options can take either `--name=value` or `--name
 # value`):
@@ -125,6 +125,25 @@ _shuffle_prepare() {
   # print, via `$\` . Fixed separators (including escaped spellings) use Perl's native reader.
   code='
 BEGIN {
+  # Decode fixed output strings in Perl so NUL escapes survive the environment transport.
+  # Like printf %b: recognised escapes change, unknown ones and regex punctuation stay literal.
+  my %escape = (a => "\a", b => "\b", e => "\e", f => "\f", n => "\n",
+                r => "\r", t => "\t", v => chr(11), "\\" => "\\");
+  our ($out_field, $out_start, $out_end, $out_record) = map {
+    my $s = $_;
+    $s =~ s{\\(0[0-7]{0,3}|x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|c.*|[abefnrtv\\])}{
+      my $e = $1;
+      exists $escape{$e} ? $escape{$e}
+      : $e =~ /\A0/ ? chr(oct($e) & 255)
+      : $e =~ /\Ac/ ? ""
+      : do {
+          my $char = chr(hex(substr($e, 1)));
+          utf8::encode($char) if $e =~ /\A[uU]/;
+          $char;
+        }
+    }gse;
+    $s;
+  } @ENV{qw(SH_FO SH_SO SH_EO SH_RO)};
   our $custom = length $ENV{SH_F};  # Without -F, split like perl -a does.
   our $fs = $custom ? qr/$ENV{SH_F}/ : qr/\s+/;
   our $ls = length $ENV{SH_S} ? qr/\A($ENV{SH_S})/ : undef;
@@ -146,7 +165,7 @@ my ($rec, $body, $pre, $post, $bad) = ($_, $_, "", "");
 # This is a per-record wrapper default, not a user override of the separator handling.
 {
   local $POutputSeparator::internal = 1;
-  $\ = $ENV{SH_RO} if $ENV{SH_HAS_RO} && length $\;  # Not for an unterminated final record.
+  $\ = $out_record if $ENV{SH_HAS_RO} && length $\;  # Not for an unterminated final record.
 }
 if ($ls) { $body =~ s/$ls// ? ($pre = $1) : ($bad = "has no left boundary") }
 if ($es && !$bad) { $body =~ s/$es// ? ($post = $1) : ($bad = "has no right boundary") }
@@ -161,9 +180,9 @@ if ($bad) {
   warn "shuffle: record $. $bad\n"; exit 1;
 }
 if ($ENV{SH_TRIM}) { s/\A\s+|\s+\z//g for @fld }
-my $j  = $ENV{SH_HAS_FO} ? $ENV{SH_FO} : ($body =~ /($fs)/ ? $1 : "");
-my $lo = $ENV{SH_HAS_SO} ? $ENV{SH_SO} : $pre;
-my $ro = $ENV{SH_HAS_EO} ? $ENV{SH_EO} : $post;
+my $j  = $ENV{SH_HAS_FO} ? $out_field : ($body =~ /($fs)/ ? $1 : "");
+my $lo = $ENV{SH_HAS_SO} ? $out_start : $pre;
+my $ro = $ENV{SH_HAS_EO} ? $out_end : $post;
 my @out = map {
   $_->[0] eq "s" ? $_->[1]
   : $_->[0] eq "f" ? $fld[$_->[1]]

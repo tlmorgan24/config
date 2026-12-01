@@ -698,12 +698,17 @@ _zsh_highlight_highlighter_rainbow_paint() {
   local -a fields stack  # stack: the positions of the brackets still open
   # For each position: whether it's in a string or comment, the style and text of the last entry
   # covering it (the one zle shows), and whether it's in a `${...}`.
-  local -a quoted last last_text parameter
+  local -a quoted last last_text parameter escaped
   # code_entries: how many entries are left of a word of code's own (see below)
   local -i i code_entries
   for entry in $_zsh_highlight__highlighter_main_cache; do  # Entries are "start end style ...".
     fields=(${(s: :)entry})
     style=${fields[3]%,} text=$BUFFER[fields[1]+1,fields[2]]
+    # An escaped bracket is ordinary text, even when its word is styled as an existing path or
+    # option. Use the shell parser's escape spans so doubled backslashes still behave correctly.
+    if [[ $style == $ZSH_HIGHLIGHT_STYLES[back-unquoted-argument] && $text == '\' ]]; then
+      escaped[fields[2]+1]=1
+    fi
     # The string that the shell code given to ff, fr, fl, fw, bf, br, bl or bw is in doesn't count,
     # as the code's own entries follow.
     if (( ! code_entries )); then
@@ -731,7 +736,7 @@ _zsh_highlight_highlighter_rainbow_paint() {
   for (( i = 1; i <= $#BUFFER; i++ )); do
     char=$BUFFER[i]
     [[ $char == [\(\)\[\]\{\}] ]] || continue
-    (( quoted[i] )) && continue
+    (( quoted[i] || escaped[i] )) && continue
     [[ $last[i] == $ZSH_HIGHLIGHT_STYLES[default] ]] && (( ! parameter[i] )) \
       && [[ $last_text[i] != ']' ]] && continue
     if [[ $char == [\(\[\{] ]]; then
@@ -1069,27 +1074,33 @@ _zsh_highlight_regex_command() {
       local -A long_regex=(
         record-sep R field-sep F start S end E bounds B
       )
+      local -A long_fixed=(
+        out-record-sep r out-field-sep f out-start s out-end e out-bounds b
+      )
       for (( i = 1; i <= $#values; i++ )); do
         value=$values[i]
         [[ $value == -* && $value != - && $value != -[0-9]* ]] || break
         [[ $value == -- ]] && { (( i++ )); break }
         if [[ $value == --* ]]; then
           option=${${value#--}%%=*}
-          if [[ -n $long_regex[$option] ]]; then
+          kind=
+          [[ -n $long_regex[$option] ]] && kind=slashed
+          [[ -n $long_fixed[$option] ]] && kind=fixed
+          if [[ -n $kind ]]; then
             if [[ $value == *=* ]]; then
-              found+=("$i $(( ${#option} + 4 )) slashed")
+              found+=("$i $(( ${#option} + 4 )) $kind")
             elif (( i < $#values )); then
-              (( i++ )); found+=("$i 1 slashed")
+              (( i++ )); found+=("$i 1 $kind")
             fi
-          elif [[ $value != *=* && $option == (out-record-sep|out-field-sep|out-start|out-end|out-bounds) ]]; then
-            (( i++ ))
           fi
           continue
         fi
         for (( k = 2; k <= $#value; k++ )); do
           case $value[k] in
             ([RrFfSsEeBb])
-              if (( k < $#value )); then found+=("$i $(( k + 1 )) slashed")
+              kind=slashed
+              [[ $value[k] == [rfseb] ]] && kind=fixed
+              if (( k < $#value )); then found+=("$i $(( k + 1 )) $kind")
               fi
               break ;;
             ([tpdx]) ;;
@@ -1207,6 +1218,10 @@ _zsh_highlight_regex_command() {
       (code) _zsh_highlight_regex_code $REPLY "$value" $positions ;;
       (sed) _zsh_highlight_regex_sed $REPLY "$value" $positions ;;
       (order) _zsh_highlight_regex_order "$value" $positions ;;
+      (fixed)
+        local s=$value
+        local -a pos=("${positions[@]}")
+        _zsh_highlight_output_escapes echo ;;  # Zsh printf %b uses echo's escape rules.
       (slashed)
         if [[ $value == /?*/ ]]; then
           _zsh_highlight_add_highlight $(( positions[1] - 1 )) $positions[1] perl-delimiter
