@@ -4,9 +4,8 @@
 # doesn't do this again). Done first, so nothing below runs twice. If cmdlog can't record, it starts
 # the shell anyway (unrecorded). To stop recording, delete ~/.local/bin/cmdlog.
 
-# For IPython shell integration, skip features that are specific to command history (IPython uses
-# its own) and terminal input (interactive programs are not supported).
-if [[ -z "$_CONFIG_IPYTHON_ZSH" ]]; then
+# For p/IPython shell workers, skip command history and terminal input features.
+if [[ -z "$_CONFIG_SHELL_WORKER" ]]; then
   # CMDLOG_SESSION is passed on to every program run from a recorded shell, including ones that open
   # new terminals (e.g. a VS Code window opened with `code .`), whose terminals would then skip
   # recording. So only trust it on the terminal it was set for, while the shell that set it is still
@@ -249,16 +248,15 @@ vim() {
 source "${${(%):-%x}:A:h}/.zsh/git.zsh"
 
 # Set fzf's options before zoxide initialises its terminal picker.
-if [[ -z "$_CONFIG_IPYTHON_ZSH" ]]; then
+if [[ -z "$_CONFIG_SHELL_WORKER" ]]; then
   source "${${(%):-%x}:A:h}/.zsh/fzf/config.zsh"
 fi
 
 export BAT_THEME="Catppuccin Mocha"
 eval "$(zoxide init zsh)"  # After `brew install zoxide`
 
-# For IPython shell integration, skip features that are specific to command history (IPython uses
-# its own) and terminal input (interactive programs are not supported).
-if [[ -z "$_CONFIG_IPYTHON_ZSH" ]]; then
+# For p/IPython shell workers, skip command history and terminal input features.
+if [[ -z "$_CONFIG_SHELL_WORKER" ]]; then
   source "${${(%):-%x}:A:h}/.zsh/browse.zsh"
   source "${${(%):-%x}:A:h}/.zsh/claude.zsh"
 

@@ -159,6 +159,8 @@ Note the `cp`/`mv`/`rm` protections only apply to commands the shell itself runs
 * `p` - alias for `perl -ane`, while still allowing extra flags to be passed without `-e` swallowing them. Also supports extra options/syntax:
   * `-R<sep>` option, where `<sep>` is a custom record separator, acting like the record counterpart of `-F` (separator is a regex pattern, just like `-F`). For fixed-string separators (i.e., where the regex can only represent one string), `$/` is set to this throughout, and normal Perl behaviour applies. Otherwise, `$/` changes per-record as the separator that ended the current record (`undef` outside the loop or for an unterminated final record), and explicitly assigning it reverts to usual Perl behaviour (becomes the separator that will end the next record, and is preserved until reassigned). Empty `-R ` slurps each file as one record (like `perl -0777`) and `$/` is `undef`.
   * `once(<range>)` latches a flip-flop operator after its first range, instead of allowing it to flip back on. E.g. `once(/START/ ... /END/)` is truthy from first record containing START to next record containing END (inclusive), and stays falsy thereafter even if START is seen again. Do not use two `once()`s in the same line of perl, as they would share state.
+  * Perl's usual backticks and `qx(...)` to run shell code are set up to run in one persistent zsh, which loads `.zshrc`, so can use my aliases, functions etc. They return stdout and display any stderr. Shell commands have empty stdin unless redirected, so they cannot consume p's record input. Interactive programs and background jobs are unsupported. 
+  * Set up to inherit scalar variables from the calling shell, including unexported ones, at startup as Perl strings. Shell assignments made during the session (e.g. `qx(price=25)`) do not change the Perl variables, and are applied to the calling shell on exit. Standard Perl assignments stay within Perl.
 * `shuffle [options] <new-order>` - rearrange/modify fields with a simpler syntax than awk/perl.
   * Use `-R<sep>` and `-F<sep>` for input record/field separator (regex), `-r<sep>` and `-f<sep>` for output separator (string, defaulting to what was matched by `-R` and `-F`). `-S<re>`/`-E<re>` to remove start/end record boundaries (regex) before processing, and `-s<str>`/`-e<str>` to add back at end (default to what was matched by `-S<re>`/`-E<re>`). `-t` trims whitespace from each field before processing. If a record doesn't have enough fields or doesn't match the boundary regex, error is thrown by default. Alternatively, `-p` prints it out unchanged or `d` drops it from the output.
   * `<new-order>` contains comma-separated entries, where each can be a 0-based integer field, ranges of fields `i-j`, field to exclude `-i`, all remaining fields `...`, or custom string `"s"`.
@@ -203,7 +205,7 @@ EOF
 
 `py` launches `ipython` with `from math import *; from statistics import *; from numpy import argmin, argmax, argsort, percentile` run automatically at startup.
 
-`ipython` (and `py`) inherits scalar variables from the calling shell, including unexported ones, as strings accessible through `$name` or `os.environ`. Shell assignments and deletions made during the session (for example, `!price=25` or `!unset price`) are applied to the calling shell on exit. Existing export attributes are preserved, and new variables are unexported. Ordinary Python assignments and direct `os.environ` changes stay within IPython.
+IPython is like regular python, with some useful additions like `!<shell code>` to execute shell code. `ipython` (and `py`) is set up to inherit scalar variables from the calling shell, including unexported ones, at startup as Python strings. Shell assignments made during the session (e.g. `!price=25`) do not change the Python variables, but Python can use `$name` to get the live shell values. Any updated shell values are applied to the calling shell on exit. Standard Python assignments stay within Python.
 
 `ipython` starts a Python REPL with a persistent zsh, configured by `.zsh/python/python.zsh`. It loads `.zshrc` once, skipping terminal setup. You can execute zsh commands by prefixing with `!`, use Python expressions in zsh by wrapping between `{}`, and use zsh variables in Python (treated as strings) by prefixing with `$`:
 
@@ -212,7 +214,7 @@ EOF
 float($price) * 1.09  # 27.25
 quantity = 3
 !echo {quantity * 2}  # 6: evaluate Python, then pass the result to zsh
-output = !ls          # Store output of command as string
+output = !ls          # Store stdout of command as string
 files = output.splitlines()
 len(files)
 ```
@@ -220,7 +222,7 @@ len(files)
 * Directory changes through shell commands, `%cd`, or `os.chdir` stay synchronised.
 * Ctrl+C cancels a shell command while retaining the session.
 * `_exit_code` holds the status of the last-executed shell command.
-* `!command` returns a single string merging stdout and stderr (waits until the command finishes). An empty result is `""`. Use `.splitlines()` when you want a list of lines.
+* `!command` returns stdout as a single string (waits until the command finishes). Stderr is displayed separately, or use `!command 2>&1` to include stderr in the string. An empty result is `""`. Use `.splitlines()` when you want a list of lines.
 * Commands have empty stdin unless they use a pipe or file redirect. Interactive programs (editors, fzf, password prompts) and background jobs are unsupported; use the normal terminal for those.
 
 ## Git

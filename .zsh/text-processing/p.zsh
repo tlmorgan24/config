@@ -31,6 +31,7 @@
 typeset -g _P_SEPARATOR_LIB="${${(%):-%x}:A:h}/record-separator.pl"
 typeset -g _P_INPUT_LIB="${${(%):-%x}:A:h}/p-input-separator.pl"
 typeset -g _P_OUTPUT_LIB="${${(%):-%x}:A:h}/p-output-separator.pl"
+typeset -g _P_SHELL_LIB="${${(%):-%x}:A:h}/p-shell.pl"
 typeset -g _P_PRELUDE='sub once($){my $r=shift;my $k=join ":",(caller)[1,2];our %ONCE;return "" if $ONCE{$k};$ONCE{$k}=1 if $r=~/E0$/;$r}'
 
 # Parses p's leading switches and then the code. Used by p and by perlify's translator for p. zsh is
@@ -63,9 +64,31 @@ _p_parse() {
   code=$1 files=("${@:2}")
 }
 
+source "${${(%):-%x}:A:h}/../shell-variables.zsh"
+
 p() {
+  setopt localoptions noallexport
+  local _p_status _p_state
+  _p_state=$(command mktemp -d "${TMPDIR:-/tmp}/config-p.XXXXXXXX") || return
+  {
+    (
+      _config_shell_export_scalars
+      export _CONFIG_P_CHANGES="$_p_state/changes"
+      _p_run "$@"
+    )
+    _p_status=$?
+    _config_shell_apply_changes "$_p_state/changes"
+    return $_p_status
+  } always {
+    command rm -f -- "$_p_state/changes" "$_p_state/changes.tmp"
+    command rmdir -- "$_p_state"
+  }
+}
+
+_p_run() {
   local -a args=() flags=() files=()
-  local prelude=$_P_PRELUDE
+  local -x P_SHELL_LIB=$_P_SHELL_LIB
+  local prelude='BEGIN { require $ENV{P_SHELL_LIB}; PZsh::install() }'$_P_PRELUDE
   local rs= has_rs=0 has_0=0 kind= fs= nl=0 inplace= ip=0 code
   _p_parse "$@"
   # From here on, `$1` is the code and the rest are the files, as before.

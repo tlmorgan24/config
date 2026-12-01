@@ -2,7 +2,7 @@
 # before the app quits. Only restore on the first shell in a new app process, and only if it starts
 # in home: new tabs/splits and launches into a non-home folder keep their given directory.
 () {
-  [[ -o interactive && -n "$TTY" && -z "$_CONFIG_IPYTHON_ZSH" \
+  [[ -o interactive && -n "$TTY" && -z "$_CONFIG_SHELL_WORKER" \
     && -z "$SSH_CONNECTION" && "$TERM_PROGRAM" != vscode ]] || return 0
   local terminal
   if [[ "$TERM_PROGRAM" == ghostty ]]; then

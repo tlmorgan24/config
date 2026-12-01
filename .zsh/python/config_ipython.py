@@ -1,7 +1,9 @@
 """IPython extension: a persistent, non-terminal zsh and $environment expressions."""
 
 import atexit
+import builtins
 import codecs
+import keyword
 import os
 from pathlib import Path
 import selectors
@@ -83,15 +85,13 @@ class ZshBridge:
         for key in tuple(env):
             if key.startswith("CMDLOG_"):
                 env.pop(key)
-        env.update(PS1="", PS2="", RPS1="", RPS2="", _CONFIG_IPYTHON_ZSH="1")
+        env.update(PS1="", PS2="", RPS1="", RPS2="", _CONFIG_SHELL_WORKER="1")
         rc_path = rc_path or os.environ.get("CONFIG_IPYTHON_RC", str(HERE.parent.parent / ".zshrc"))
         try:
             self.process = subprocess.Popen(
                 ["zsh", "-f", "+m", "-o", "nopromptcr", "-o", "nopromptsp",
                  "-o", "nozle", "-i"],
-                # Merge at the file descriptor level, before Python reads anything. A single
-                # pipe preserves write order without trying to reconstruct it from two streams.
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 pass_fds=(write_fd,), start_new_session=True, env=env, bufsize=0,
             )
         except BaseException:
@@ -100,7 +100,8 @@ class ZshBridge:
             raise
         finally:
             os.close(write_fd)
-        for stream, label in ((self.process.stdout, "output"), (read_fd, "control")):
+        for stream, label in ((self.process.stdout, "output"), (self.process.stderr, "error"),
+                              (read_fd, "control")):
             os.set_blocking(stream if isinstance(stream, int) else stream.fileno(), False)
             self.selector.register(stream, selectors.EVENT_READ, label)
         try:
@@ -110,7 +111,7 @@ class ZshBridge:
             # zsh creates some interactive defaults (such as WATCHFMT) after its first command.
             # Let that initialization finish before establishing the writeback baseline.
             self._have_snapshot = False
-            self._send("\\_ipy_snapshot 0\n")
+            self._send("\\_config_shell_snapshot 0\n")
             self._receive(capture=False, timeout=20)
         except BaseException:
             self.close()
@@ -141,7 +142,8 @@ class ZshBridge:
 
     def _receive(self, capture, timeout=None):
         output = []
-        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        decoders = {label: codecs.getincrementaldecoder("utf-8")("replace")
+                    for label in ("output", "error")}
         deadline = time.monotonic() + timeout if timeout else None
         response = None
         interrupted = False
@@ -159,12 +161,13 @@ class ZshBridge:
             if key.data == "control":
                 self._control.extend(chunk)
             else:
-                text = decoder.decode(chunk)
-                if capture:
+                text = decoders[key.data].decode(chunk)
+                if capture and key.data == "output":
                     output.append(text)
                 else:
-                    sys.stdout.write(text)
-                    sys.stdout.flush()
+                    stream = sys.stderr if key.data == "error" else sys.stdout
+                    stream.write(text)
+                    stream.flush()
 
         while response is None:
             try:
@@ -194,11 +197,14 @@ class ZshBridge:
                             break
                     except BlockingIOError:
                         break
-        tail = decoder.decode(b"", final=True)
-        if capture:
-            output.append(tail)
-        elif tail:
-            sys.stdout.write(tail)
+        for label, decoder in decoders.items():
+            tail = decoder.decode(b"", final=True)
+            if capture and label == "output":
+                output.append(tail)
+            elif tail:
+                stream = sys.stderr if label == "error" else sys.stdout
+                stream.write(tail)
+                stream.flush()
         status, self.directory, environment = response
         if self._have_snapshot and self.changes_path:
             # Compare worker snapshots, not os.environ: Python assignments and rc startup changes
@@ -231,13 +237,13 @@ class ZshBridge:
         self.sync_directory()
         # Separate input lines ensure the snapshot still runs after Ctrl+C aborts eval. Redirect
         # command stdin so `cat`, `read`, etc. cannot consume subsequent protocol instructions.
-        self._send(f"builtin eval {shlex.quote(command)} </dev/null\n\\_ipy_snapshot $?\n")
+        self._send(f"builtin eval {shlex.quote(command)} </dev/null\n\\_config_shell_snapshot $?\n")
         return self._receive(capture)
 
     def sync_directory(self):
         directory = os.getcwd()
         if directory != self.directory:
-            self._send(f"builtin cd -- {shlex.quote(directory)}\n\\_ipy_snapshot $?\n")
+            self._send(f"builtin cd -- {shlex.quote(directory)}\n\\_config_shell_snapshot $?\n")
             self._receive(capture=False)
 
     def getenv(self, name):
@@ -260,6 +266,7 @@ class ZshBridge:
                 os.killpg(self.process.pid, signal.SIGKILL)
                 self.process.wait()
             self.process.stdout.close()
+            self.process.stderr.close()
         os.close(self.control_fd)
         self.selector.close()
         atexit.unregister(self.close)
@@ -272,7 +279,18 @@ class ZshExtension:
         self.old_getoutput = ip.getoutput
         self.old_zsh = ip.user_ns.get("_zsh")
         self.had_zsh = "_zsh" in ip.user_ns
+        inherited = dict(os.environ)
         self.bridge = ZshBridge()
+        # Import once. Shell updates remain available through $name; subsequent
+        # Python assignments are independent. Keep existing names and builtins.
+        for name, value in inherited.items():
+            if (name.isidentifier() and not keyword.iskeyword(name)
+                    and name not in ("_", "_zsh", "_exit_code", "P_SHELL_LIB",
+                                     "CONFIG_IPYTHON_RC", "CONFIG_P_RC")
+                    and not name.startswith(("_ipy_", "_p_", "_P_", "_config_", "_CONFIG_"))
+                    and name not in ip.user_ns
+                    and not hasattr(builtins, name)):
+                ip.user_ns[name] = value
         self.terminal = None
         if hasattr(ip, "highlighting_style_overrides"):
             from ipython_terminal import TerminalConfig
@@ -300,7 +318,7 @@ class ZshExtension:
         return self.execute(command, depth=2)
 
     def getoutput(self, command, split=True, depth=0):
-        # Keep IPython's call signature, but always return the merged text unchanged.
+        # Keep IPython's call signature, but return stdout as one unchanged string.
         return self.execute(command, depth=depth + 2)
 
     def after_cell(self, result):

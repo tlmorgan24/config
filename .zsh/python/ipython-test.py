@@ -79,7 +79,8 @@ print -r -- 'shell changes OK'
     def test_both_launchers_inherit_scalars_without_exporting_in_parent(self):
         code = """
 import os
-assert $launcher_text == 'hello \\"world\\"\\nnext line'
+assert launcher_text == 'hello \\"world\\"\\nnext line'
+assert launcher_number == '42'
 assert os.environ['launcher_number'] == '42'
 assert $launcher_exported == 'already exported'
 assert 'launcher_array' not in os.environ
@@ -197,18 +198,22 @@ class BridgeTests(BridgeFixture):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             self.assertEqual(self.bridge.run("print out; print err >&2"), (0, ""))
-        self.assertEqual(out.getvalue(), "out\nerr\n")
-        self.assertEqual(err.getvalue(), "")
+        self.assertEqual(out.getvalue(), "out\n")
+        self.assertEqual(err.getvalue(), "err\n")
         self.assertEqual(self.bridge.run("false", True), (1, ""))
         self.assertEqual(self.bridge.run("print $?", True), (0, "1\n"))
         self.assertEqual(self.bridge.run("cat; print alive", True), (0, "alive\n"))
-        status, output = self.bridge.run("print -u2 error; false", True)
-        self.assertEqual((status, output), (1, "error\n"))
+        with contextlib.redirect_stderr(err):
+            status, output = self.bridge.run("print -u2 error; false", True)
+        self.assertEqual((status, output), (1, ""))
+        self.assertEqual(err.getvalue(), "err\nerror\n")
 
-    def test_merged_pipe_preserves_alternating_stdout_stderr_writes(self):
+    def test_separate_pipes_capture_only_stdout_without_blocking(self):
         code = "import os; [(os.write(1, b'out\\n'), os.write(2, b'err\\n')) for _ in range(5000)]"
         command = f"{shlex.quote(sys.executable)} -c {shlex.quote(code)}"
-        self.assertEqual(self.bridge.run(command, True), (0, "out\nerr\n" * 5000))
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(self.bridge.run(command, True), (0, "out\n" * 5000))
+        self.assertEqual(err.getvalue(), "err\n" * 5000)
 
     def test_output_streams_before_command_finishes(self):
         writes = []
@@ -275,7 +280,11 @@ class IPythonTests(BridgeFixture):
     def setUp(self):
         super().setUp()
         os.environ["CONFIG_IPYTHON_RC"] = str(self.rc)
+        os.environ["bridge_inherited"] = "original"
+        os.environ["str"] = "shell string"
+        os.environ["bridge_existing"] = "shell value"
         self.ip = InteractiveShell.instance(config=Config({"HistoryManager": {"hist_file": ":memory:"}}))
+        self.ip.user_ns["bridge_existing"] = "existing Python value"
         load_ipython_extension(self.ip)
         self.bridge = self.ip._config_zsh_extension.bridge
 
@@ -305,14 +314,35 @@ class IPythonTests(BridgeFixture):
         self.cell("other = !print -r -- {2 + 3}")
         self.assertEqual(self.ip.user_ns["other"], "5\n")
 
+    def test_shell_scalars_import_once_without_replacing_python_names(self):
+        self.assertEqual(self.ip.user_ns["bridge_inherited"], "original")
+        self.assertEqual(self.ip.user_ns["bridge_existing"], "existing Python value")
+        self.assertNotIn("str", self.ip.user_ns)
+        self.cell("bridge_inherited = 'Python value'")
+        self.cell("!bridge_inherited='shell value'")
+        self.assertEqual(self.ip.user_ns["bridge_inherited"], "Python value")
+        self.cell("live_value = $bridge_inherited")
+        self.assertEqual(self.ip.user_ns["live_value"], "shell value")
+        self.cell("%reload_ext config_ipython")
+        self.assertEqual(self.ip.user_ns["bridge_inherited"], "Python value")
+
+    def test_capture_displays_stderr_and_explicit_merge_is_available(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.cell("output = !print out; print err >&2")
+        self.assertEqual(self.ip.user_ns["output"], "out\n")
+        self.assertEqual(err.getvalue(), "err\n")
+        self.cell("merged = !{ print out; print err >&2; } 2>&1")
+        self.assertEqual(self.ip.user_ns["merged"], "out\nerr\n")
+
     def test_capture_preserves_text_and_trailing_newlines(self):
         for command, expected in (("printf 'first\\nsecond\\n\\n'", "first\nsecond\n\n"),
                                   ("printf unterminated", "unterminated"), (":", ""),
-                                  ("printf 'error\\n' >&2", "error\n"),
+                                  ("printf 'error\\n' >&2", ""),
                                   ("printf 'out\\n\\n'; printf 'err\\n\\n' >&2",
-                                   "out\n\nerr\n\n")):
+                                   "out\n\n")):
             with self.subTest(command=command):
-                self.cell(f"captured = !{command}")
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.cell(f"captured = !{command}")
                 self.assertIs(type(self.ip.user_ns["captured"]), str)
                 self.assertEqual(self.ip.user_ns["captured"], expected)
         self.assertEqual(self.ip.getoutput("printf 'value\\n\\n'", split=False), "value\n\n")
@@ -321,7 +351,7 @@ class IPythonTests(BridgeFixture):
         with contextlib.redirect_stdout(io.StringIO()):
             bare = self.cell("!print out; print err >&2; false").result
         self.cell("output = !print out; print err >&2; false")
-        self.assertEqual(bare, "out\nerr\n")
+        self.assertEqual(bare, "out\n")
         self.assertEqual(bare, self.ip.user_ns["output"])
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
@@ -331,7 +361,7 @@ class IPythonTests(BridgeFixture):
         self.ip.system_raise_on_error = True
         with self.assertRaises(subprocess.CalledProcessError) as caught:
             self.ip.getoutput("print out; print err >&2; false")
-        self.assertEqual(caught.exception.stdout, "out\nerr\n")
+        self.assertEqual(caught.exception.stdout, "out\n")
         self.assertIsNone(caught.exception.stderr)
 
     def test_multiline_dollars_and_literals(self):
@@ -484,11 +514,11 @@ ipython --simple-prompt --no-banner --no-confirm-exit --no-autoindent --colors=N
                 child.sendline("output = !printf captured_value; printf error_value >&2")
                 child.expect(prompt)
                 self.assertNotIn("Out[", child.before)
-                child.sendline("assert output == 'captured_valueerror_value'")
+                child.sendline("assert output == 'captured_value'")
                 child.expect(prompt)
                 self.assertNotIn("Error", child.before)
                 child.sendline("!printf captured_value; printf error_value >&2")
-                child.expect(r"Out\[\d+\]: captured_valueerror_value")
+                child.expect(r"Out\[\d+\]: captured_value")
                 child.expect(prompt)
                 child.sendline("!printf 'first\\nsecond\\n'")
                 child.expect(r"Out\[\d+\]: (?:\r?\n)?first\r?\nsecond")
