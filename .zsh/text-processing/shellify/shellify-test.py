@@ -9,8 +9,8 @@ import tempfile
 import unittest
 
 HERE = Path(__file__).resolve().parent
-SOURCE = '\n'.join('source ' + shlex.quote(str(HERE / name))
-                   for name in ('p.zsh', 'shuffle.zsh', 'shellify.zsh')) + '\n'
+SOURCE = '\n'.join('source ' + shlex.quote(str(HERE.parent / name))
+                   for name in ('p/p.zsh', 'shuffle/shuffle.zsh', 'shellify/shellify.zsh')) + '\n'
 
 
 def shell(code, data=b'', args=()):

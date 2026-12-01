@@ -25,7 +25,7 @@ shellify() (
   # Prepare fallback implementations. The translator emits them only when direct expansion
   # needs runtime arguments or an embedded shell context.
   text=
-  local core=$(<$_SHELLIFY_DIR/p-command.sh) lib content needle replacement
+  local core=$(<$_SHELLIFY_DIR/../p/p-command.sh) lib content needle replacement
   for lib in PRS_LIB PRS_INPUT_LIB PRS_OUTPUT_LIB; do
     case $lib in
       PRS_LIB) content=$(<$_P_SEPARATOR_LIB) ;;
@@ -51,7 +51,7 @@ shellify() (
   text+=$'_P_BACKTICKS_PRELUDE='"${(qq)content}"$'\n'
   runtime_p=$text
   text=
-  body=$(<$_SHELLIFY_DIR/shuffle.zsh)
+  body=$(<$_SHELLIFY_DIR/../shuffle/shuffle.zsh)
   body=${body/'shuffle() {'/'_shellify_shuffle() {'}
   text+=$'\n'$body$'\nshuffle() ( set +u; _shellify_shuffle "$@"; )\n'
   runtime_shuffle=$text

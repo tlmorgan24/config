@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 LIB = HERE / "record-separator.pl"
 SOURCE = "\n".join(
     "source " + shlex.quote(str(HERE / name))
-    for name in ("p.zsh", "loops.zsh", "shuffle.zsh", "shellify.zsh")
+    for name in ("p/p.zsh", "loops.zsh", "shuffle/shuffle.zsh", "shellify/shellify.zsh")
 ) + "\n"
 COMMAS = (",", "/,/", r"\,", r"\x2c", r"\x{2c}", r"\o{54}", r"\054",
           "[,]", "[,,]", "(?:,)", r"(?:[\x2c])")

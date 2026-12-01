@@ -1,6 +1,6 @@
 # Compile a statically known helper invocation; stdout is a standalone shell command.
-source "${${(%):-%x}:A:h}/p.zsh"
-source "${${(%):-%x}:A:h}/shuffle.zsh"
+source "${${(%):-%x}:A:h}/../p/p.zsh"
+source "${${(%):-%x}:A:h}/../shuffle/shuffle.zsh"
 
 _shellify_quote() {
   if [[ -n $1 && $1 != *[^a-zA-Z0-9_./:@%+,-]* ]]; then REPLY=$1

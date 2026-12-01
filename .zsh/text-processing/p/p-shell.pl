@@ -140,8 +140,8 @@ sub start {
     close $input;
     close $output;
     $requests->autoflush(1);
-    my $rc = $ENV{CONFIG_P_RC} // "$here/../../.zshrc";
-    send_command('source ' . quote_shell("$here/../shell-worker.zsh") . ' '
+    my $rc = $ENV{CONFIG_P_RC} // "$here/../../../.zshrc";
+    send_command('source ' . quote_shell("$here/../../shell-worker.zsh") . ' '
         . quote_shell($rc) . " $out\n");
     snapshot();
     # Interactive zsh initializes a few defaults after its first input command.

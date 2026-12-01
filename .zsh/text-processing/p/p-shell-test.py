@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 class ShellTests(unittest.TestCase):
@@ -24,7 +24,7 @@ greet() { print -r -- "hi $1"; }
                     'STARTUP_LOG': str(self.started)}
 
     def run_p(self, code, data=b'x\n', flags=(), setup='', files=()):
-        script = 'source .zsh/text-processing/p.zsh\n' + setup + '\np "$@"'
+        script = 'source .zsh/text-processing/p/p.zsh\n' + setup + '\np "$@"'
         return subprocess.run(['zsh', '-f', '-c', script, 'test', *flags, code, *files],
                               input=data, capture_output=True, cwd=ROOT, env=self.env, timeout=10)
 
@@ -95,7 +95,7 @@ die if exists $ENV{launcher_array} || exists $ENV{launcher_mapping} || exists $E
 $launcher_number='Perl'; scalar qx(launcher_number=shell);
 print "$launcher_number:", scalar qx(print -rn -- \$launcher_number)'''
         self.check(self.run_p(code, setup=setup, flags=('-Mstrict',)), b'Perl:shell')
-        script = 'source .zsh/text-processing/p.zsh; launcher_text=value; p \'print $launcher_text\'; [[ $parameters[launcher_text] != *export* ]]'
+        script = 'source .zsh/text-processing/p/p.zsh; launcher_text=value; p \'print $launcher_text\'; [[ $parameters[launcher_text] != *export* ]]'
         result = subprocess.run(['zsh', '-f', '-c', script], input=b'x\n',
                                 capture_output=True, cwd=ROOT, env=self.env, timeout=10)
         self.check(result, b'value')
@@ -121,7 +121,7 @@ $ENV{writeback_exported}='Perl environment';
 scalar qx(:);
 '''
         script = '''
-source .zsh/text-processing/p.zsh
+source .zsh/text-processing/p/p.zsh
 writeback_text=original
 integer writeback_number=42
 export writeback_exported=original
@@ -149,7 +149,7 @@ print -r -- 'writeback OK'
             for exit_code in (0, 7):
                 with self.subTest(flags=flags, exit_code=exit_code):
                     code = 'scalar qx(writeback_var=14); exit ' + str(exit_code)
-                    script = '''source .zsh/text-processing/p.zsh
+                    script = '''source .zsh/text-processing/p/p.zsh
 p "$@"
 _p_test_status=$?
 [[ $_p_test_status == $EXPECTED_STATUS && $writeback_var == 14 ]] || exit 1
@@ -163,7 +163,7 @@ _p_test_status=$?
     def test_startup_values_are_not_written_back(self):
         with self.rc.open('a') as rc:
             rc.write('\nwriteback_startup=changed\nwriteback_created_by_rc=yes\n')
-        script = '''source .zsh/text-processing/p.zsh
+        script = '''source .zsh/text-processing/p/p.zsh
 writeback_startup=original
 p 'scalar qx(:)'
 [[ $? == 0 && $writeback_startup == original && ! -v writeback_created_by_rc ]] || exit 1
@@ -173,7 +173,7 @@ p 'scalar qx(:)'
         self.check(result, b'')
 
     def test_pipeline_and_end_block_writeback(self):
-        script = '''source .zsh/text-processing/p.zsh
+        script = '''source .zsh/text-processing/p/p.zsh
 printf 'x\\n' | p 'END { scalar qx(writeback_var=14) }'
 [[ $? == 0 && $writeback_var == 14 ]] || exit 1
 '''
@@ -198,7 +198,7 @@ printf 'x\\n' | p 'END { scalar qx(writeback_var=14) }'
 
     def test_foreground_interrupt_does_not_leave_a_running_command(self):
         process = subprocess.Popen(
-            ['zsh', '-f', '-c', 'source .zsh/text-processing/p.zsh; p "$1"',
+            ['zsh', '-f', '-c', 'source .zsh/text-processing/p/p.zsh; p "$1"',
              'test', 'BEGIN { scalar qx(print -u2 ready; sleep 30) }'],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             cwd=ROOT, env=self.env, start_new_session=True)
