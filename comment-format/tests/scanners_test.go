@@ -106,36 +106,37 @@ func TestLexicalExclusions(t *testing.T) {
 	}
 }
 
+type commentStyle struct{ open, close string }
+
+// Share the syntax cases between formatter pipeline and prose-search compatibility tests.
+func commentStyles(name string) []commentStyle {
+	styles := []commentStyle{{"/*", "*/"}, {"/**", "*/"}}
+	switch name {
+	case "html":
+		return []commentStyle{{"<!--", "-->"}}
+	case "perl", "python", "shell":
+		return []commentStyle{{"#", ""}}
+	case "css":
+		return styles
+	case "sql", "postgres", "tsql":
+		return append(styles, commentStyle{"--", ""})
+	case "mysql":
+		return append(styles, commentStyle{"--", ""}, commentStyle{"#", ""})
+	}
+	styles = append(styles, commentStyle{"//", ""})
+	switch name {
+	case "c", "cpp", "java", "csharp", "rust":
+		styles = append(styles, commentStyle{"///", ""})
+	}
+	if name == "rust" {
+		styles = append(styles, commentStyle{"//!", ""}, commentStyle{"/*!", "*/"})
+	}
+	return styles
+}
+
 func TestCommentStylesAcrossPipelines(t *testing.T) {
-	for _, name := range []string{"c", "cpp", "java", "csharp", "rust", "kotlin", "css", "sql", "postgres", "mysql", "tsql", "html", "perl"} {
-		styles := []struct{ open, close string }{{"/*", "*/"}, {"/**", "*/"}}
-		if name == "html" {
-			styles = []struct{ open, close string }{{"<!--", "-->"}}
-		} else if name == "perl" {
-			styles = nil
-		}
-		if name != "css" && name != "html" {
-			prefix := "//"
-			if name == "perl" || name == "mysql" {
-				prefix = "#"
-			}
-			if name == "sql" || name == "postgres" || name == "tsql" {
-				prefix = "--"
-			}
-			styles = append(styles, struct{ open, close string }{prefix, ""})
-		}
-		if name == "rust" {
-			styles = append(
-				styles,
-				struct{ open, close string }{"///", ""},
-				struct{ open, close string }{"//!", ""},
-				struct{ open, close string }{"/*!", "*/"},
-			)
-		}
-		if name == "csharp" {
-			styles = append(styles, struct{ open, close string }{"///", ""})
-		}
-		for _, style := range styles {
+	for _, name := range languages.Names() {
+		for _, style := range commentStyles(name) {
 			for _, eol := range []string{"\n", "\r\n"} {
 				t.Run(name+"/"+style.open+"/"+eol, func(t *testing.T) {
 					input := style.open + " - " + prose

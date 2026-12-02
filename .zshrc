@@ -154,6 +154,7 @@ alias tac='gtac'
 # `-P` to always use PCRE (maximal regex features). Note fd does not support this, but still has
 # most features except backreferences & lookarounds.
 alias rg='rg -P'
+source "${${(%):-%x}:A:h}/.zsh/text-processing/rg/rg.zsh"
 
 source "${${(%):-%x}:A:h}/.zsh/filesystem.zsh"
 
