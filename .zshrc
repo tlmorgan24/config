@@ -151,9 +151,9 @@ alias grep='ggrep -P'
 alias find='gfind'  # But still prefer fd most of the time.
 alias tac='gtac'
 
-# `-P` to always use PCRE (maximal regex features). Note fd does not support this, but still has
-# most features except backreferences & lookarounds.
-alias rg='rg -P'
+# For rg, use the default regex engine where possible, and PCRE2 engine for features such as
+# backreferences and lookarounds. Note fd does not support PCRE2.
+alias rg='rg --engine=auto'
 source "${${(%):-%x}:A:h}/.zsh/text-processing/rg/rg.zsh"
 
 source "${${(%):-%x}:A:h}/.zsh/filesystem.zsh"
