@@ -359,6 +359,8 @@ class Translator:
         self.aliases, self.globals, self.suffixes, self.functions = {}, {}, {}, {}
         self.runtime_p = self.runtime_shuffle = self.original = ''
         self.field_wrappers = set()
+        self.search_wrappers = set()
+        self.search_engines = {}
         self.field_extract = ''
         self.field_engine = None
         self.native_calls = {}
@@ -374,6 +376,8 @@ class Translator:
             elif kind == 'K': self.field_extract = value
             elif kind == 'W':
                 self.field_wrappers.add(name)
+            elif kind == 'R':
+                self.search_wrappers.add(name)
         self.needed, self.context_sources = set(), []
         self.compiled = {}
         self.emits_context = False
@@ -630,6 +634,47 @@ class Translator:
         self.native_calls[marker] = word
         return marker
 
+    def search_engine(self, name):
+        if name not in self.search_engines:
+            path = (HERE.parent / 'rg/rg-prose.py' if name == 'rg'
+                    else HERE.parents[1] / 'fd/fd-invert.py')
+            spec = importlib.util.spec_from_file_location('shellify_' + name, path)
+            engine = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(engine)
+            self.search_engines[name] = engine, path.read_text()
+        return self.search_engines[name]
+
+    def compile_search_tool(self, name, words):
+        values = [literal(word) for word in words]
+        if any(value is None for value in values):
+            return None
+        if name == 'rg' and '--prose' not in values:
+            return self.native_call(name), 0
+        if name == 'fd' and not any(value == '--invert-match' or (
+                value.startswith('-') and not value.startswith('--') and 'v' in value)
+                for value in values):
+            return self.native_call(name), 0
+        engine, program = self.search_engine(name)
+        try:
+            if name == 'rg':
+                prose, fixed, options, patterns, operands = engine.parse(values)
+                if not prose:
+                    return self.native_call(name), 0
+                if all(kind == 'regexp' for kind, _ in patterns):
+                    for _, pattern in patterns:
+                        options.extend(('-e', engine.expand(pattern, fixed)))
+                    options.extend(('--no-fixed-strings', '--multiline', '--', *operands))
+                    return self.native_call(name) + ' ' + shlex.join(options), len(words)
+            else:
+                options, _ = engine.parse(values)
+                if not any(option == 'invert-match' for option, _ in options):
+                    return self.native_call(name), 0
+        except ValueError as error:
+            raise ValueError(f'{name}: {error}') from None
+        # Pattern files and inverse path sets require runtime data. Embed the existing
+        # implementation so exports use native rg/fd without configuration files.
+        return self.native_call('python3') + ' -c ' + shlex.quote(program), 0
+
     def remove_command_prefixes(self, tokens):
         for index in list(positions(tokens)):
             if literal(tokens[index].text) != 'command':
@@ -660,7 +705,7 @@ class Translator:
         tokens = self.remove_command_prefixes(self.expand_aliases(self.remove_command_prefixes(lex(source))))
         starts = list(positions(tokens))
         # A script may replace a wrapper itself; leave those calls to shell name resolution.
-        shadowed = {name for name in self.field_wrappers if re.search(
+        shadowed = {name for name in self.field_wrappers | self.search_wrappers if re.search(
             r'(?<![\w./-])(?:function\s+' + re.escape(name) + r'\b|'
             + re.escape(name) + r'\s*\(\s*\))', source)}
         for index in starts:
@@ -672,11 +717,15 @@ class Translator:
                         alias, body = definition.split('=', 1)
                         self.declared_names.add(alias)
                         tokens[j] = Token(shlex.quote(alias + '=' + self.transform(body)), 'compiled')
-            if name in ('p', 'shuffle') or (name in self.field_wrappers and name not in shadowed):
+            if name in ('p', 'shuffle') or (name in self.field_wrappers | self.search_wrappers and name not in shadowed):
                 args = self.arguments(tokens, index)
                 words = [tokens[j].text for j in args]
-                result = (self.compile_field_tool(name, words) if name in self.field_wrappers
-                          else self.compile_helper(name, words))
+                if name in self.search_wrappers:
+                    result = self.compile_search_tool(name, words)
+                elif name in self.field_wrappers:
+                    result = self.compile_field_tool(name, words)
+                else:
+                    result = self.compile_helper(name, words)
                 if result:
                     command, count = result
                     tokens[index] = Token(command, 'compiled')
@@ -718,6 +767,13 @@ class Translator:
                 if name in self.field_wrappers:
                     body = self.functions[name].replace(
                         'command python3 "$_FIELD_TOOLS_DIR/field-tools.py"', '_shellify_field_tool')
+                    definitions.append(f'{name}() {{\n{self.transform(body)}\n}}\n')
+                    continue
+                if name in self.search_wrappers:
+                    _, program = self.search_engine(name)
+                    path = ('"$_RG_PROSE_DIR/rg-prose.py"' if name == 'rg'
+                            else '"$HOME/.zsh/fd/fd-invert.py"')
+                    body = self.functions[name].replace(path, '-c ' + shlex.quote(program))
                     definitions.append(f'{name}() {{\n{self.transform(body)}\n}}\n')
                     continue
                 body = self.transform(self.functions[name])

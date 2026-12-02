@@ -21,6 +21,16 @@ def run(args, data=b'', cwd=None):
 
 
 class Prose(unittest.TestCase):
+    def test_prose_honours_regex_engine(self):
+        data = b'# keep\n# downloaded\n'
+        for engine in ('default', 'pcre2', 'auto'):
+            result = run(['--prose', '--engine=' + engine, 'keep downloaded'], data)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, data, b''))
+        result = run(['--prose', '--engine=default', r'(keep) \1'], b'keep keep\n')
+        self.assertEqual(result.returncode, 2)
+        result = run(['--prose', '--engine=auto', r'(keep) \1'], b'keep keep\n')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'keep keep\n', b''))
+
     def test_wrapped_comments_and_plain_prose(self):
         for prefix in ('#', '##', '//', '///', '//!', '--', ';', '%', '*', '>', ''):
             for newline in ('\n', '\r\n'):

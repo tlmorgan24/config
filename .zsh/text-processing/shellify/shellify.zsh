@@ -70,6 +70,8 @@ shellify() (
           printf '%s\0%s\0%s\0' W "$name" ''
         fi
       done
+      [[ $functions[rg] == *'$_RG_PROSE_DIR/rg-prose.py'* ]] && printf '%s\0%s\0%s\0' R rg ''
+      [[ $functions[fd] == *'$HOME/.zsh/fd/fd-invert.py'* ]] && printf '%s\0%s\0%s\0' R fd ''
       for name in ${(ok)aliases}; do printf '%s\0%s\0%s\0' A "$name" "$aliases[$name]"; done
       for name in ${(ok)galiases}; do printf '%s\0%s\0%s\0' G "$name" "$galiases[$name]"; done
       for name in ${(ok)saliases}; do printf '%s\0%s\0%s\0' L "$name" "$saliases[$name]"; done

@@ -2,6 +2,7 @@
 """Check exported pipelines against the original helpers in a clean Zsh process."""
 from pathlib import Path
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -12,6 +13,10 @@ HERE = Path(__file__).resolve().parent
 SOURCE = '\n'.join('source ' + shlex.quote(str(HERE.parent / name))
                    for name in ('p/p.zsh', 'shuffle/shuffle.zsh', 'field-tools/field-tools.zsh',
                                 'shellify/shellify.zsh')) + '\n'
+SEARCH_SETUP = ('source ' + shlex.quote(str(HERE.parent / 'rg/rg.zsh')) + '\n'
+                + re.search(r'^fd\(\) \{\n.*?^\}',
+                            (HERE.parents[2] / '.zsh/filesystem.zsh').read_text(),
+                            re.M | re.S).group() + '\n')
 
 
 def shell(code, data=b'', args=()):
@@ -20,6 +25,82 @@ def shell(code, data=b'', args=()):
 
 
 class Shellify(unittest.TestCase):
+    def test_search_wrappers_keep_native_calls(self):
+        for command in ('rg -n needle', 'fd -Ht f', 'rg -- --prose',
+                        'rg -e --prose', 'fd -E -v needle', 'fd -- -v'):
+            with self.subTest(command=command):
+                self.assertEqual(self.generate(command, SEARCH_SETUP), (command + '\n').encode())
+        self.assertEqual(self.generate('r needle', SEARCH_SETUP + "alias r='rg -i'"),
+                         b'rg -i needle\n')
+        self.assertEqual(self.generate('command rg --prose needle', SEARCH_SETUP),
+                         b'rg --prose needle\n')
+
+    def test_prose_search_exports(self):
+        data = b'# keep\n# downloaded\nother\n'
+        for command in ("rg --prose 'keep downloaded'", "rg --prose -F 'keep downloaded'",
+                        "rg --prose -e 'keep downloaded' -e other",
+                        "pattern='keep downloaded'; rg --prose \"$pattern\"",
+                        "opts=(--prose); rg \"${opts[@]}\" 'keep downloaded'",
+                        "printf 'keep downloaded\\n' > patterns; rg --prose -f patterns"):
+            with self.subTest(command=command):
+                script = self.generate(command, SEARCH_SETUP)
+                self.assertNotIn(b'_RG_PROSE_DIR', script)
+                self.assertNotIn(b'rg-prose.py', script)
+                actual = self.run_script(script, data)
+                expected = data if '-e other' in command else b'# keep\n# downloaded\n'
+                self.assertEqual((actual.returncode, actual.stdout, actual.stderr), (0, expected, b''))
+        script = self.generate("rg --prose 'keep downloaded'", SEARCH_SETUP)
+        self.assertTrue(script.startswith(b'rg '))
+        self.assertNotIn(b'python3', script)
+        self.assertNotIn(b'--prose', script)
+        self.assertNotIn(b'--pcre2', script)
+
+    def test_search_exports_honour_regex_engine(self):
+        for setup in (SEARCH_SETUP, SEARCH_SETUP + "alias rg='rg -P'\n"):
+            for command in ("rg --prose --engine=default 'keep downloaded'",
+                            "pattern='keep downloaded'; rg --prose --engine=default \"$pattern\"",
+                            "printf 'keep downloaded\\n' > patterns; rg --prose --engine=default -f patterns"):
+                with self.subTest(command=command, alias='alias rg' in setup):
+                    script = self.generate(command, setup)
+                    result = self.run_script(script, b'# keep\n# downloaded\n')
+                    self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                     (0, b'# keep\n# downloaded\n', b''))
+        script = self.generate("rg --prose 'keep downloaded'", SEARCH_SETUP + "alias rg='rg -P'\n")
+        self.assertTrue(script.startswith(b'rg -P '))
+        self.assertNotIn(b'--pcre2', script)
+
+    def test_inverse_fd_exports(self):
+        fixture = 'mkdir files; touch files/keep files/skip files/other; '
+        for command in ('fd -v keep files', 'fd -vtf keep files',
+                        'fd --invert-match keep files',
+                        'pattern=keep; fd -v "$pattern" files',
+                        'opts=(-v); fd "${opts[@]}" keep files'):
+            with self.subTest(command=command):
+                script = self.generate(fixture + command + ' | sort', SEARCH_SETUP)
+                self.assertNotIn(b'$HOME', script)
+                self.assertNotIn(b'fd-invert.py', script)
+                actual = self.run_script(script)
+                self.assertEqual((actual.returncode, actual.stdout, actual.stderr),
+                                 (0, b'files/other\nfiles/skip\n', b''))
+
+    def test_search_wrapper_fallbacks_and_overrides(self):
+        for name in ('rg', 'fd'):
+            script = self.generate(f'{name}() {{ printf custom; }}; {name} --prose', SEARCH_SETUP)
+            result = self.run_script(script)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'custom', b''))
+        with tempfile.TemporaryDirectory() as directory:
+            python = Path(directory) / 'python3'
+            python.write_text('#!/bin/sh\nexit 99\n')
+            python.chmod(0o755)
+            for command, args, data, expected in (
+                ('rg', ['keep'], b'keep\nskip\n', b'keep\n'),
+                ('fd', ['keep', 'files'], b'', b'files/keep\n'),
+            ):
+                script = self.generate('mkdir files; touch files/keep; PATH="$1:$PATH"; shift; '
+                                       + command + ' "$@"', SEARCH_SETUP)
+                result = self.run_script(script, data, [directory, *args])
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+
     def test_field_wrappers(self):
         for command in ('sort --fields=1 -F: -n', 'field=1; sort --fields="$field" -F:',
                         'uniq --fields=0 -F:', 'uniq --global --fields=0 -F:', 'uniq --global -c',

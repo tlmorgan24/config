@@ -144,7 +144,7 @@ def main(args):
             files.append(file)
             options.extend(('-f', f'/dev/fd/{file.fileno()}'))
     # Prose searches require regexes and multiline input even when -F was requested.
-    os.execvp('rg', ['rg', *options, '--no-fixed-strings', '--multiline', '--pcre2',
+    os.execvp('rg', ['rg', *options, '--no-fixed-strings', '--multiline',
                      '--', *operands])
 
 
