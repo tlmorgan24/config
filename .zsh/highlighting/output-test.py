@@ -34,7 +34,7 @@ class OutputHighlighting(unittest.TestCase):
     def test_shuffle_output_strings(self):
         cases = []
         for short, long in [('r', 'out-record-sep'), ('f', 'out-field-sep'),
-                            ('s', 'out-start'), ('e', 'out-end'), ('b', 'out-bounds')]:
+                            ('a', 'out-start'), ('z', 'out-end'), ('b', 'out-bounds')]:
             for value, expected in [
                 ('.*(a)+', [GREEN] * 6),
                 (r'\n', [PINK] * 2),
@@ -75,6 +75,15 @@ class OutputHighlighting(unittest.TestCase):
             ('shuffle \'join("",0,)\'', ')', [ERROR]),
             ('shuffle -f: input.txt', 'input.txt', [ERROR] * 9),
         ], 'shuffle() { :; }\n')
+
+    def test_field_tools(self):
+        number, operator, punctuation = 'fg=#f9e2af', 'fg=#89dceb', 'fg=#9399b2'
+        self.check_cases([
+            ("sort --fields='1,-1' -F: -n", '1,-1', [number, punctuation, operator, number]),
+            ("uniq --global -F: --fields '0--2'", '0--2', [number, operator, operator, number]),
+            ("sort --fields=0 -tA'.*'", '.*', [PINK, operator]),
+            ("uniq --fields=0 --end='.*'", '.*', [PINK, operator]),
+        ], 'sort() { :; }\nuniq() { :; }\n')
 
     def test_runtime_escape_rules(self):
         # Check the semantic differences that the colouring relies on, against the actual builtin

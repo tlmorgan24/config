@@ -31,32 +31,32 @@
 #   `-f<sep>, --out-field-sep=<sep>`   output field separator (default: the first match of `-F` in
 #                                      the record. Unlike for records there is no "current match",
 #                                      as fields can be skipped and reordered).
-#   `-S<re>, --start=<re>`             regex that each record starts with, removed before splitting.
-#   `-E<re>, --end=<re>`               regex that each record ends with, removed before splitting.
-#   `-B<re>, --bounds=<re>`            shorthand for `-S<re>` `-E<re>`.
-#   `-s<str>, --out-start=<str>`       start to prepend to each output record (default: whatever
-#                                      `-S` matched).
-#   `-e<str>, --out-end=<str>`         end to append to each output record (default: whatever `-E`
+#   `-A<re>, --start=<re>`             regex that each record starts with, removed before splitting.
+#   `-Z<re>, --end=<re>`               regex that each record ends with, removed before splitting.
+#   `-B<re>, --bounds=<re>`            shorthand for `-A<re>` `-Z<re>`.
+#   `-a<str>, --out-start=<str>`       start to prepend to each output record (default: whatever
+#                                      `-A` matched).
+#   `-z<str>, --out-end=<str>`         end to append to each output record (default: whatever `-Z`
 #                                      matched).
-#   `-b<str>, --out-bounds=<str>`      shorthand for `-s<str>` `-e<str>`.
+#   `-b<str>, --out-bounds=<str>`      shorthand for `-a<str>` `-z<str>`.
 #   `-t, --trim`                       strip leading and trailing whitespace from every field before
 #                                      processing.
 #   `-p, --print`                      print records that are malformed (a missing boundary, or too
 #                                      few fields) unchanged.
-#   `-d, --drop`                       drop such records.
-#   `-x, --error`                      stop with an error on such records (the default).
+#   `-x, --skip`                       skip such records.
+#   `-e, --error`                      stop with an error on such records (the default).
 #
-# E.g.: `shuffle -tB'\|' -F'\|' -f' | ' -s'| ' -e' |' '!0,1-2,"hi",...' file.txt` turns `|a|b|c |
+# E.g.: `shuffle -tB'\|' -F'\|' -f' | ' -a'| ' -z' |' '!0,1-2,"hi",...' file.txt` turns `|a|b|c |
 # d|` into `| b | c | hi | d |`.
 #
 # My regex highlighter (in syntax-highlighting.zsh) parses the arguments of this function too, to
-# colour the regexes given to `-R`, `-F`, `-S`, `-E` and `-B` and the `<new-order>`, so update it to
+# colour the regexes given to `-R`, `-F`, `-A`, `-Z` and `-B` and the `<new-order>`, so update it to
 # match if they change. Shared with shellify. Assigns caller locals: mode, trim, code, rs, files,
 # and SH_* settings. The exporter uses this parser too.
 _shuffle_prepare() {
-  local o_R= o_r= o_F= o_f= o_S= o_s= o_E= o_e= o_B= o_b=
-  local has_R=0 has_r=0 has_F=0 has_f=0 has_S=0 has_s=0 has_E=0 has_e=0 has_B=0 has_b=0
-  local valued=RrFfSsEeBb arg name c bundle val hasval
+  local o_R= o_r= o_F= o_f= o_A= o_a= o_Z= o_z= o_B= o_b=
+  local has_R=0 has_r=0 has_F=0 has_f=0 has_A=0 has_a=0 has_Z=0 has_z=0 has_B=0 has_b=0
+  local valued=RrFfAaZzBb arg name c bundle val hasval
   # Options end at the first argument that isn't one: a lone `-`, or something like `-0,1-2` (an
   # order, not an option).
   while [[ $1 == -* && $1 != - && $1 != -[0-9]* ]]; do
@@ -68,9 +68,9 @@ _shuffle_prepare() {
       case $name in
         record-sep) c=R ;; out-record-sep) c=r ;;
         field-sep) c=F ;; out-field-sep) c=f ;;
-        start) c=S ;; out-start) c=s ;; end) c=E ;; out-end) c=e ;;
+        start) c=A ;; out-start) c=a ;; end) c=Z ;; out-end) c=z ;;
         bounds) c=B ;; out-bounds) c=b ;;
-        trim) c=t ;; print) c=p ;; drop) c=d ;; error) c=x ;; *) c= ;;
+        trim) c=t ;; print) c=p ;; skip) c=x ;; error) c=e ;; *) c= ;;
       esac
       [[ -n $c ]] || { echo "shuffle: unknown option --$name" >&2; return 2; }
       if [[ $valued == *$c* ]]; then
@@ -92,10 +92,10 @@ _shuffle_prepare() {
       case $c in
         t) trim=1 ;;
         p) mode=print ;;
-        d) mode=drop ;;
-        x) mode=error ;;
+        x) mode=skip ;;
+        e) mode=error ;;
         # The value is the rest of the bundle, as in perl and p.
-        [RrFfSsEeBb])
+        [RrFfAaZzBb])
           printf -v "o_$c" '%s' "$bundle"
           printf -v "has_$c" '%s' 1
           bundle= ;;
@@ -110,15 +110,15 @@ _shuffle_prepare() {
   fi
 
   if (( has_B )); then
-    (( has_S )) || { o_S=$o_B; has_S=1; }
-    (( has_E )) || { o_E=$o_B; has_E=1; }
+    (( has_A )) || { o_A=$o_B; has_A=1; }
+    (( has_Z )) || { o_Z=$o_B; has_Z=1; }
   fi
   if (( has_b )); then
-    (( has_s )) || { o_s=$o_b; has_s=1; }
-    (( has_e )) || { o_e=$o_b; has_e=1; }
+    (( has_a )) || { o_a=$o_b; has_a=1; }
+    (( has_z )) || { o_z=$o_b; has_z=1; }
   fi
   # Input regexes may be written `/like this/`. (`-R` is unwrapped by p itself.)
-  for k in F S E; do
+  for k in F A Z; do
     eval 'v=$o_'"$k"
     [[ $v == /*/ && ${#v} -ge 2 ]] && printf -v "o_$k" '%s' "${v:1:${#v}-2}"
   done
@@ -126,9 +126,9 @@ _shuffle_prepare() {
     { echo "shuffle: -F separator can't be empty" >&2; return 2; }
 
   SH_ORDER=$order SH_MODE=$mode SH_TRIM=$trim
-  SH_F=$o_F SH_S=$o_S SH_E=$o_E
-  SH_FO=$o_f SH_SO=$o_s SH_EO=$o_e SH_RO=$o_r
-  SH_HAS_FO=$has_f SH_HAS_SO=$has_s SH_HAS_EO=$has_e SH_HAS_RO=$has_r
+  SH_F=$o_F SH_S=$o_A SH_E=$o_Z
+  SH_FO=$o_f SH_SO=$o_a SH_EO=$o_z SH_RO=$o_r
+  SH_HAS_FO=$has_f SH_HAS_SO=$has_a SH_HAS_EO=$has_z SH_HAS_RO=$has_r
 
   # p `-l` strips each record's separator from `$_` and puts the exact matched one back on every
   # print, via `$\` . Fixed separators (including escaped spellings) use Perl's native reader.
@@ -244,8 +244,8 @@ unless ($bad) {
   $bad = "has " . @fld . " fields, needs at least " . $needed if @fld < $needed;
 }
 if ($bad) {
-  if    ($ENV{SH_MODE} eq "print") { print $rec; next }
-  elsif ($ENV{SH_MODE} eq "drop")  { next }
+  if    ($ENV{SH_MODE} eq "print") { shuffle_emit(undef, $rec, $rec); next }
+  elsif ($ENV{SH_MODE} eq "skip")  { next }
   warn "shuffle: record $. $bad\n"; exit 1;
 }
 if ($ENV{SH_TRIM}) { s/\A\s+|\s+\z//g for @fld }
@@ -255,8 +255,12 @@ my $ro = $ENV{SH_HAS_EO} ? $out_end : $post;
 my %used;
 my $resolved = shuffle_resolve(\@items, scalar @fld, \%used);
 my @out = shuffle_render($resolved, \@fld, \%used);
-print $lo, join($j, @out), $ro;
+shuffle_emit(\@out, $rec, $lo . join($j, @out) . $ro);
 '
+  # Consumers may supply an emitter while sharing all field parsing and validation.
+  local emitter='print $_[2];'
+  (( ${+_shuffle_emit} )) && emitter=$_shuffle_emit
+  code=$'sub shuffle_emit {\n'"$emitter"$'\n}\n'"$code"
   rs=$'\n'
   (( has_R )) && rs=$o_R
   files=("$@")

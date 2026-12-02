@@ -21,7 +21,7 @@ shellify() (
   local dest=${1:--} original name body text
   if (( $# == 2 )); then original=$2; else original=$(command cat) || return; fi
   [[ -n ${original//[[:space:]]/} ]] || { _shellify_error "empty command"; return 1; }
-  local runtime_p runtime_shuffle
+  local runtime_p runtime_shuffle runtime_fields field_python
   # Prepare fallback implementations. The translator emits them only when direct expansion
   # needs runtime arguments or an embedded shell context.
   text=
@@ -55,9 +55,22 @@ shellify() (
   body=${body/'shuffle() {'/'_shellify_shuffle() {'}
   text+=$'\n'$body$'\nshuffle() ( set +u; _shellify_shuffle "$@"; )\n'
   runtime_shuffle=$text
+  # Field wrappers need their Python engine and the same portable field extractor in exports.
+  field_python=$(<$_SHELLIFY_DIR/../field-tools/field-tools.py)
+  runtime_fields=$(<$_SHELLIFY_DIR/../field-tools/extract.zsh)
+  needle='source "${${(%):-%x}:A:h}/../p/p.zsh"'
+  runtime_fields=${runtime_fields//"$needle"/}
+  needle='source "${${(%):-%x}:A:h}/../shuffle/shuffle.zsh"'
+  runtime_fields=${runtime_fields//"$needle"/}
   text=$(
     {
       printf '%s\0%s\0%s\0' S '' "$original" P '' "$runtime_p" H '' "$runtime_shuffle"
+      printf '%s\0%s\0%s\0' K '' "$runtime_fields"
+      for name in sort uniq; do
+        if [[ $functions[$name] == *'$_FIELD_TOOLS_DIR/field-tools.py'* ]]; then
+          printf '%s\0%s\0%s\0' W "$name" "$field_python"
+        fi
+      done
       for name in ${(ok)aliases}; do printf '%s\0%s\0%s\0' A "$name" "$aliases[$name]"; done
       for name in ${(ok)galiases}; do printf '%s\0%s\0%s\0' G "$name" "$galiases[$name]"; done
       for name in ${(ok)saliases}; do printf '%s\0%s\0%s\0' L "$name" "$saliases[$name]"; done

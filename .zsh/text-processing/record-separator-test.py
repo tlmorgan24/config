@@ -195,14 +195,14 @@ class Separators(unittest.TestCase):
             (r'-f\\n', b'b\\na\nd\\nc'),
             ('-f.*(a)+', b'b.*(a)+a\nd.*(a)+c'),
             (r'-f\d', b'b\\da\nd\\dc'),
-            (r'-s\n', b'\nb a\n\nd c'),
-            (r'-e\n', b'b a\n\nd c\n'),
+            (r'-a\n', b'\nb a\n\nd c'),
+            (r'-z\n', b'b a\n\nd c\n'),
             (r'-b\n', b'\nb a\n\n\nd c\n'),
             (r'-b\\n', b'\\nb a\\n\n\\nd c\\n'),
             (r'-r\t', b'b a\td c'),
         ]
-        names = {'f': 'out-field-sep', 'r': 'out-record-sep', 's': 'out-start',
-                 'e': 'out-end', 'b': 'out-bounds'}
+        names = {'f': 'out-field-sep', 'r': 'out-record-sep', 'a': 'out-start',
+                 'z': 'out-end', 'b': 'out-bounds'}
         for option, expected in probes:
             for args in ([option], ['-t' + option[1:]],
                          ['--' + names[option[1]] + '=' + option[2:]],

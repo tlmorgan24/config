@@ -357,6 +357,8 @@ class Translator:
     def __init__(self, records):
         self.aliases, self.globals, self.suffixes, self.functions = {}, {}, {}, {}
         self.runtime_p = self.runtime_shuffle = self.original = ''
+        self.field_wrappers = set()
+        self.field_python = self.field_extract = ''
         for kind, name, value in records:
             if kind == 'A': self.aliases[name] = value
             elif kind == 'G': self.globals[name] = value
@@ -365,6 +367,10 @@ class Translator:
             elif kind == 'P': self.runtime_p = value
             elif kind == 'H': self.runtime_shuffle = value
             elif kind == 'S': self.original = value
+            elif kind == 'K': self.field_extract = value
+            elif kind == 'W':
+                self.field_wrappers.add(name)
+                self.field_python = value
         self.needed, self.context_sources = set(), []
         self.compiled = {}
         self.emits_context = False
@@ -611,8 +617,19 @@ class Translator:
             for name in sorted(pending):
                 included.add(name)
                 if name in ('p', 'shuffle'): continue
+                if name in self.field_wrappers:
+                    body = self.functions[name].replace(
+                        'command python3 "$_FIELD_TOOLS_DIR/field-tools.py"', '_shellify_field_tool')
+                    definitions.append(f'{name}() {{\n{body}\n}}\n')
+                    continue
                 body = self.transform(self.functions[name])
                 definitions.append(f'{name}() {{\n{body}\n}}\n')
+        if included & self.field_wrappers:
+            extractor = self.runtime_p + self.runtime_shuffle + '\n' + self.field_extract
+            engine = self.field_python.replace('HERE = Path(__file__).resolve().parent\n', '')
+            engine = engine.replace('EXTRACT_COMMAND = ["zsh", "-f", str(HERE / "extract.zsh")]',
+                                    'EXTRACT_COMMAND = ' + repr(['zsh', '-f', '-c', extractor, 'field-tools']))
+            definitions.insert(0, '_shellify_field_tool() { command python3 -c ' + shlex.quote(engine) + ' "$@"; }\n')
         parts = []
         if main.startswith('#!'):
             header, _, main = main.partition('\n')

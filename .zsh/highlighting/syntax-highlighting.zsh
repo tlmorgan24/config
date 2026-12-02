@@ -755,7 +755,7 @@ _zsh_highlight_highlighter_rainbow_paint() {
 # _zsh_highlight_regex_pattern): GNU grep with `-P` or `-E`, rg, fd, GNU sed with `-E`, perl, p and
 # shuffle, plus fr, br, ff and bf from .zsh/text-processing/loops.zsh. That's the pattern arguments
 # of grep, rg and fd (and ff and bf, which pass them to fd), the `-F` field separators of perl, p
-# and shuffle, and the `-R` record separators of p, fr and br. Shuffle's `-S`, `-E` and `-B`
+# and shuffle, and the `-R` record separators of p, fr and br. Shuffle's `-A`, `-Z` and `-B`
 # record-boundary regexes are also coloured. The code given to perl and p, and the scripts given to
 # sed, are coloured as a whole, with their regexes among them, and so is the `<new-order>` given to
 # shuffle (see _zsh_highlight_regex_order). What a command is, and so which regexes it takes, is
@@ -910,7 +910,7 @@ _zsh_highlight_regex_command() {
   # of an alias)
   local -a values starts ends found reply positions fields
   local -i i k
-  _zsh_highlight_command_args '(grep|ggrep|rg|fd|fdfind|ff|bf|perl|p|shuffle|fr|br|sed|gsed)' \
+  _zsh_highlight_command_args '(grep|ggrep|rg|fd|fdfind|ff|bf|perl|p|shuffle|sort|uniq|fr|br|sed|gsed)' \
     "$@" || return
   # Which program it is, by its name, but for grep and sed, by whether it's GNU's (whose regexes
   # these follow), as ggrep and gsed are on macOS (where grep and sed are BSD's), and grep and sed
@@ -1066,23 +1066,48 @@ _zsh_highlight_regex_command() {
         done
       done
       found+=("$i 1 code") ;;
-    (shuffle)
+    (shuffle|sort|uniq)
       (( $+functions[$name] )) || return
       # As shuffle parses them: options, then the order (which may start with a dash followed by a
       # digit, as no option does), then files. Short options take the rest of their bundle (possibly
       # empty), while long options take either `--name=value` or the next argument.
       local -A long_regex=(
-        record-sep R field-sep F start S end E bounds B
+        record-sep R field-sep F start A end Z bounds B
       )
       local -A long_fixed=(
-        out-record-sep r out-field-sep f out-start s out-end e out-bounds b
+        out-record-sep r out-field-sep f out-start a out-end z out-bounds b
       )
+      local -i field_wrapper=0 field_selection=0
+      local native_valued= native_long=
+      if [[ $tool != shuffle ]]; then
+        field_wrapper=1
+        long_fixed=()
+        if [[ $tool == sort ]]; then
+          native_valued=kSTo
+          native_long=' key buffer-size temporary-directory output sort batch-size parallel compress-program random-source files0-from field-separator '
+        else
+          native_valued=fsw
+          native_long=' skip-fields skip-chars check-chars '
+        fi
+      fi
       for (( i = 1; i <= $#values; i++ )); do
         value=$values[i]
-        [[ $value == -* && $value != - && $value != -[0-9]* ]] || break
+        if [[ $value != -* || $value == - || $value == -[0-9]* ]]; then
+          (( field_wrapper )) && continue
+          break
+        fi
         [[ $value == -- ]] && { (( i++ )); break }
         if [[ $value == --* ]]; then
           option=${${value#--}%%=*}
+          if (( field_wrapper )) && [[ $option == fields ]]; then
+            field_selection=1
+            if [[ $value == *=* ]]; then
+              found+=("$i 10 order")
+            elif (( i < $#values )); then
+              (( i++ )); found+=("$i 1 order")
+            fi
+            continue
+          fi
           kind=
           [[ -n $long_regex[$option] ]] && kind=slashed
           [[ -n $long_fixed[$option] ]] && kind=fixed
@@ -1092,23 +1117,36 @@ _zsh_highlight_regex_command() {
             elif (( i < $#values )); then
               (( i++ )); found+=("$i 1 $kind")
             fi
+          elif (( field_wrapper )) && [[ $value != *=* && $native_long == *" $option "* ]]; then
+            (( i++ ))
           fi
           continue
         fi
         for (( k = 2; k <= $#value; k++ )); do
+          if (( field_wrapper )) && [[ $native_valued == *$value[k]* ]]; then
+            (( k == $#value )) && (( i++ ))
+            break
+          fi
           case $value[k] in
-            ([RrFfSsEeBb])
+            ([RrFfAaZzBb])
+              if (( field_wrapper )) && [[ $value[k] == [rfazb] ]]; then
+                continue
+              fi
               kind=slashed
-              [[ $value[k] == [rfseb] ]] && kind=fixed
+              [[ $value[k] == [rfazb] ]] && kind=fixed
               if (( k < $#value )); then found+=("$i $(( k + 1 )) $kind")
               fi
               break ;;
-            ([tpdx]) ;;
-            (*) break ;;
+            ([tpxe]) ;;
+            (*) (( field_wrapper )) || break ;;
           esac
         done
       done
-      (( i <= $#values )) && found+=("$i 1 order") ;;
+      if (( field_wrapper )); then
+        (( field_selection )) || found=()
+      else
+        (( i <= $#values )) && found+=("$i 1 order")
+      fi ;;
     # `fr <separator> <code>`, and br alike (the code is the shell's)
     (fr|br) (( $+functions[$name] )) && found=("1 1 slashed") ;;
     (fd|ff|bf)

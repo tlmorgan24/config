@@ -104,7 +104,7 @@ class Shuffle(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(b'needs at least', result.stderr)
                 self.check_shuffle(['-p', order], b'a b\n', b'a b\n')
-                self.check_shuffle(['-d', order], b'a b\n', b'')
+                self.check_shuffle(['-x', order], b'a b\n', b'')
 
     def test_bad_orders(self):
         for order in ('0,', '0---2', '0,,1', 'join("",)', 'join(0,1)',
@@ -115,6 +115,21 @@ class Shuffle(unittest.TestCase):
                 result = shell(shlex.join(['shuffle', order]), b'a b\n')
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(b'bad <new-order>', result.stderr)
+
+    def test_boundary_and_malformed_options(self):
+        for args in (['-A<', '-Z>', '-a[', '-z]'],
+                     ['--start=<', '--end=>', '--out-start=[', '--out-end=]']):
+            self.check_shuffle([*args, '1,0'], b'<a b>\n', b'[b a]\n')
+        self.check_shuffle(['--skip', '1'], b'a\na b\n', b'b\n')
+        self.check_shuffle(['-x', '1'], b'a\na b\n', b'b\n')
+        for option in ('-e', '--error'):
+            result = shell(shlex.join(['shuffle', option, '1']), b'a\n')
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(b'needs at least', result.stderr)
+        for option in ('-S<', '-E>', '-s[', '-d', '--drop'):
+            result = shell(shlex.join(['shuffle', option, '0']), b'a\n')
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b'unknown option', result.stderr)
 
 
 if __name__ == '__main__':

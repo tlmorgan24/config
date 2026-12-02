@@ -160,6 +160,7 @@ source "${${(%):-%x}:A:h}/.zsh/filesystem.zsh"
 # Load command definitions before shellify, which shares their parsers and code builders.
 source "${${(%):-%x}:A:h}/.zsh/text-processing/p/p.zsh"
 source "${${(%):-%x}:A:h}/.zsh/text-processing/shuffle/shuffle.zsh"
+source "${${(%):-%x}:A:h}/.zsh/text-processing/field-tools/field-tools.zsh"
 source "${${(%):-%x}:A:h}/.zsh/text-processing/shellify/shellify.zsh"
 
 source "${${(%):-%x}:A:h}/.zsh/text-processing/loops.zsh"

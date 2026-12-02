@@ -10,7 +10,8 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 SOURCE = '\n'.join('source ' + shlex.quote(str(HERE.parent / name))
-                   for name in ('p/p.zsh', 'shuffle/shuffle.zsh', 'shellify/shellify.zsh')) + '\n'
+                   for name in ('p/p.zsh', 'shuffle/shuffle.zsh', 'field-tools/field-tools.zsh',
+                                'shellify/shellify.zsh')) + '\n'
 
 
 def shell(code, data=b'', args=()):
@@ -19,6 +20,22 @@ def shell(code, data=b'', args=()):
 
 
 class Shellify(unittest.TestCase):
+    def test_field_wrappers(self):
+        for command in ('sort --fields=1 -F: -n', 'field=1; sort --fields="$field" -F:',
+                        'uniq --fields=0 -F:', 'uniq --global --fields=0 -F:', 'uniq --global -c',
+                        'uniq -g', 'uniq -igc --fields=0 -F:'):
+            with self.subTest(command=command):
+                self.parity(command, b'b:2\na:10\na:10\nb:2\n')
+
+    def test_exported_native_calls_do_not_start_python(self):
+        with tempfile.TemporaryDirectory() as directory:
+            python = Path(directory) / 'python3'
+            python.write_text('#!/bin/sh\nexit 99\n')
+            python.chmod(0o755)
+            script = self.generate('PATH="$1:$PATH"; sort -n | uniq')
+            result = self.run_script(script, b'2\n1\n2\n', [directory])
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'1\n2\n', b''))
+
     def generate(self, pipeline, setup=''):
         result = shell(setup + '\nshellify - "$1"', args=[pipeline])
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -63,7 +80,7 @@ class Shellify(unittest.TestCase):
             r"""p -R"\s+" 'print uc'""",
             "shuffle 1,0",
             "shuffle -p 0,5,...",
-            "shuffle -d 0,5,...",
+            "shuffle -x 0,5,...",
             "shuffle -R',+' -F: -f/ -r';' 1,0",
             "shuffle -tF, -f: -b'[]' '1,0,\"quoted\\\"text\",...'",
             "shuffle -p 1,0 | p -l 'print qq{$.: $_}'",
