@@ -35,35 +35,73 @@ mkcd() {
   mkdir -p "$1" && cd "$1"
 }
 
-# Snapshot the current directory under ~/backups, mirroring its parent path within home.
+# Snapshot files/directories under ~/backups, mirroring their parent paths within home. With no
+# paths, snapshot the current directory. Use -- for paths beginning with -. bak -x command [args
+# ...] runs in ~/backups with this shell's functions and aliases; pass command arguments separately,
+# just as when running the command directly.
 bak() {
-  (( $# == 0 )) || { print -u2 -r -- 'usage: bak'; return 1 }
-  local source_dir="${PWD:A}" home_dir="${HOME:A}"
-  local backup_root="${HOME}/backups"
-  backup_root="${backup_root:A}"
-  if [[ "$source_dir" != "$home_dir"/* ]]; then
-    print -u2 -r -- 'bak: run from a directory inside your home directory'
+  if [[ "$1" == -x ]]; then
+    shift
+    (( $# )) || { print -u2 -r -- 'usage: bak -x command [args ...]'; return 1 }
+    (
+      builtin cd -- "$HOME/backups" || return
+      # Reparse quoted words so aliases expand, while arguments remain literal.
+      eval "${(q)1} ${(j: :)${(@qq)@[2,-1]}}"
+    )
+    return $?
+  fi
+  if [[ "$1" == -- ]]; then
+    shift
+  elif [[ "$1" == -* ]]; then
+    print -u2 -r -- 'usage: bak [--] [path ...] | bak -x command [args ...]'
     return 1
   fi
-  if [[ "$source_dir" == "$backup_root" || "$source_dir" == "$backup_root"/* \
-    || "$backup_root" == "$source_dir"/* ]]; then
+  (( $# )) || set -- "$PWD"
+  local source_path stamp result=0
+  stamp=$(command date +%y-%m-%d_%H-%M-%S) || return
+  for source_path in "$@"; do
+    _bak_snapshot "$source_path" "$stamp" || result=1
+  done
+  return $result
+}
+
+_bak_snapshot() {
+  local source_path="${1:A}" stamp="$2" home_dir="${HOME:A}"
+  local backup_root="${HOME}/backups"
+  backup_root="${backup_root:A}"
+  if [[ ! -f "$source_path" && ! -d "$source_path" ]]; then
+    print -u2 -r -- "bak: not a regular file or directory: $1"
+    return 1
+  fi
+  if [[ "$source_path" != "$home_dir"/* ]]; then
+    print -u2 -r -- "bak: path must be inside your home directory: $1"
+    return 1
+  fi
+  if [[ "$source_path" == "$backup_root" || "$source_path" == "$backup_root"/* \
+    || "$backup_root" == "$source_path"/* ]]; then
     print -u2 -r -- 'bak: cannot copy the backups directory or copy a directory into itself'
     return 1
   fi
-  local relative="${source_dir#"$home_dir"/}" stamp
-  stamp=$(command date +%y-%m-%d_%H-%M-%S) || return
+  local relative="${source_path#"$home_dir"/}"
   local parent="$backup_root/${relative:h}"
   # Resolve existing symlinks in the mirrored parent too, before creating anything.
   parent="${parent:A}"
-  if [[ "$parent" == "$source_dir" || "$parent" == "$source_dir"/* ]]; then
-    print -u2 -r -- 'bak: destination would be inside the current directory'
+  if [[ "$parent" == "$source_path" || "$parent" == "$source_path"/* ]]; then
+    print -u2 -r -- "bak: destination would be inside the source: $1"
     return 1
   fi
-  local destination="$parent/${stamp}_${source_dir:t}"
+  local destination="$parent/${stamp}_${source_path:t}"
   command mkdir -p -- "$parent" || return
   # Reserve the name atomically: even two calls in the same second cannot merge snapshots.
-  command mkdir -- "$destination" || return
-  if command cp -a -- "$source_dir/." "$destination/"; then
+  local copy_source="$source_path" copy_destination="$destination"
+  if [[ -d "$source_path" ]]; then
+    command mkdir -- "$destination" || return
+    copy_source="$source_path/."
+    copy_destination="$destination/"
+  else
+    ( setopt noclobber; : > "$destination" ) || return
+  fi
+  if command cp -a -- "$copy_source" "$copy_destination"; then
     print -r -- "$destination"
   else
     print -u2 -r -- "bak: copy failed; partial snapshot remains at $destination"
