@@ -27,6 +27,202 @@ class Shellify(unittest.TestCase):
             with self.subTest(command=command):
                 self.parity(command, b'b:2\na:10\na:10\nb:2\n')
 
+    def test_direct_field_tool_expansion(self):
+        self.assertEqual(self.generate('sort -n | uniq'), b'sort -n | uniq\n')
+        self.assertEqual(self.generate('sort -n -- "$@"'), b'sort -n -- "$@"\n')
+        for command in ('sort --fields=1 -F: -n', 'uniq --fields=0 -F:', 'uniq -gc'):
+            with self.subTest(command=command):
+                script = self.generate(command)
+                self.assertIn(b'python3 -c ', script)
+                for fallback in (b'_shellify_field_tool', b'def parse(', b'def tokens(',
+                                 b'_shuffle_prepare', b'EXTRACT_COMMAND', b'\nsort()', b'\nuniq()'):
+                    self.assertNotIn(fallback, script)
+        script = self.generate('uniq -g')
+        self.assertNotIn(b'def sorted_records(', script)
+        self.assertNotIn(b'def adjacent_unique_records(', script)
+
+    def test_dynamic_field_tools_keep_runtime_fallback(self):
+        for command in ('field=1; sort --fields="$field" -F:',
+                        'opts=(-g -c); uniq "${opts[@]}"',
+                        'sort -n; field=0; sort --fields="$field"'):
+            with self.subTest(command=command):
+                script = self.generate(command)
+                self.assertIn(b'_shellify_field_tool()', script)
+                self.parity(command, b'b:2\na:10\na:10\nb:2\n')
+
+    def test_exports_omit_command_prefixes(self):
+        for command in ('sort -n | uniq', 'sort --fields=0', 'uniq -g',
+                        'field=0; sort --fields="$field"', 'opts=(-g); uniq "${opts[@]}"',
+                        'code="print uc"; p "$code"', 'order=...; shuffle "$order"'):
+            with self.subTest(command=command):
+                script = self.generate(command)
+                for tool in ('sort', 'uniq', 'python3', 'perl', 'printf', 'cat'):
+                    self.assertNotIn(('command ' + tool).encode(), script)
+        self.assertEqual(self.generate('command sort -n | command -- uniq'), b'sort -n | uniq\n')
+        script = self.generate('plain', "alias plain='command printf plain'")
+        self.assertEqual(script, b'printf plain\n')
+        script = self.generate('wrapped hi', 'wrapped() { command printf "%s" "$1"; }')
+        self.assertNotIn(b'command printf', script)
+        result = self.run_script(script)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'hi', b''))
+
+    def test_native_calls_do_not_recurse_into_bundled_functions(self):
+        script = self.generate('sort', 'sort() { command sort -r "$@"; }')
+        self.assertIn(b'env sort', script)
+        self.assertNotIn(b'command sort', script)
+        result = self.run_script(script, b'a\nb\n')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'b\na\n', b''))
+        script = self.generate('field=0; sort --fields="$field"; sort -n')
+        self.assertIn(b'env sort -n', script)
+        self.assertNotIn(b'command sort', script)
+        result = self.run_script(script, b'b\na\n')
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'a\nb\n', b''))
+        for command in ('printf() { printf shadow; }\ncommand printf native',
+                        "alias printf='printf shadow'\ncommand printf native"):
+            result = self.run_script(self.generate(command))
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'native', b''))
+
+    def test_command_words_in_data_and_redirections(self):
+        command = 'printf "%s" "command sort __SHELLIFY_NATIVE_0__"'
+        self.assertEqual(self.generate(command), (command + '\n').encode())
+        result = self.run_script(self.generate('command > out printf hi; cat out'))
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'hi', b''))
+        self.assertEqual(self.generate('command --'), b':\n')
+
+    def test_script_defined_field_tools_override_wrappers(self):
+        for command in ('sort() { printf custom; }; sort --fields=0',
+                        'function uniq { printf custom; }; uniq -g'):
+            with self.subTest(command=command):
+                result = self.run_script(self.generate(command))
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'custom', b''))
+
+    def test_static_field_tool_behaviour(self):
+        cases = [
+            ('sort --fields=1 -F:', b'z:2\na:10\ny:2\n'),
+            ('sort --fields=1 -F: -nrs', b'z:2\na:10\ny:2\n'),
+            ('sort --fields=1 -F: -nu', b'z:2\na:10\ny:2\n'),
+            ('sort --fields=0 -g -s', b'1e2\n3e1\n-2e3\n'),
+            ('sort --fields=0 -h -s', b'2M\n10K\n1G\n'),
+            ('sort --fields=0 -V -s', b'v10\nv2\nv1\n'),
+            ('sort --fields=0 -M -s', b'Dec\nJan\nJun\n'),
+            ('sort --fields=0 -df', b'B!\na?\nA.\n'),
+            ('sort --fields=0 -b', b' z\nb\n a\n'),
+            ('sort --fields="1,0" -F:', b'b:a\na:b\na:a\n'),
+            ('sort --fields="..." -F:', b'a:\na\na:b\n'),
+            ('sort --fields=1 -F: -p', b'b:2\ninvalid\na:1\n'),
+            ('sort --fields=1 -F: -x', b'b:2\ninvalid\na:1\n'),
+            ('sort --fields=1 -F: -e', b'b:2\ninvalid\na:1\n'),
+            (r'sort --fields=0 -tB"\|" -F"\|"', b'| b | 2 |\n|a|1|\n'),
+            ('sort --fields=1 -F: -R",+"', b'b:2,,a:1,'),
+            ('sort --fields=1 -F: -z', b'b:2\0a:1\0'),
+            ('sort --fields=0', b'b\0x\na\0y\n'),
+            ('sort --fields=1 -F:', b'b:2\na:1'),
+            ('sort --fields=0 -C', b'b\na\n'),
+            ('sort --fields=0 -c', b'a\nb\n'),
+            ('sort --fields=0 -cu', b'a\na\n'),
+            ('uniq --fields=\'join("",0,1)\' -F:', b'a:bc\nab:c\n'),
+            ('uniq --fields=0 -F: -R",+"', b'a:1,,a:2,b:3'),
+            ('uniq --fields=1 -F: -p', b'a:x\ninvalid\nb:x\n'),
+            ('uniq -g -f1', b'a x\nb y\nc x\n'),
+            ('uniq -g -s1', b'ax\nby\ncx\n'),
+            ('uniq -g', b'\xff\n\xfe\n\xff\n'),
+        ]
+        for flags in ('', '-c', '-d', '-u', '-i', '-D', '-Dprepend', '-Dseparate'):
+            cases.append(('uniq --fields=0 -F: ' + flags, b'a:1\na:2\nb:3\nb:4\nc:5\n'))
+        for flags in ('', '-c', '-d', '-u', '-D'):
+            cases.append(('uniq --fields=0 -F: -g ' + flags, b'a:1\nb:2\na:3\nb:4\nc:5\n'))
+        for command, data in cases:
+            with self.subTest(command=command):
+                script = self.generate(command)
+                self.assertNotIn(b'_shellify_field_tool', script)
+                expected = shell(command, data)
+                actual = self.run_script(script, data)
+                self.assertEqual((actual.returncode, actual.stdout, actual.stderr),
+                                 (expected.returncode, expected.stdout, expected.stderr))
+
+    def test_field_tool_runtime_filenames(self):
+        with tempfile.TemporaryDirectory() as directory:
+            a, b, out = [Path(directory) / name for name in ('a', 'b', 'out')]
+            a.write_bytes(b'b:2\na:1\na:1\n')
+            b.write_bytes(b'c:0\n')
+            cases = [('sort --fields=1 -F: -- "$@"', [str(a), str(b)], b'c:0\na:1\na:1\nb:2\n'),
+                     ('uniq -g -- "$1"', [str(a)], b'b:2\na:1\n'),
+                     ('uniq --fields=0 -F: -- "$1" "$2"', [str(a), str(out)], b'')]
+            for command, args, expected in cases:
+                with self.subTest(command=command):
+                    script = self.generate(command)
+                    self.assertNotIn(b'_shellify_field_tool', script)
+                    result = self.run_script(script, args=args)
+                    self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+            self.assertEqual(out.read_bytes(), b'b:2\na:1\n')
+            command = shlex.join(['sort', '--fields=1', '-F:', '-n', '-s', '-S64K',
+                                  '-T', directory, '-o', str(out), '--', str(a), str(b)])
+            script = self.generate(command)
+            self.assertNotIn(b'_shellify_field_tool', script)
+            result = self.run_script(script)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'', b''))
+            self.assertEqual(out.read_bytes(), b'c:0\na:1\na:1\nb:2\n')
+            script = self.generate('uniq -g -- "$@"')
+            result = self.run_script(script, args=[str(a), str(b), str(out)])
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b'expected at most', result.stderr)
+            dash = Path(directory) / '-g'
+            dash.write_bytes(b'b:2\na:1\n')
+            for options in ('', '-R",+"'):
+                command = 'cd "$1"; sort --fields=1 -F: ' + options + ' -- -g'
+                script = self.generate(command)
+                result = self.run_script(script, args=[directory])
+                expected = b'a:1\nb:2\n' if not options else b'b:2\na:1\n'
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+                direct = shell(command, args=[directory])
+                self.assertEqual((direct.returncode, direct.stdout, direct.stderr), (0, expected, b''))
+            script = self.generate('uniq --fields=0 -F: -- "$1" "$1"')
+            result = self.run_script(script, args=[str(a)])
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'', b''))
+            self.assertEqual(a.read_bytes(), b'b:2\na:1\n')
+            # `--` used as an option operand does not protect a subsequent unknown option.
+            script = self.generate('sort -o -- "$@"')
+            self.assertIn(b'_shellify_field_tool()', script)
+
+    def test_field_exports_in_substitutions_and_perl(self):
+        cases = [
+            (r'''print qx(printf 'b:2\na:1\n' | sort --fields=1 -F:)''', b'a:1\nb:2\n'),
+            (r'''my $field=1; print qx(printf 'b:2\na:1\n' | sort --fields=$field -F:)''', b'a:1\nb:2\n'),
+            (r'''print qx(printf 'a\nb\na\n' | uniq -g)''', b'a\nb\n'),
+        ]
+        for code, expected in cases:
+            with self.subTest(code=code):
+                result = self.run_script(self.generate(shlex.join(['p', code])), b'x\n')
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+        self.parity('printf "%s" "$(printf \'b:2\\na:1\\n\' | sort --fields=1 -F:)"', b'')
+
+    def test_dynamic_field_arguments_are_not_evaluated_during_export(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / 'marker'
+            command = 'sort --fields="$(touch ' + shlex.quote(str(marker)) + '; printf 0)"'
+            script = self.generate(command)
+            self.assertFalse(marker.exists())
+            result = self.run_script(script, b'b\na\n')
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'a\nb\n', b''))
+            self.assertTrue(marker.exists())
+
+    def test_static_field_exports_without_zsh_or_repository(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for tool in ('python3', 'perl', 'sort', 'sh'):
+                (Path(directory) / tool).symlink_to(shutil.which(tool))
+            env = {**os.environ, 'PATH': directory, 'LC_ALL': 'C'}
+            for command, data, expected in (
+                ('sort --fields=1 -F: -n', b'a:10\nb:2\n', b'b:2\na:10\n'),
+                ('uniq --fields=0 -F:', b'a:1\na:2\nb:3\n', b'a:1\nb:3\n'),
+                ('uniq -gc', b'a\nb\na\n', b'   2 a\n   1 b\n'),
+            ):
+                script = self.generate(command)
+                for interpreter in ('sh', 'bash', 'zsh'):
+                    with self.subTest(command=command, interpreter=interpreter):
+                        result = subprocess.run([shutil.which(interpreter), '-c', script],
+                                                input=data, capture_output=True, cwd=directory, env=env)
+                        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
+
     def test_exported_native_calls_do_not_start_python(self):
         with tempfile.TemporaryDirectory() as directory:
             python = Path(directory) / 'python3'
@@ -35,6 +231,14 @@ class Shellify(unittest.TestCase):
             script = self.generate('PATH="$1:$PATH"; sort -n | uniq')
             result = self.run_script(script, b'2\n1\n2\n', [directory])
             self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'1\n2\n', b''))
+            for command, args, data, expected in (
+                ('sort', ['-n'], b'2\n1\n', b'1\n2\n'),
+                ('uniq', ['-d'], b'a\na\nb\n', b'a\n'),
+            ):
+                script = self.generate('PATH="$1:$PATH"; shift; ' + command + ' "$@"')
+                self.assertNotIn(('command ' + command).encode(), script)
+                result = self.run_script(script, data, [directory, *args])
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b''))
 
     def generate(self, pipeline, setup=''):
         result = shell(setup + '\nshellify - "$1"', args=[pipeline])

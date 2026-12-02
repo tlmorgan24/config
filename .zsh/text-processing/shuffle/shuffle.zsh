@@ -266,6 +266,24 @@ shuffle_emit(\@out, $rec, $lo . join($j, @out) . $ro);
   files=("$@")
 }
 
+# Build the byte-safe field transport used by sort/uniq and their standalone exports.
+_shuffle_prepare_keys() {
+  local label=$1
+  shift
+  local _shuffle_emit='
+  my $sep = $\ // "";
+  local $POutputSeparator::internal = 1;
+  local $\;
+  require JSON::PP;
+  print JSON::PP::encode_json([
+    defined($_[0]) ? [map { unpack("H*", $_) } @{$_[0]}] : undef,
+    unpack("H*", $_[1]), unpack("H*", $sep)
+  ]), "\n";
+'
+  _shuffle_prepare "$@" || return
+  code=$'BEGIN { $| = 1 }\n'${code//shuffle:/$label:}
+}
+
 # p provides record reading, including regex `-R` support for the interactive function.
 shuffle() {
   local mode=error trim=0 code rs

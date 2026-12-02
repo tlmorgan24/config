@@ -188,7 +188,7 @@ Limitations of `ff`/`fr`/`fl`/`fw`/`bf`/`br`/`bl`/`bw`:
 
 #### Shellify
 
-`shellify [-f] [destination]` reads shell source from stdin and exports standalone shell source, where my custom aliases and functions used in the code are integrated so it can run without depending on my config. Omit the destination (or use `-`) to print the converted script; `-f` allows overwriting a file. You can also pass the source as a second argument after the destination. Use `"$@"` wherever the script should accept runtime arguments.
+`shellify [-f] [destination]` reads shell source from stdin and exports standalone shell source, where my custom aliases and functions used in the code are integrated so it can run without depending on my config. Omit the destination (or use `-`) to print the converted script; `-f` allows overwriting a file. You can also pass the source as a second argument after the destination. Use `"$@"` wherever the script should accept runtime arguments. If running the exported script myself, I should use a fresh shell without my custom configuration, e.g. `zsh -f transform.sh` (because otherwise my custom wrappers of standard commands would interfere).
 
 ```zsh
 # Converting:
@@ -196,16 +196,14 @@ shellify transform.sh <<'EOF'
 rg 'error' "$@" | p -l 'print uc' | shuffle 1,0
 EOF
 # Running the outputted script:
-zsh transform.sh log.txt  # Or bash, if the source is compatible.
+zsh -f transform.sh log.txt  # Or bash, if the source is compatible.
 ```
 
 All aliases and certain supported functions are converted directly within the output code, while the rest get their definitions pasted above the output code as a fallback (within those definitions, calls to other, supported functions may still be converted in-place).
 
-Currently supported functions: `p` and `shuffle`, except for dynamic calls such as `p "$code"` or `shuffle "$order"`. Inside exported `p` code, ordinary backticks and `qx(...)` keep Perl's native execution. Commands needing helper definitions or richer shell syntax use a fresh instance of the interpreter executing the generated script. This works recursively, including commands that call `p` again. Unlike interactive `p`, separate backtick calls do not share shell state.
+Currently supported functions: `p`, `shuffle`, `sort` and `uniq`, except for dynamic calls such as `p "$code"` or `shuffle "$order"`. Inside exported `p` code, ordinary backticks and `qx(...)` keep Perl's native execution. Commands needing helper definitions or richer shell syntax use a fresh instance of the interpreter executing the generated script. This works recursively, including commands that call `p` again. Unlike interactive `p`, separate backtick calls do not share shell state.
 
-The `sort` and `uniq` wrappers are bundled with their Python engine and portable field reader, including dynamic field selections and `uniq --global`. Exported wrapper calls require Python 3 and Zsh.
-
-No shebang is added; an existing input shebang is preserved. Choose an interpreter compatible with the exported source. The outputted script still depends on whatever external tools the original code used (e.g. `rg`, `fd`, etc).
+The outputted script still depends on whatever external tools the original code used (e.g. `rg`, `fd`, etc).
 
 ## Python
 

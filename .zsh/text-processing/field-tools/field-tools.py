@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from contextlib import ExitStack, closing, nullcontext
+import ast
 import ctypes
 import itertools
 import json
@@ -244,6 +245,10 @@ def extract(opts):
     files = opts.files if opts.name == "sort" else opts.files[:1]
     command = [*EXTRACT_COMMAND, opts.name, *opts.shared,
                "--", opts.fields, *files]
+    return extracted_records(command)
+
+
+def extracted_records(command):
     process = subprocess.Popen(command, stdout=subprocess.PIPE, start_new_session=True)
     try:
         for line in process.stdout:
@@ -565,13 +570,11 @@ def write_records(opts, records, default_sep):
                 shutil.copyfileobj(output, destination)
 
 
-def main():
-    name, *args = sys.argv[1:]
+def run(opts, source, operation):
+    """Execute a parsed operation; standalone exports use this same runtime."""
     try:
-        opts = parse(name, args)
-        if opts.fields is None and not opts.global_:
-            signal.signal(signal.SIGPIPE, signal.SIG_DFL)
-            os.execv(shutil.which(name), [name, *opts.native])
+        if opts.name == "uniq" and len(opts.files) > 2:
+            raise UsageError("expected at most an input file and an output file")
         default_sep = [None]
 
         def observed(source):
@@ -580,14 +583,9 @@ def main():
                     default_sep[0] = record.sep
                 yield record
 
-        with closing(extract(opts) if opts.fields is not None else whole_records(opts)) as source:
+        with closing(source):
             records = observed(source)
-            if name == "sort":
-                output = sorted_records(opts, records)
-            elif opts.global_:
-                output = global_unique_records(opts, records)
-            else:
-                output = adjacent_unique_records(opts, records)
+            output = operation(opts, records)
             with closing(output):
                 if opts.check:
                     for _ in output:
@@ -598,8 +596,90 @@ def main():
     except BrokenPipeError:
         os._exit(128 + signal.SIGPIPE)
     except (UsageError, OSError, locale.Error, sqlite3.Error) as error:
+        print(f"{opts.name}: {error}", file=sys.stderr)
+        raise SystemExit(2) from None
+
+
+def operation_for(opts):
+    if opts.name == "sort":
+        return sorted_records
+    return global_unique_records if opts.global_ else adjacent_unique_records
+
+
+def export_program(opts, reader=None):
+    """Emit only the runtime definitions needed by one statically parsed operation.
+
+    Dependencies come from Python's syntax tree, so exports share the implementation without
+    rewriting its source text or carrying the command-line parser and unrelated operations.
+    The caller supplies a compiled field reader, followed by input filenames at runtime.
+    """
+    operation = operation_for(opts).__name__
+    if opts.fields is None:
+        source = "whole_records(opts)"
+        roots = {"Options", "run", operation, "whole_records"}
+    else:
+        if reader is None:
+            raise ValueError("field exports need a compiled reader")
+        files = "opts.files" if opts.name == "sort" else "opts.files[:1]"
+        source = f"extracted_records({reader!r} + {files})"
+        roots = {"Options", "run", operation, "extracted_records"}
+    return (export_definitions(roots) + f"\nopts = {opts!r}\nopts.files.extend(sys.argv[1:])\n"
+            + f"run(opts, {source}, {operation})\n")
+
+
+def export_runtime(extract_command):
+    """Emit the complete CLI runtime for calls whose options are only known at runtime."""
+    return export_definitions({"main"}, {"EXTRACT_COMMAND": extract_command}) + "\nmain()\n"
+
+
+def export_definitions(roots, constants=None):
+    """Select complete definitions and their dependencies, preserving their source order."""
+    text = Path(__file__).read_text()
+    nodes = ast.parse(text).body
+
+    def bindings(node):
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            return {node.name}
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            return {alias.asname or alias.name.split('.')[0] for alias in node.names}
+        if isinstance(node, ast.Assign):
+            return {target.id for target in node.targets if isinstance(target, ast.Name)}
+        return set()
+
+    constants = constants or {}
+    overrides = {name: ast.parse(f"{name} = {value!r}").body[0] for name, value in constants.items()}
+    definitions = {name: overrides.get(name, node) for node in nodes for name in bindings(node)}
+    needed, pending = set(), list(roots)
+    while pending:
+        name = pending.pop()
+        if name in needed or name not in definitions:
+            continue
+        needed.add(name)
+        pending.extend(item.id for item in ast.walk(definitions[name])
+                       if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Load))
+    parts = ["from __future__ import annotations"]
+    lines = text.splitlines()
+    for node in nodes:
+        names = bindings(node) & needed
+        if names:
+            name = next(iter(names))
+            start = min([node.lineno, *(item.lineno for item in getattr(node, "decorator_list", []))])
+            parts.append(f"{name} = {constants[name]!r}" if name in constants
+                         else "\n".join(lines[start - 1:node.end_lineno]))
+    return "\n\n".join(parts) + "\n"
+
+
+def main():
+    name, *args = sys.argv[1:]
+    try:
+        opts = parse(name, args)
+        if opts.fields is None and not opts.global_:
+            signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+            os.execv(shutil.which(name), [name, *opts.native])
+    except (UsageError, OSError) as error:
         print(f"{name}: {error}", file=sys.stderr)
         raise SystemExit(2) from None
+    run(opts, extract(opts) if opts.fields is not None else whole_records(opts), operation_for(opts))
 
 
 if __name__ == "__main__":

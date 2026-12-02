@@ -53,13 +53,15 @@ local _p_portable=1 _p_executor=_shellify_capture
 local -a settings_names=()
 case $1 in
   p) shift; _p_run "$@" ;;
-  shuffle)
+  shuffle|fields)
+    local helper=$1
     shift
     local mode=error trim=0 code rs
     local -a files=()
     local -x SH_ORDER SH_MODE SH_TRIM SH_F SH_S SH_E SH_FO SH_SO SH_EO SH_RO
     local -x SH_HAS_FO SH_HAS_SO SH_HAS_EO SH_HAS_RO
-    _shuffle_prepare "$@" || exit
+    if [[ $helper == fields ]]; then _shuffle_prepare_keys "$@" || exit
+    else _shuffle_prepare "$@" || exit; fi
     settings_names=(SH_ORDER SH_MODE SH_TRIM SH_F SH_S SH_E SH_FO SH_SO SH_EO SH_RO
                     SH_HAS_FO SH_HAS_SO SH_HAS_EO SH_HAS_RO)
     _p_run -l -R"$rs" -- "$code"

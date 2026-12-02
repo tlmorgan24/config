@@ -2,6 +2,7 @@
 """Expand known shell commands without evaluating shell words or changing unrelated source."""
 from dataclasses import dataclass, replace
 from pathlib import Path
+import importlib.util
 import re
 import json
 import os
@@ -358,7 +359,10 @@ class Translator:
         self.aliases, self.globals, self.suffixes, self.functions = {}, {}, {}, {}
         self.runtime_p = self.runtime_shuffle = self.original = ''
         self.field_wrappers = set()
-        self.field_python = self.field_extract = ''
+        self.field_extract = ''
+        self.field_engine = None
+        self.native_calls = {}
+        self.declared_names = set()
         for kind, name, value in records:
             if kind == 'A': self.aliases[name] = value
             elif kind == 'G': self.globals[name] = value
@@ -370,7 +374,6 @@ class Translator:
             elif kind == 'K': self.field_extract = value
             elif kind == 'W':
                 self.field_wrappers.add(name)
-                self.field_python = value
         self.needed, self.context_sources = set(), []
         self.compiled = {}
         self.emits_context = False
@@ -481,7 +484,7 @@ class Translator:
                 # constructed at runtime needs conservative dependency discovery.
                 template_tokens = lex(template)
                 translated_tokens = lex(translated)
-                runtime_helper = any(literal(translated_tokens[index].text) in ('p', 'shuffle')
+                runtime_helper = any(literal(translated_tokens[index].text) in {'p', 'shuffle', *self.field_wrappers}
                                      for index in positions(translated_tokens))
                 dynamic_command = any(any(marker in template_tokens[index].text for marker in variables)
                                       for index in positions(template_tokens))
@@ -565,9 +568,101 @@ class Translator:
         command = self.compiled[cache_key]
         return (self.shell_context(command) if context else command), count
 
+    def field_tools(self):
+        if self.field_engine is None:
+            spec = importlib.util.spec_from_file_location('shellify_field_tools', HERE.parent / 'field-tools/field-tools.py')
+            self.field_engine = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = self.field_engine
+            spec.loader.exec_module(self.field_engine)
+        return self.field_engine
+
+    def compile_field_tool(self, name, words):
+        values = [literal(word) for word in words]
+        engine = self.field_tools()
+        # An explicit `--` makes subsequent words filenames, even when they expand at runtime.
+        # Elsewhere an unknown word could introduce options and needs the runtime parser.
+        marker = '__shellify_operand__'
+        while any(value is not None and marker in value for value in values):
+            marker += '_'
+        unknown = {index for index, value in enumerate(values) if value is None}
+        values = [value if value is not None else marker + str(index) for index, value in enumerate(values)]
+        file_start = len(words)
+        try:
+            for key, _, raw in engine.tokens(name, values, engine.has_fields(name, values)):
+                if key == 'files':
+                    file_start = len(words) - len(raw) + 1
+            if any(index < file_start for index in unknown):
+                return None
+            opts = engine.parse(name, values)
+        except engine.UsageError as error:
+            if unknown:
+                return None
+            raise ValueError(f'{name}: {error}') from None
+        if opts.fields is None and not opts.global_:
+            # Keep the original operands and quoting, while bypassing any bundled wrapper.
+            return self.native_call(name), 0
+        reader = None
+        if opts.fields is not None:
+            result = subprocess.run(['zsh', '-f', str(HERE / 'shellify-compile.zsh'),
+                                     'fields', name, *opts.shared, '--', opts.fields],
+                                    capture_output=True, text=True)
+            if result.returncode:
+                raise ValueError(result.stderr.strip() or f'cannot compile {name}')
+            reader = ['sh', '-c', result.stdout.rstrip('\n') + ' -- "$@"', 'field-reader']
+        opts.native = []
+        opts.shared = []
+        files = words[file_start:]
+        if files:
+            del opts.files[-len(files):]
+        command = self.native_call('python3') + ' -c ' + shlex.quote(engine.export_program(opts, reader))
+        if files:
+            command += ' ' + ' '.join(self.substitutions(word) for word in files)
+        return command, len(words)
+
+    def native_call(self, word):
+        # Resolve after discovery so an ordinary native call stays unprefixed.
+        index = len(self.native_calls)
+        sources = [self.original, *self.functions.values(), *self.aliases.values()]
+        marker = f'__SHELLIFY_NATIVE_{index}__'
+        while marker in self.native_calls or any(marker in source for source in sources):
+            index += 1
+            marker = f'__SHELLIFY_NATIVE_{index}__'
+        self.native_calls[marker] = word
+        return marker
+
+    def remove_command_prefixes(self, tokens):
+        for index in list(positions(tokens)):
+            if literal(tokens[index].text) != 'command':
+                continue
+            args = self.arguments(tokens, index)
+            discarded = []
+            if args and literal(tokens[args[0]].text) == '--':
+                discarded.append(args[0])
+                args = args[1:]
+            if args and literal(tokens[args[0]].text) in ('-v', '-V', '-p'):
+                # These are lookup/default-path operations, rather than redundant prefixes.
+                continue
+            if not args:
+                tokens[index] = Token(':', 'compiled')
+            else:
+                target = args[0]
+                tokens[index] = Token(self.native_call(self.substitutions(tokens[target].text)), 'compiled')
+                discarded.append(target)
+            for item in discarded:
+                tokens[item].text = ''
+                if tokens[item - 1].kind == 'space':
+                    tokens[item - 1].text = ''
+        return tokens
+
     def transform(self, source):
-        tokens = self.expand_aliases(lex(source))
+        self.declared_names.update(re.findall(r'\b([A-Za-z_][\w-]*)\s*\(\s*\)', source))
+        self.declared_names.update(re.findall(r'\bfunction\s+([A-Za-z_][\w-]*)', source))
+        tokens = self.remove_command_prefixes(self.expand_aliases(self.remove_command_prefixes(lex(source))))
         starts = list(positions(tokens))
+        # A script may replace a wrapper itself; leave those calls to shell name resolution.
+        shadowed = {name for name in self.field_wrappers if re.search(
+            r'(?<![\w./-])(?:function\s+' + re.escape(name) + r'\b|'
+            + re.escape(name) + r'\s*\(\s*\))', source)}
         for index in starts:
             name = literal(tokens[index].text)
             if name == 'alias':
@@ -575,10 +670,13 @@ class Translator:
                     definition = literal(tokens[j].text)
                     if definition is not None and '=' in definition:
                         alias, body = definition.split('=', 1)
+                        self.declared_names.add(alias)
                         tokens[j] = Token(shlex.quote(alias + '=' + self.transform(body)), 'compiled')
-            if name in ('p', 'shuffle'):
+            if name in ('p', 'shuffle') or (name in self.field_wrappers and name not in shadowed):
                 args = self.arguments(tokens, index)
-                result = self.compile_helper(name, [tokens[j].text for j in args])
+                words = [tokens[j].text for j in args]
+                result = (self.compile_field_tool(name, words) if name in self.field_wrappers
+                          else self.compile_helper(name, words))
                 if result:
                     command, count = result
                     tokens[index] = Token(command, 'compiled')
@@ -620,16 +718,15 @@ class Translator:
                 if name in self.field_wrappers:
                     body = self.functions[name].replace(
                         'command python3 "$_FIELD_TOOLS_DIR/field-tools.py"', '_shellify_field_tool')
-                    definitions.append(f'{name}() {{\n{body}\n}}\n')
+                    definitions.append(f'{name}() {{\n{self.transform(body)}\n}}\n')
                     continue
                 body = self.transform(self.functions[name])
                 definitions.append(f'{name}() {{\n{body}\n}}\n')
         if included & self.field_wrappers:
             extractor = self.runtime_p + self.runtime_shuffle + '\n' + self.field_extract
-            engine = self.field_python.replace('HERE = Path(__file__).resolve().parent\n', '')
-            engine = engine.replace('EXTRACT_COMMAND = ["zsh", "-f", str(HERE / "extract.zsh")]',
-                                    'EXTRACT_COMMAND = ' + repr(['zsh', '-f', '-c', extractor, 'field-tools']))
-            definitions.insert(0, '_shellify_field_tool() { command python3 -c ' + shlex.quote(engine) + ' "$@"; }\n')
+            engine = self.field_tools().export_runtime(['zsh', '-f', '-c', extractor, 'field-tools'])
+            definitions.insert(0, '_shellify_field_tool() { ' + self.native_call('python3')
+                               + ' -c ' + shlex.quote(engine) + ' "$@"; }\n')
         parts = []
         if main.startswith('#!'):
             header, _, main = main.partition('\n')
@@ -645,7 +742,11 @@ class Translator:
         if aliases:
             parts.extend('alias ' + shlex.quote(name + '=' + body) + '\n' for name, body in sorted(aliases.items()))
         parts.append(main)
-        return '\n\n'.join(part.rstrip('\n') for part in parts if part) + '\n'
+        script = '\n\n'.join(part.rstrip('\n') for part in parts if part) + '\n'
+        for marker, word in self.native_calls.items():
+            prefix = 'env ' if literal(word) in included | aliases.keys() | self.declared_names else ''
+            script = script.replace(marker, prefix + word)
+        return script
 
 
 def main():
