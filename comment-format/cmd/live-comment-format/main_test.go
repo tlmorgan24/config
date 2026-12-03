@@ -429,3 +429,71 @@ func reflow(r request) *commentformat.LiveResult {
 	}
 	return result.(*commentformat.LiveResult)
 }
+
+func TestClipboardContextIsIndependentOfWrapping(t *testing.T) {
+	for _, fixture := range []struct {
+		scanner, source, marker string
+		line, start, end        int
+	}{
+		{"javascript", "/**\n * @param 🙂 value\n */", "*", 1, 2, 18},
+		{"rust", "//! description", "//!", 0, 3, 15},
+		{"html", "<script>\n// description\n</script>", "//", 1, 2, 14},
+		{"html", "<!-- description -->", "", 0, 4, 17},
+		{"css", "/* description */", "", 0, 2, 15},
+		{"mysql", "# description", "#", 0, 1, 13},
+	} {
+		t.Run(fixture.scanner+fixture.source, func(t *testing.T) {
+			s := &server{}
+			result := s.handle(request{Operation: "clipboard", Scanner: fixture.scanner, Source: fixture.source}).(commentformat.ClipboardContext)
+			line, ok := result.Lines[fixture.line]
+			if !ok || line.Marker != fixture.marker || line.Start != fixture.start || line.End != fixture.end {
+				t.Fatalf("unexpected body span: %+v", line)
+			}
+			if line.ContentStart <= line.Start || line.Continuation == "" {
+				t.Fatalf("missing whitespace context: %+v", line)
+			}
+		})
+	}
+}
+
+func TestClipboardContextExcludesStringsAndIncludesFences(t *testing.T) {
+	for _, fixture := range []struct{ scanner, source string }{
+		{"python", "value = '''\n# literal\n'''"},
+		{"javascript", "const value = `\n// literal\n`;"},
+		{"go", "package p\nvar value = `\n// literal\n`"},
+	} {
+		result := (&server{}).handle(request{Operation: "clipboard", Scanner: fixture.scanner, Source: fixture.source}).(commentformat.ClipboardContext)
+		if len(result.Lines) != 0 {
+			t.Fatalf("string exposed as comment: %+v", result)
+		}
+	}
+	result := (&server{}).handle(request{Operation: "clipboard", Scanner: "javascript", Source: "/**\n * ```js\n * const value = 1;\n * ```\n */"}).(commentformat.ClipboardContext)
+	if _, ok := result.Lines[2]; !ok {
+		t.Fatal("fenced example unavailable to clipboard")
+	}
+	if result.Ranges[0].Opening == nil || result.Ranges[0].Closing == nil {
+		t.Fatal("missing delimiters")
+	}
+}
+
+func TestClipboardDefaultsAndMarkerIndentation(t *testing.T) {
+	for _, fixture := range []struct{ scanner, line, opening, closing string }{
+		{"javascript", "//", "", ""}, {"python", "#", "", ""},
+		{"sql", "--", "", ""}, {"mysql", "--", "", ""},
+		{"css", "", "/*", "*/"}, {"html", "", "<!--", "-->"},
+	} {
+		result := (&server{}).handle(request{Operation: "clipboard", Scanner: fixture.scanner}).(commentformat.ClipboardContext)
+		if len(result.Syntaxes) == 0 || result.Syntaxes[0].Line != fixture.line ||
+			result.Syntaxes[0].Opening != fixture.opening || result.Syntaxes[0].Closing != fixture.closing {
+			t.Fatalf("%s has incorrect defaults: %+v", fixture.scanner, result.Syntaxes)
+		}
+	}
+	result := (&server{}).handle(request{Operation: "clipboard", Scanner: "python", Source: "  # first\n    # second"}).(commentformat.ClipboardContext)
+	if result.Lines[0].Indentation != "  " || result.Lines[1].Indentation != "    " {
+		t.Fatalf("relative marker positions lost: %+v", result.Lines)
+	}
+	result = (&server{}).handle(request{Operation: "clipboard", Language: "go"}).(commentformat.ClipboardContext)
+	if len(result.Syntaxes) != 1 || result.Syntaxes[0].Line != "//" {
+		t.Fatal("configured-language requests lost the default comment syntax")
+	}
+}

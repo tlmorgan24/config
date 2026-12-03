@@ -37,7 +37,7 @@ function harness() {
     commands: { executeCommand: (...args) => contexts.push(args) },
     RelativePattern: class {}, Range: class {}, TextEdit: { replace: (_range, text) => ({ text }) },
   };
-  let actionServices, liveLanguages;
+  let actionServices, liveLanguages, clipboardServices;
   const modules = {
     vscode,
     child_process: { execFile: (...args) => {
@@ -60,6 +60,7 @@ function harness() {
       if (configError) throw new Error(configError);
       return languages;
     } },
+    "./clipboard": { activate(_context, services) { clipboardServices = services; } },
     "./actions/actions": { configure: (services) => { actionServices = services; }, activate() {} },
   };
   const context = { process: { env: {} }, module: { exports: {} },
@@ -69,7 +70,7 @@ function harness() {
   context.module.exports.activate({ subscriptions });
   return {
     document, editor, handlers, preferences, registered, contexts, errors, processes, subscriptions,
-    actions: () => actionServices, liveLanguages: () => liveLanguages(),
+    clipboard: () => clipboardServices, actions: () => actionServices, liveLanguages: () => liveLanguages(),
     config: (value) => { languages = value; }, fail: (message) => { configError = message; },
     ready: () => new Promise((resolve) => setImmediate(resolve)),
     providers: () => registered.filter((item) => !item.disposed),
@@ -83,12 +84,14 @@ test("registry reload updates all features and preserves the last good " +
   await h.ready();
   assert.deepEqual(h.providers().map((p) => p.id), ["go"]);
   assert.equal(h.actions().enabled(h.document, "actions"), true);
+  assert.equal(h.clipboard().languageFor(h.document).scanner, "go");
   h.config({ custom: { scanner: "python", documentCommand: "comment-format" } });
   await h.handlers.reload();
   assert.deepEqual(h.providers().map((p) => p.id), ["custom"]);
   assert.deepEqual(Object.keys(h.liveLanguages()), ["custom"]);
   assert.equal(h.actions().enabled(h.document, "actions"), false);
   h.document.languageId = "custom"; h.handlers.open();
+  assert.equal(h.clipboard().languageFor(h.document).scanner, "python");
   assert.equal(h.actions().enabled(h.document, "actions"), true);
   assert.equal(h.contexts.at(-1)[2], true);
   h.fail("invalid scanner"); await h.handlers.reload();

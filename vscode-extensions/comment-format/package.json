@@ -1,7 +1,7 @@
 {
   "name": "comment-format",
   "displayName": "Comment Format",
-  "description": "Shared comment formatting, live reflow, and editing actions",
+  "description": "Shared comment formatting, live reflow, editing actions, and comment-aware copy and paste",
   "publisher": "tlmorgan24",
   "version": "0.1.0",
   "main": "./extension.js",
@@ -62,6 +62,18 @@
       {
         "command": "commentFormat.deleteToHome",
         "title": "Delete to Comment Text or Line Start"
+      },
+      {
+        "command": "commentFormat.copy",
+        "title": "Copy with Normalised Indentation"
+      },
+      {
+        "command": "commentFormat.cut",
+        "title": "Cut with Normalised Indentation"
+      },
+      {
+        "command": "commentFormat.paste",
+        "title": "Paste with Normalised Indentation"
       }
     ],
     "keybindings": [

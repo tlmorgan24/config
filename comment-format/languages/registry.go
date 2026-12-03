@@ -12,28 +12,40 @@ import (
 // Scanner implementations return lexical regions, allowing future block scanners to attach their
 // own boundaries and style without changing language registration.
 type Scanner struct {
-	Scan func([]byte) []commentformat.Region
+	Scan     func([]byte) []commentformat.Region
+	Syntaxes []commentformat.ClipboardSyntax
 }
 
+var (
+	slashSyntax = []commentformat.ClipboardSyntax{{Line: "//"}}
+	hashSyntax  = []commentformat.ClipboardSyntax{{Line: "#"}}
+	sqlSyntax   = []commentformat.ClipboardSyntax{{Line: "--"}}
+	cssSyntax   = []commentformat.ClipboardSyntax{{Opening: "/*", Closing: "*/"}}
+	// Probing the complete document selects the embedded language at a blank HTML line.
+	htmlSyntax = []commentformat.ClipboardSyntax{
+		{Opening: "<!--", Closing: "-->"}, {Line: "//"}, {Opening: "/*", Closing: "*/"},
+	}
+)
+
 var scanners = map[string]Scanner{
-	"c":          {Scan: cRegions},
-	"cpp":        {Scan: cppRegions},
-	"csharp":     {Scan: csharpRegions},
-	"java":       {Scan: javaRegions},
-	"rust":       {Scan: rustRegions},
-	"kotlin":     {Scan: kotlinRegions},
-	"css":        {Scan: cssRegions},
-	"html":       {Scan: htmlRegions},
-	"perl":       {Scan: perlRegions},
-	"sql":        {Scan: sqlRegions},
-	"postgres":   {Scan: sqlRegionsPostgres},
-	"mysql":      {Scan: sqlRegionsMySQL},
-	"tsql":       {Scan: sqlRegionsTSQL},
-	"go":         {Scan: goRegions},
-	"javascript": {Scan: javascriptRegions},
-	"jsx":        {Scan: javascriptRegionsJSX},
-	"python":     {Scan: pythonRegions},
-	"shell":      {Scan: shellRegions},
+	"c":          {Scan: cRegions, Syntaxes: slashSyntax},
+	"cpp":        {Scan: cppRegions, Syntaxes: slashSyntax},
+	"csharp":     {Scan: csharpRegions, Syntaxes: slashSyntax},
+	"java":       {Scan: javaRegions, Syntaxes: slashSyntax},
+	"rust":       {Scan: rustRegions, Syntaxes: slashSyntax},
+	"kotlin":     {Scan: kotlinRegions, Syntaxes: slashSyntax},
+	"css":        {Scan: cssRegions, Syntaxes: cssSyntax},
+	"html":       {Scan: htmlRegions, Syntaxes: htmlSyntax},
+	"perl":       {Scan: perlRegions, Syntaxes: hashSyntax},
+	"sql":        {Scan: sqlRegions, Syntaxes: sqlSyntax},
+	"postgres":   {Scan: sqlRegionsPostgres, Syntaxes: sqlSyntax},
+	"mysql":      {Scan: sqlRegionsMySQL, Syntaxes: sqlSyntax},
+	"tsql":       {Scan: sqlRegionsTSQL, Syntaxes: sqlSyntax},
+	"go":         {Scan: goRegions, Syntaxes: slashSyntax},
+	"javascript": {Scan: javascriptRegions, Syntaxes: slashSyntax},
+	"jsx":        {Scan: javascriptRegionsJSX, Syntaxes: slashSyntax},
+	"python":     {Scan: pythonRegions, Syntaxes: hashSyntax},
+	"shell":      {Scan: shellRegions, Syntaxes: hashSyntax},
 }
 
 func Lookup(name string) (Scanner, error) {

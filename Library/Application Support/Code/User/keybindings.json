@@ -211,17 +211,17 @@
   // Copy, cut, and paste multiline text while adapting indentation and comment prefixes.
   {
     "key": "cmd+c",
-    "command": "normalisedCopyPaste.copy",
+    "command": "commentFormat.copy",
     "when": "editorTextFocus"
   },
   {
     "key": "cmd+x",
-    "command": "normalisedCopyPaste.cut",
+    "command": "commentFormat.cut",
     "when": "editorTextFocus && !editorReadonly"
   },
   {
     "key": "cmd+v",
-    "command": "normalisedCopyPaste.paste",
+    "command": "commentFormat.paste",
     "when": "editorTextFocus"
   },
   // Expand selection to enclosing punctuation contents, or undo the last expansion.

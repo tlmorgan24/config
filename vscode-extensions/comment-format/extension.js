@@ -7,6 +7,7 @@ const { LiveFormatter } = require("./live/live-formatter");
 const { CommentEngine } = require("./engine");
 const { configFile, loadConfig } = require("./config");
 const actions = require("./actions/actions");
+const clipboard = require("./clipboard");
 
 function runFormatter(document, language, options) {
   const formatter = path.join(os.homedir(), ".local", "bin", language.documentCommand);
@@ -70,6 +71,10 @@ function activate(context) {
     protectEnter: (document, change) => live.protectEnter(document, change),
   });
   actions.activate(context);
+  clipboard.activate(context, {
+    engine, languageFor,
+    reportError: (error) => output.appendLine(`Clipboard: ${error.message}`),
+  });
   let previousEditor = vscode.window.activeTextEditor;
   context.subscriptions.push(
     output, formatter, engine, live,

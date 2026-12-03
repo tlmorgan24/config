@@ -101,3 +101,17 @@ test("actions analyze only selected regions and reuse the result " +
   assert.equal(h.calls.length, 2);
   h.calls[1].resolve({ lines: {}, ranges: [] }); await next;
 });
+
+test("clipboard shares the scanner configuration and has independent request slots", async () => {
+  const h = harness();
+  const first = h.engine.clipboard(h.document);
+  const second = h.engine.clipboard(h.document);
+  assert.equal(h.calls[0].request.operation, "clipboard");
+  assert.equal(h.calls[0].request.scanner, "python");
+  assert.equal(h.calls[0].request.source, "# hello");
+  assert.notEqual(h.calls[0].key, h.calls[1].key);
+  h.calls[0].resolve({ lines: {} }); h.calls[1].resolve({ lines: {} });
+  await first; await second;
+  h.document.languageId = "unknown";
+  assert.equal(await h.engine.clipboard(h.document), null);
+});

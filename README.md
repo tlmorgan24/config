@@ -346,7 +346,40 @@ Most of these are default, some are custom (or the keybinding was customised) an
 * Secondary click on a variable -> 'Rename symbol' - renames all occurrences of a symbol in a syntax-aware way (using the language server), rather than a dumb find-and-replace. Use this to change function/variable names.
 * ctrl+tab - switch between most-recently focused files.
 * cmd+alt+left/right - switch between most recent cursor locations (including across files)
-* cmd+c, cmd+x, and cmd+v do indent-aware and comment-aware copying, cutting, and pasting, as detailed in vscode-extensions/normalised-copy-paste/extension.js. With no selection, copies/cuts the current line (VS Code's default behaviour).
+
+### Intelligent copy/paste
+
+By default, copying and pasting in VS code preserves all that is copied. E.g. if you have `\txxx\n\tyyy`, then selecting it all, copying, and pasting will literally paste a tab, then xxx, then a newline, then a tab, then yyy. However, this is often undesirable, because it fails to appreciate the indentation context of where you are pasting. E.g. if you paste it when your cursor is at indent level 3 (`\t\t\t|`), then you end up with `\t\t\t\txxx\n\tyyy`. I.e., the two lines which were originally at the same indent level are now at totally different ones. 
+
+I instead make cmd+c, cmd+x, and cmd+v do indent-aware copy/cut/paste as follows:
+
+1. If the selection starts anywhere before the first non-whitespace of its line, normalise it as if all the line's leading whitespace was selected (if a selection instead starts AFTER the first non-whitespace, do not intervene).
+2. Copy what you get from stripping common leading whitespace from every line of the normalised selection.
+3. On paste, if there is only whitespace before the cursor, get that whitespace (e.g. `\t\t`) and apply it to every line of what is pasted EXCEPT the first line (because that whitespace already exists before the cursor) and entirely blank lines. Else (there is non-whitespace before the cursor), do not intervene.
+
+Full example: imagine `\txxx\n\tyyy\n\t\tzzz`. You select all three lines, copy (normalises to `\txxx\n\tyyy\n\t\tzzz` regardless whether you selected it with the first line’s leading `\t` or not -> common whitespace stripped to become `xxx\nyyy\n\tzzz`). Then, you move your cursor to a 3x-indented part of the codebase (i.e. `\t\t\t|`). After pasting, the three lines look like `\t\t\txxx\n\t\t\tyyy\n\t\t\t\tzzz`.
+
+Cut: deletes the normalised text from step 1 and copies the stripped text from step 2 (the clipboard is the same for both copy and cut). If the normalised range starts at column 0 and ends partway through a line (so leaves some leftover text), the cut's deletion preserves the first line's indentation (e.g. for range `<START>\txxx\n\tyyy\n\t\t<END>zzz`, cutting leaves behind `\tzzz`).
+
+With no selection, cmd+c/cmd+x copies/cuts the entire current line, and the same intelligent rules apply.
+
+#### Comment support
+
+While code simply has one "indentation", comments have an "comment mark indentation", then a comment mark, then a "comment indentation", before the comment text itself starts. If all the lines to copy/cut are comment lines, these refinements to the above rules make them extra useful:
+
+1. If the selection starts anywhere before the *comment text* of its line, normalise it as if the selection started at column 0.
+2. Copy what you get from stripping common "comment mark indentation" (leaving no whitespace) and common "comment indentation" (leaving one space, if common to all), *separately*. E.g. for `\t#  xxx\n\t#    yyy`, the common `\t` before the `#` gets stripped, and the common ` ` after the `# ` gets stripped, so what gets copied is ``# xxx\n#   yyy`.
+3. 
+  1. Pasting into a non-comment line: rule 3 applies as normal. I.e., if there is only whitespace before the cursor, pasting applies the whitespace before the cursor to every pasted line (except the first).
+  2. Pasting into a comment line (i.e., a line that already has a comment mark):
+     1. If the line has no comment text (i.e., only comment mark and optional whitespace): the least "comment mark indentation" of the clipboard lines maps to the comment mark indentation of the cursor's line. With this constraint, the clipboard lines are pasted while keeping their relative comment mark indentation, and such that the first line does not duplicate the comment mark.
+     2. Else: do the above, ensuring that the line's existing comment text ends up directly before/after the start/end of the pasted content (without a line break).
+
+This is extended even further to recognise the language copied from and pasted into, such that the comment marks are changed accordingly (e.g. copying `# python comment` can paste as `// java comment`).
+
+If copying/cutting a mixture of comments and code, or pasting something that was copied from outside VS Code (even if it "looks like" it has comment marks), the standard code rules apply, rather than the special comment rules.
+
+This tool is part of my `comment-format` extension (even though it isn't scoped only to comments), because it uses its language parser to identify the comments.
 
 ### Search
 
@@ -397,7 +430,9 @@ The precise formatting rules are detailed below.
 
 #### Definitions
 
-The comment marks of a sequence of comments must always be aligned (either all at the indent level of the surrounding code, or all at the absolute first column). So, when I talk about different "indent levels" within a comment, I mean the amount of whitespace BETWEEN the comment mark and the next non-whitespace text. E.g. `// hello` vs `//   hello`.
+Many languages require comment marks on every line of a comment. Therefore, a new comment mark doesn't mean a new logical comment; it may just be a continuation of the line above. The typical rule, which my formatter assumes, is: a "comment" is a sequence of "comment lines" whose comment marks are all at the same indent level. A line without a comment mark ends the comment, or a comment mark at a different indent level starts a different comment. Different comments are always treated as separate entities to format, and one will never spill into the other.
+
+Given that the comment marks of a comment must be aligned, when I talk about different "indent levels" within a comment, I mean the amount of whitespace BETWEEN the comment mark and the next non-whitespace text. E.g. `// hello` vs `//   hello`.
 
 "Paragraphs" of a comment are separated by a line whose only non-whitespace is the comment marker itself (if there were no comment marker, they would be considered separate comments, rather than paragraphs of the same comment). E.g.:
 ```bash
@@ -417,7 +452,7 @@ An overfull line is never allowed and will be reflowed onto the next line, unles
 
 A line is only allowed to be underfull if any of these are true:
 
-- the line below it is not part of the same paragraph (i.e., the line below is a blank comment or not a comment).
+- the line below it is not part of the same paragraph (i.e., the line below is a blank comment line or not a comment line).
 - the line below it has a different indent level.
 
 Other clarifications:
@@ -467,7 +502,7 @@ So, the formatters aim to handle the most common situations properly:
 Certain cases (described below) are recognised as bullet points with a "text alignment level". In these cases:
 1. Each bullet starts a new logical paragraph.
 2. When wrapping a bullet, continuation lines align with the bullet's "text alignment level".
-3. Likewise (the reverse direction), a non-bullet comment whose first non-whitespace character is at the "text alignment level" of the bullet above (without any new paragraphs between them) is considered part of that bullet and may be pulled into it. So, the general rule that a line is only left underfull "if the line below it has a different indent level" does not apply to bullets, as the "text alignment level" is usually different to the "indent level" of the bullet marker itself.
+3. Likewise (the reverse direction), a non-bullet comment line whose first non-whitespace character is at the "text alignment level" of the bullet above (without any new paragraphs between them) is considered part of that bullet and may be pulled into it. So, the general rule that a line is only left underfull "if the line below it has a different indent level" does not apply to bullets, as the "text alignment level" is usually different to the "indent level" of the bullet marker itself.
 
 A comment line is assumed to be a bullet point when the line starts with 0+ whitespaces, followed by `-`, `*`, `(1)`, `1)`, or `1.` (likewise for other integers), followed by either:
 * 1+ whitespaces, followed by non-whitespace text. The `-`, `*`, `(1)`, `1)`, or `1.` are recognised as bullet markers, and the first non-whitespace after the marker is the "text alignment level" of that bullet.
@@ -488,7 +523,7 @@ Becomes:
 # * item2
 ```
 
-When a line (indent level = INTRO_INDENT) ends with a colon, and the next line (skipping over blank comments) has a larger indent level (LIST_INDENT), this indented line is also assumed to be a bullet point. There are three possible cases for this indented line:
+When a line (indent level = INTRO_INDENT) ends with a colon, and the next line (skipping over blank comment lines) has a larger indent level (LIST_INDENT), this indented line is also assumed to be a bullet point. There are three possible cases for this indented line:
   * the line uses a standard bullet marker as per above, so gets treated as such.
   * the line starts with 0+ whitespaces, followed by a single word, followed by `:` or ` -`, followed by either:
     * 1+ whitespaces, followed by non-whitespace text. The word plus `:` or ` -` is treated as a bullet marker, meaning the "text alignment level" is the first non-whitespace after the `:`/` -`.
@@ -497,7 +532,7 @@ When a line (indent level = INTRO_INDENT) ends with a colon, and the next line (
     * if the line only has one word, consider it as a possible "bullet marker on its own line" (as if it ended with `:`).
     * else (the "whitespace bullet" case), assume the indent alone is acting as the bullet marker. If following the usual approach, the "text alignment level" would be the first character of the first word. But, reflowed long lines would be indistinguishable from new bullets. Instead, the first line of a bullet should be at LIST_INDENT, while reflowed lines (if part of the same bullet) should be beyond LIST_INDENT. The formatter assumes any lines beyond LIST_INDENT under a whitespace bullet are part of that bullet, and may pull them up (to prevent confusion, no nested bullets/tables are allowed under such a bullet).
 
-The bullet list is assumed to continue (each marker returning to LIST_INDENT) until there is a line that is less indented than LIST_INDENT, or a line that is the same indent as LIST_INDENT and does not match the same bullet style (the possible styles being `-`, `*`, `(1)`, `1)`, `1.`, word+`:`, word+` -`, other). A blank comment does not end the list.
+The bullet list is assumed to continue (each marker returning to LIST_INDENT) until there is a line that is less indented than LIST_INDENT, or a line that is the same indent as LIST_INDENT and does not match the same bullet style (the possible styles being `-`, `*`, `(1)`, `1)`, `1.`, word+`:`, word+` -`, other). A blank comment line does not end the list.
 
 Lists may be nested (except inside a whitespace bullet, to prevent confusion with its line continuation). Each level of nesting has its own INTRO_INDENT and LIST_INDENT (when an inner list ends, it returns to the outer LIST_INDENT).
 
@@ -573,16 +608,16 @@ When reflowing, ensure that the new lines (which should be part of the same para
 The Comment Format extension defines comment-aware actions in `vscode-extensions/comment-format/actions/actions.js`.
 
 * Enter preserves the indentation of the current comment marker and the alignment of the *text* with respect to the comment marker. For example, `//   hello|`, then enter, creates the new line, `//   |` (where `|` represents the cursor).
-* Enter at the end of a comment ending in `:` indents beyond its text by `commentFormat.indentSize` spaces, or the indentation of existing content below (if already beyond the text). Enter in the middle of text keeps the usual behavior.
+* Enter at the end of a comment line ending in `:` indents beyond its text by `commentFormat.indentSize` spaces, or the indentation of existing content below (if already beyond the text). Enter in the middle of text keeps the usual behavior.
 * Enter identifies the current bullet using the above formatter's bullet forms and nesting rules. It inserts a sibling marker for standard bullets (`-`, `*`, `1.`, `1)`, `(1)`). For other bullets, it returns to the appropriate starting column so you can type the next bullet.
 * Enter after bullet text starts a sibling at the cursor, even when continuation text follows below; that remaining text belongs to the new sibling. Immediately after a marker on its own line (standard, word-style, or single-word) with content below, Enter starts content at the existing content's indentation. Word-style and single-word markers also start indented content when none exists yet.
 * For numeric markers, Enter inserts the next number and renumbers later siblings consecutively, preserving the marker style. For example, Enter after bullet 2 in a list numbered 1, 2, 4 produces 1, 2, 3, 4. While the on-save formatter does not renumber to prevent stale references, it is considered appropriate behaviour for a live editing tool like this, as you can see the changes and intervene if it will produce stale references.
-* Enter on an empty standard bullet exits one nesting level, replacing it with the enclosing list's next marker (or returning to its starting column for nonstandard bullets). At the outermost level, it just removes the marker. A marker with content below it starts that content instead. Backspace only removes the marker, preserving its indentation; Enter on the resulting blank comment keeps the usual blank-line behavior.
+* Enter on an empty standard bullet exits one nesting level, replacing it with the enclosing list's next marker (or returning to its starting column for nonstandard bullets). At the outermost level, it just removes the marker. A marker with content below it starts that content instead. Backspace only removes the marker, preserving its indentation; Enter on the resulting blank comment line keeps the usual blank-line behavior.
 * Backspace when the cursor is immediately after a bullet marker deletes the entire marker (rather than a single character) and renumbers later siblings.
 
 To bypass all this and just insert a totally blank line below the current line, cmd+enter achieves that. But note that cmd+enter inserts below the current line regardless of cursor location, so it will not split the line at the cursor.
 
-cmd+left / cmd+backspace (which usually move/delete back to the start of a line) are set up to instead move/delete back to just before the first non-whitespace character of a comment. If there is no such character (or the line is not a comment), it goes back to just before the first non-whitespace character of the whole line (for a comment, this means going back to just before the comment mark). Finally, if there is no non-whitespace character at all, it goes back to start of line.
+cmd+left / cmd+backspace (which usually move/delete back to the start of a line) are set up to instead move/delete back to just before the first non-whitespace character of a comment line. If there is no such character (or the line is not a comment line), it goes back to just before the first non-whitespace character of the whole line (for a comment line, this means going back to just before the comment mark). Finally, if there is no non-whitespace character at all, it goes back to start of line.
 
 #### Live reflow
 

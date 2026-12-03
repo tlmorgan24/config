@@ -49,6 +49,20 @@ class CommentEngine {
     return state.promise;
   }
 
+  // Clipboard requests must not be coalesced with typing or navigation requests. Each command
+  // owns its queue slot and checks its editor snapshot before applying the result.
+  async clipboard(document) {
+    const language = this.languageFor(document);
+    if (!language) return null;
+    return this.clipboardText(document.getText(), language.scanner);
+  }
+
+  async clipboardText(source, scanner) {
+    const result = await this.formatter.run({}, { operation: "clipboard", source, scanner });
+    if (result?.error) throw new Error(result.error);
+    return result;
+  }
+
   close(document) { this.analyses.delete(document); }
   reset() { this.analyses.clear(); }
   dispose() { this.reset(); }

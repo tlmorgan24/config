@@ -39,20 +39,20 @@ func optionsFor(r request) commentformat.Options {
 	}
 }
 
-func regionsFor(r request) ([]commentformat.Region, error) {
+func scannerFor(r request) (languages.Scanner, error) {
 	name := r.Scanner
 	if name == "" {
 		settings, err := config.Load()
 		if err != nil {
-			return nil, err
+			return languages.Scanner{}, err
 		}
 		language, err := settings.Language(r.Language)
 		if err != nil {
-			return nil, err
+			return languages.Scanner{}, err
 		}
 		name = language.Scanner
 	}
-	return languages.Regions([]byte(r.Source), name)
+	return languages.Lookup(name)
 }
 
 // Keeps one lexical snapshot, bounded to the latest source. Live reflow and actions at that version
@@ -63,6 +63,7 @@ type server struct {
 	source, scanner string
 	ready           bool
 	regions         []commentformat.Region
+	syntaxes        []commentformat.ClipboardSyntax
 	analysis        *commentformat.Analysis
 	options         commentformat.Options
 }
@@ -71,19 +72,25 @@ func (s *server) handle(r request) any {
 	if r.Operation == "capabilities" {
 		return map[string]any{"scanners": languages.Names()}
 	}
-	if r.Operation != "" && r.Operation != "reflow" && r.Operation != "analyze" {
+	if r.Operation != "" && r.Operation != "reflow" && r.Operation != "analyze" && r.Operation != "clipboard" {
 		return map[string]string{"error": "unknown comment operation"}
 	}
-	if r.Width < 1 || r.TabWidth < 1 || r.MinColWidth < 1 || r.TableGap < 2 {
+	if r.Operation != "clipboard" && (r.Width < 1 || r.TabWidth < 1 || r.MinColWidth < 1 || r.TableGap < 2) {
 		return map[string]string{"error": "invalid comment formatting options"}
 	}
 	if !s.ready || s.source != r.Source || s.scanner != r.Scanner || r.Scanner == "" {
-		regions, err := regionsFor(r)
+		scanner, err := scannerFor(r)
 		if err != nil {
 			return map[string]string{"error": err.Error()}
 		}
-		s.source, s.scanner, s.regions, s.ready = r.Source, r.Scanner, regions, true
+		s.source, s.scanner, s.regions, s.ready = r.Source, r.Scanner, scanner.Scan([]byte(r.Source)), true
+		s.syntaxes = scanner.Syntaxes
 		s.analysis = nil
+	}
+	if r.Operation == "clipboard" {
+		result := commentformat.Clipboard(s.regions)
+		result.Syntaxes = s.syntaxes
+		return result
 	}
 	options := optionsFor(r)
 	if r.Operation == "analyze" {
