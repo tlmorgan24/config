@@ -12,6 +12,7 @@ import locale
 import os
 from pathlib import Path
 import shutil
+import shlex
 import signal
 import sqlite3
 import struct
@@ -239,6 +240,8 @@ class Record:
     keys: tuple | None
     body: bytes
     sep: bytes
+    # Combined shuffle carries the rendered body/separator followed by uniq keys.
+    payload: tuple = ()
 
 
 def extract(opts):
@@ -252,9 +255,7 @@ def extracted_records(command):
     process = subprocess.Popen(command, stdout=subprocess.PIPE, start_new_session=True)
     try:
         for line in process.stdout:
-            keys, body, sep = json.loads(line)
-            yield Record(None if keys is None else tuple(bytes.fromhex(k) for k in keys),
-                         bytes.fromhex(body), bytes.fromhex(sep))
+            yield decode_record(line)
         status = process.wait()
         if status:
             raise SystemExit(status)
@@ -279,13 +280,15 @@ def whole_records(opts):
 
 def encode_record(record):
     return json.dumps([None if record.keys is None else [key.hex() for key in record.keys],
-                       record.body.hex(), record.sep.hex()]).encode("ascii") + b"\n"
+                       record.body.hex(), record.sep.hex(),
+                       [part.hex() for part in record.payload]]).encode("ascii") + b"\n"
 
 
 def decode_record(line):
-    keys, body, sep = json.loads(line)
+    keys, body, sep, *extra = json.loads(line)
     return Record(None if keys is None else tuple(bytes.fromhex(key) for key in keys),
-                  bytes.fromhex(body), bytes.fromhex(sep))
+                  bytes.fromhex(body), bytes.fromhex(sep),
+                  tuple(bytes.fromhex(part) for part in extra[0]) if extra else ())
 
 
 class RecordStore:
@@ -485,7 +488,7 @@ def adjacent_unique_records(opts, records):
             selected = count > 1 if opts.repeated else not (opts.only_unique and count > 1)
             if selected:
                 prefix = f"{count:4d} ".encode() if opts.count else b""
-                yield Record(first.keys, prefix + first.body, first.sep)
+                yield Record(first.keys, prefix + first.body, first.sep, first.payload)
         else:
             yield first
 
@@ -542,7 +545,7 @@ def global_unique_records(opts, records):
                 selected = count > 1 if opts.repeated else not (opts.only_unique and count > 1)
                 if selected:
                     prefix = f"{count:4d} ".encode() if opts.count else b""
-                    yield Record(first.keys, prefix + first.body, first.sep)
+                    yield Record(first.keys, prefix + first.body, first.sep, first.payload)
 
 
 def write_records(opts, records, default_sep):
@@ -579,8 +582,9 @@ def run(opts, source, operation):
 
         def observed(source):
             for record in source:
-                if record.sep and default_sep[0] is None:
-                    default_sep[0] = record.sep
+                sep = record.payload[1] if record.payload else record.sep
+                if sep and default_sep[0] is None:
+                    default_sep[0] = sep
                 yield record
 
         with closing(source):
@@ -669,9 +673,62 @@ def export_definitions(roots, constants=None):
     return "\n\n".join(parts) + "\n"
 
 
+def parse_inner(name, text):
+    """Parse nested option strings as data; outer shuffle owns all record I/O."""
+    try:
+        args = shlex.split(text)
+    except ValueError as error:
+        raise UsageError(f"--{name}: {error}") from None
+    parsed = list(tokens(name, args, True))
+    owned = {*SHARED_VALUES.values(), *SHARED_FLAGS, *SHARED_FLAGS.values(),
+             "out-record-sep", "out-field-sep", "out-start", "out-end", "out-bounds",
+             "output", "files0-from", "z", "zero-terminated", "field-separator"}
+    # Short flags retain the meanings of the existing field-mode wrappers.
+    for key, value, raw in parsed:
+        if key in owned or key in ("file", "files"):
+            raise UsageError(f"--{name}: {raw[0]} is owned by outer shuffle")
+        if name == "sort" and key in ("c", "C", "check"):
+            raise UsageError(f"--sort: {raw[0]} cannot be used before rendering")
+        if name == "uniq" and (key in ("c", "count", "group") or
+                               key == "all-repeated" and value not in (None, "", "none")):
+            raise UsageError(f"--uniq: {raw[0]} changes the output structure")
+    if not any(key == "fields" for key, _, _ in parsed):
+        args.insert(0, "--fields=...")
+    return parse(name, args)
+
+
+def shuffle_records(sort_opts, uniq_opts, records):
+    """Compare original fields in fixed order, then emit the stored projection."""
+    with ExitStack() as stack:
+        if sort_opts is not None:
+            records = stack.enter_context(closing(sorted_records(sort_opts, records)))
+        if uniq_opts is not None:
+            def rekey(source):
+                for record in source:
+                    yield Record(None if record.keys is None else record.payload[2:],
+                                 record.body, record.sep, record.payload)
+            records = stack.enter_context(closing(operation_for(uniq_opts)(uniq_opts, rekey(records))))
+        for record in records:
+            yield Record(record.keys, record.payload[0], record.payload[1])
+
+
+def run_shuffle(args):
+    sort_opts = parse_inner("sort", os.environ["SH_SORT"]) if os.environ.get("SH_HAS_SORT") == "1" else None
+    uniq_opts = parse_inner("uniq", os.environ["SH_UNIQ"]) if os.environ.get("SH_HAS_UNIQ") == "1" else None
+    os.environ.update(SH_COMBINED="1",
+                      SH_SORT_FIELDS=sort_opts.fields if sort_opts else "...",
+                      SH_UNIQ_FIELDS=uniq_opts.fields if uniq_opts else "...")
+    source = extracted_records([*EXTRACT_COMMAND, "--shuffle", *args])
+    run(Options("shuffle"), source,
+        lambda opts, records: shuffle_records(sort_opts, uniq_opts, records))
+
+
 def main():
     name, *args = sys.argv[1:]
     try:
+        if name == "shuffle":
+            run_shuffle(args)
+            return
         opts = parse(name, args)
         if opts.fields is None and not opts.global_:
             signal.signal(signal.SIGPIPE, signal.SIG_DFL)

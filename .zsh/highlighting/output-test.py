@@ -57,6 +57,10 @@ class OutputHighlighting(unittest.TestCase):
         number, operator, punctuation = 'fg=#f9e2af', 'fg=#89dceb', 'fg=#9399b2'
         keyword = 'fg=#cba6f7'
         self.check_cases([
+            ("shuffle --sort '--fields=0 -nr' --uniq '--fields=1 -g' '2,0'",
+             '2,0', [number, punctuation, number]),
+            ("shuffle --uniq=--fields=1 --sort='--fields=0 -n' '2,0'",
+             '2,0', [number, punctuation, number]),
             ("shuffle '!0,...'", '!0,...',
              [operator, punctuation, punctuation] + [keyword] * 3),
             ("shuffle '!-1--2,...'", '!-1--2',
@@ -75,6 +79,38 @@ class OutputHighlighting(unittest.TestCase):
             ('shuffle \'join("",0,)\'', ')', [ERROR]),
             ('shuffle -f: input.txt', 'input.txt', [ERROR] * 9),
         ], 'shuffle() { :; }\n')
+
+    def test_nested_field_selections(self):
+        number, operator, punctuation = 'fg=#f9e2af', 'fg=#89dceb', 'fg=#9399b2'
+        keyword = 'fg=#cba6f7'
+        cases = []
+        for tool in ('sort', 'uniq'):
+            for options, token, expected in (
+                ('--fields=1,-2', '1,-2', [number, punctuation, operator, number]),
+                ('--fields 1,-2', '1,-2', [number, punctuation, operator, number]),
+                ("--fields='1,-2'", '1,-2', [number, punctuation, operator, number]),
+                ('--fields="1,-2"', '1,-2', [number, punctuation, operator, number]),
+                ("--fields='join(\" \",0,-1)'", 'join(', [keyword] * 4 + [punctuation]),
+                ("--fields='join(\" \",0,-1)'", '0,-1', [number, punctuation, operator, number]),
+                ('--fields=!0,...', '!0,...', [operator, punctuation, punctuation] + [keyword] * 3),
+                ('--fields=oops', 'oops', [ERROR] * 4),
+                ('--fields="1,-2', '1,-2', [number, punctuation, operator, number]),
+                ('-- --fields=7', '7', [GREEN]),
+            ):
+                for attached in (False, True):
+                    args = ['shuffle', '--' + tool, options, '2,0']
+                    if attached:
+                        args[1:3] = ['--' + tool + '=' + options]
+                    cases.append((shlex.join(args), token, expected))
+        cases.extend([
+            ("shuffle --sort '--temporary-directory --fields=7 --fields=1,-2' 2,0",
+             '7', [GREEN]),
+            ("shuffle --uniq '-s --fields=7 --fields=1,-2' 2,0", '7', [GREEN]),
+            (r"shuffle --sort '--fields=1,\-2' 2,0", r'\-2', [GREEN, operator, number]),
+            (r'shuffle --uniq "--fields=\"1,-2\"" 2,0',
+             '1,-2', [number, punctuation, operator, number]),
+        ])
+        self.check_cases(cases, 'shuffle() { :; }\n')
 
     def test_field_tools(self):
         number, operator, punctuation = 'fg=#f9e2af', 'fg=#89dceb', 'fg=#9399b2'

@@ -546,6 +546,7 @@ class Translator:
                 if arg == '--': i += 1; break
                 if not arg.startswith('-') or arg == '-' or re.match(r'-\d', arg): break
                 i += 1
+                if arg.split('=', 1)[0] in ('--sort', '--uniq'): return None
                 if arg.startswith('--') and '=' not in arg and arg[2:] in valued:
                     if i >= len(values) or values[i] is None: return None
                     i += 1
@@ -778,8 +779,9 @@ class Translator:
                     continue
                 body = self.transform(self.functions[name])
                 definitions.append(f'{name}() {{\n{body}\n}}\n')
-        if included & self.field_wrappers:
-            extractor = self.runtime_p + self.runtime_shuffle + '\n' + self.field_extract
+        if included & self.field_wrappers or 'shuffle' in included:
+            extractor = (self.runtime_p + self.runtime_shuffle + '\n' + self.field_extract).replace(
+                'command python3 "$_SHUFFLE_ENGINE"', 'python3 "$_SHUFFLE_ENGINE"')
             engine = self.field_tools().export_runtime(['zsh', '-f', '-c', extractor, 'field-tools'])
             definitions.insert(0, '_shellify_field_tool() { ' + self.native_call('python3')
                                + ' -c ' + shlex.quote(engine) + ' "$@"; }\n')
@@ -788,7 +790,9 @@ class Translator:
             header, _, main = main.partition('\n')
             parts.append(header)
         if included & {'p', 'shuffle'}: parts.append(self.runtime_p)
-        if 'shuffle' in included: parts.append(self.runtime_shuffle)
+        if 'shuffle' in included:
+            parts.append(self.runtime_shuffle.replace(
+                'command python3 "$_SHUFFLE_ENGINE"', '_shellify_field_tool'))
         parts.extend(definitions)
         if self.emits_context or included & {'p', 'shuffle'}:
             static_context = '\n'.join(definitions) + '\n'.join(

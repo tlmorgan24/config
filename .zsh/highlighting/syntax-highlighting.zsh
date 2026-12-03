@@ -1099,6 +1099,14 @@ _zsh_highlight_regex_command() {
         [[ $value == -- ]] && { (( i++ )); break }
         if [[ $value == --* ]]; then
           option=${${value#--}%%=*}
+          if [[ $tool == shuffle && $option == (sort|uniq) ]]; then
+            if [[ $value == *=* ]]; then
+              found+=("$i $(( ${#option} + 4 )) $option-options")
+            elif (( i < $#values )); then
+              (( i++ )); found+=("$i 1 $option-options")
+            fi
+            continue
+          fi
           if (( field_wrapper )) && [[ $option == fields ]]; then
             field_selection=1
             if [[ $value == *=* ]]; then
@@ -1256,6 +1264,7 @@ _zsh_highlight_regex_command() {
       (code) _zsh_highlight_regex_code $REPLY "$value" $positions ;;
       (sed) _zsh_highlight_regex_sed $REPLY "$value" $positions ;;
       (order) _zsh_highlight_regex_order "$value" $positions ;;
+      (sort-options|uniq-options) _zsh_highlight_shuffle_options ${kind%-options} "$value" $positions ;;
       (fixed)
         local s=$value
         local -a pos=("${positions[@]}")
@@ -1268,6 +1277,77 @@ _zsh_highlight_regex_command() {
         fi
         _zsh_highlight_regex_pattern pcre $REPLY "$value" $positions ;;
     esac
+  done
+}
+
+# Nested shuffle options use Python shlex.split's quoting rules, without shell expansion. Keep
+# each character's original buffer position through this second quoting layer, then reuse the
+# ordinary field-order highlighter. Incomplete quotes are tolerated while the user is typing.
+_zsh_highlight_shuffle_options() {
+  emulate -L zsh
+  local tool=$1 text=$2 word= quote= char value option short long
+  local -a source_positions=("${@:3}") words maps word_positions=() positions
+  local -i i active=0 k offset
+  for (( i = 1; i <= $#text; i++ )); do
+    char=$text[i]
+    if [[ $quote == "'" ]]; then
+      if [[ $char == "'" ]]; then quote=; continue; fi
+    elif [[ $quote == '"' ]]; then
+      case $char in
+        ('"') quote=; continue ;;
+        ('\') [[ $text[i+1] == [\"\\] ]] && (( i++ )) ;;
+      esac
+    else
+      case $char in
+        ($' '|$'\t'|$'\r'|$'\n')
+          if (( active )); then
+            words+=("$word") maps+=("${(j: :)word_positions}")
+            word= word_positions=() active=0
+          fi
+          continue ;;
+        ([\'\"]) quote=$char; active=1; continue ;;
+        ('\') (( ++i <= $#text )) || break ;;
+      esac
+    fi
+    active=1 word+=$text[i] word_positions+=($source_positions[i])
+  done
+  if (( active )); then
+    words+=("$word") maps+=("${(j: :)word_positions}")
+  fi
+  # Skip operands of other options, so an operand literally named --fields=0 is left alone.
+  if [[ $tool == sort ]]; then
+    short=kSTo
+    long=' key buffer-size temporary-directory output sort batch-size parallel compress-program random-source files0-from field-separator '
+  else
+    short=fsw
+    long=' skip-fields skip-chars check-chars '
+  fi
+  for (( i = 1; i <= $#words; i++ )); do
+    value=$words[i]
+    [[ $value == -- ]] && break
+    if [[ $value == --fields || $value == --fields=* ]]; then
+      offset=10
+      if [[ $value == --fields ]]; then
+        (( ++i <= $#words )) || break
+        offset=1
+      fi
+      value=$words[i] positions=(${=maps[i]})
+      value=${value[offset,-1]} positions=("${(@)positions[offset,-1]}")
+      (( $#value )) && _zsh_highlight_regex_order "$value" $positions
+    elif [[ $value == --* ]]; then
+      option=${value#--}
+      [[ $value != *=* && $long == *" $option "* ]] && (( i++ ))
+    elif [[ $value == -?* ]]; then
+      for (( k = 2; k <= $#value; k++ )); do
+        [[ $tool == uniq && $value[k] == D ]] && break
+        # Shuffle-style short input options consume their bundle's rest, even when empty.
+        [[ $value[k] == [RFAZB] ]] && break
+        if [[ $short == *$value[k]* ]]; then
+          (( k == $#value )) && (( i++ ))
+          break
+        fi
+      done
+    fi
   done
 }
 

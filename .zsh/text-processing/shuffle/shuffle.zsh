@@ -45,14 +45,29 @@
 #                                      few fields) unchanged.
 #   `-x, --skip`                       skip such records.
 #   `-e, --error`                      stop with an error on such records (the default).
+#   `--sort="<sort options>"`         sort original records before uniq and rendering.
+#   `--uniq="<uniq options>"`         deduplicate original records before rendering.
+#                                      Both use outer input settings and original-field keys
+#                                      (`--fields`, default: all fields). Nested strings use shell
+#                                      quoting without expansion or execution. Input/output options,
+#                                      sort checks, counts and group separators are rejected.
+#                                      Processing is always sort -> uniq -> render, regardless of
+#                                      option order. Uniq is adjacent unless --global is nested.
 #
 # E.g.: `shuffle -tB'\|' -F'\|' -f' | ' -a'| ' -z' |' '!0,1-2,"hi",...' file.txt` turns `|a|b|c |
 # d|` into `| b | c | hi | d |`.
+#
+# E.g.: `shuffle -F, --sort '--fields=1 -nr' --uniq '--fields=0 -g' '2,0'` sorts by original
+# field 1 numerically descending, keeps the first record per original field 0, and outputs 2,0.
+# For nested field expressions containing quotes, preserve them with another quoting level:
+# `shuffle --uniq "--fields='join(\" \",0,1)'" '1,0'`.
 #
 # My regex highlighter (in syntax-highlighting.zsh) parses the arguments of this function too, to
 # colour the regexes given to `-R`, `-F`, `-A`, `-Z` and `-B` and the `<new-order>`, so update it to
 # match if they change. Shared with shellify. Assigns caller locals: mode, trim, code, rs, files,
 # and SH_* settings. The exporter uses this parser too.
+_SHUFFLE_ENGINE="${${(%):-%x}:A:h}/../field-tools/field-tools.py"
+
 _shuffle_prepare() {
   local o_R= o_r= o_F= o_f= o_A= o_a= o_Z= o_z= o_B= o_b=
   local has_R=0 has_r=0 has_F=0 has_f=0 has_A=0 has_a=0 has_Z=0 has_z=0 has_B=0 has_b=0
@@ -65,6 +80,20 @@ _shuffle_prepare() {
     if [[ $arg == --* ]]; then
       name=${arg#--} val= hasval=0
       if [[ $name == *=* ]]; then val=${name#*=} name=${name%%=*} hasval=1; fi
+      if [[ $name == (sort|uniq) ]]; then
+        if (( !hasval )); then
+          (( $# )) || { echo "shuffle: --$name needs an argument" >&2; return 2; }
+          val=$1; shift
+        fi
+        if [[ $name == sort ]]; then
+          (( SH_HAS_SORT )) && { echo 'shuffle: --sort may only be specified once' >&2; return 2; }
+          SH_HAS_SORT=1 SH_SORT=$val
+        else
+          (( SH_HAS_UNIQ )) && { echo 'shuffle: --uniq may only be specified once' >&2; return 2; }
+          SH_HAS_UNIQ=1 SH_UNIQ=$val
+        fi
+        continue
+      fi
       case $name in
         record-sep) c=R ;; out-record-sep) c=r ;;
         field-sep) c=F ;; out-field-sep) c=f ;;
@@ -157,10 +186,9 @@ BEGIN {
   our $fs = $custom ? qr/$ENV{SH_F}/ : qr/\s+/;
   our $ls = length $ENV{SH_S} ? qr/\A($ENV{SH_S})/ : undef;
   our $es = length $ENV{SH_E} ? qr/($ENV{SH_E})\z/ : undef;
-  our @items;
+  our (@items, @selections);
   our $needed = 0;
-  my $o = $ENV{SH_ORDER};
-  pos($o) = 0;
+  my $o;
   # Parse a tree once; signed indices and range directions resolve separately for each record.
   my ($list, $string);
   $string = sub {
@@ -195,8 +223,14 @@ BEGIN {
     }
     return \@nodes;
   };
-  @items = @{$list->()};
-  $o =~ /\G\s*\z/gc or die "shuffle: bad <new-order>\n";
+  for my $order ($ENV{SH_ORDER},
+                 ($ENV{SH_COMBINED} ? @ENV{qw(SH_SORT_FIELDS SH_UNIQ_FIELDS)} : ())) {
+    $o = $order;
+    pos($o) = 0;
+    push @selections, $list->();
+    $o =~ /\G\s*\z/gc or die "shuffle: bad <new-order>\n";
+  }
+  @items = @{$selections[0]};
 }
 # Resolve explicit selections throughout the tree before expanding any `...`, including in joins.
 sub shuffle_resolve {
@@ -231,6 +265,7 @@ sub shuffle_render {
   } @$nodes;
 }
 my ($rec, $body, $pre, $post, $bad) = ($_, $_, "", "");
+my $input_sep = $\;
 # This is a per-record wrapper default, not a user override of the separator handling.
 {
   local $POutputSeparator::internal = 1;
@@ -244,7 +279,7 @@ unless ($bad) {
   $bad = "has " . @fld . " fields, needs at least " . $needed if @fld < $needed;
 }
 if ($bad) {
-  if    ($ENV{SH_MODE} eq "print") { shuffle_emit(undef, $rec, $rec); next }
+  if    ($ENV{SH_MODE} eq "print") { shuffle_emit(undef, $rec, $rec, undef, $input_sep); next }
   elsif ($ENV{SH_MODE} eq "skip")  { next }
   warn "shuffle: record $. $bad\n"; exit 1;
 }
@@ -255,7 +290,7 @@ my $ro = $ENV{SH_HAS_EO} ? $out_end : $post;
 my %used;
 my $resolved = shuffle_resolve(\@items, scalar @fld, \%used);
 my @out = shuffle_render($resolved, \@fld, \%used);
-shuffle_emit(\@out, $rec, $lo . join($j, @out) . $ro);
+shuffle_emit(\@out, $rec, $lo . join($j, @out) . $ro, \@fld, $input_sep);
 '
   # Consumers may supply an emitter while sharing all field parsing and validation.
   local emitter='print $_[2];'
@@ -284,12 +319,43 @@ _shuffle_prepare_keys() {
   code=$'BEGIN { $| = 1 }\n'${code//shuffle:/$label:}
 }
 
+# Parse all key selections and the projection together, retaining original tie-break records.
+_shuffle_prepare_combined() {
+  local _shuffle_emit='
+  my ($out, $original, $rendered, $fields, $original_sep) = @_;
+  my @keys;
+  if (defined $out) {
+    for my $selection (@selections[1, 2]) {
+      my %used;
+      my $resolved = shuffle_resolve($selection, scalar @$fields, \%used);
+      push @keys, [map { unpack("H*", $_) } shuffle_render($resolved, $fields, \%used)];
+    }
+  }
+  my $sep = $\ // "";
+  local $POutputSeparator::internal = 1;
+  local $\;
+  require JSON::PP;
+  print JSON::PP::encode_json([
+    defined($out) ? $keys[0] : undef,
+    unpack("H*", $original), unpack("H*", $original_sep // $sep),
+    [unpack("H*", $rendered), unpack("H*", $sep), defined($out) ? @{$keys[1]} : ()]
+  ]), "\n";
+'
+  _shuffle_prepare "$@" || return
+  code=$'BEGIN { $| = 1 }\n'"$code"
+}
+
 # p provides record reading, including regex `-R` support for the interactive function.
 shuffle() {
   local mode=error trim=0 code rs
+  local -x SH_HAS_SORT=0 SH_HAS_UNIQ=0 SH_SORT= SH_UNIQ= SH_COMBINED=0
   local -a files=()
   local -x SH_ORDER SH_MODE SH_TRIM SH_F SH_S SH_E SH_FO SH_SO SH_EO SH_RO
   local -x SH_HAS_FO SH_HAS_SO SH_HAS_EO SH_HAS_RO
   _shuffle_prepare "$@" || return
+  if (( SH_HAS_SORT || SH_HAS_UNIQ )); then
+    command python3 "$_SHUFFLE_ENGINE" shuffle "$@"
+    return
+  fi
   p -l -R"$rs" -- "$code" "${files[@]}"
 }
