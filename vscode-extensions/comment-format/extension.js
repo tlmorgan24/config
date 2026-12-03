@@ -8,6 +8,7 @@ const { CommentEngine } = require("./engine");
 const { configFile, loadConfig } = require("./config");
 const actions = require("./actions/actions");
 const clipboard = require("./clipboard");
+const paragraph = require("./paragraph");
 
 function runFormatter(document, language, options) {
   const formatter = path.join(os.homedir(), ".local", "bin", language.documentCommand);
@@ -71,6 +72,11 @@ function activate(context) {
     protectEnter: (document, change) => live.protectEnter(document, change),
   });
   actions.activate(context);
+  paragraph.activate(context, (document, options) => engine.analyze(document, options)
+    .catch((error) => {
+      output.appendLine(`Paragraph navigation: ${error.message}`);
+      return null;
+    }));
   clipboard.activate(context, {
     engine, languageFor,
     reportError: (error) => output.appendLine(`Clipboard: ${error.message}`),

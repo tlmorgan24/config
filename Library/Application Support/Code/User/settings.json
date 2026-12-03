@@ -204,6 +204,7 @@
   "editor.fontSize": 13,
   "editor.letterSpacing": 0,
   "editor.smoothScrolling": true,
+  "editor.multiCursorModifier": "alt", // Option+click inserts an additional cursor.
 
   // Pressing space inside an empty pair of brackets gives `{ | }`, `[ | ]`, or `( | )`.
   "autopairs-code.jumping.enable": false, // Only use the extension for bracket spacing.

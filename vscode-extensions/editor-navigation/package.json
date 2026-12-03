@@ -1,0 +1,21 @@
+{
+  "name": "editor-navigation",
+  "displayName": "Editor Navigation",
+  "description": "Selection-aware cursor history and navigation between visible changes",
+  "publisher": "tlmorgan24",
+  "version": "0.1.0",
+  "engines": { "vscode": "^1.80.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "scripts": { "test": "node --test *.test.js" },
+  "contributes": {
+    "commands": [
+      { "command": "editorNavigation.back", "title": "Go to Previous Cursor Location" },
+      { "command": "editorNavigation.forward", "title": "Go to Next Cursor Location" },
+      { "command": "editorNavigation.backSelect", "title": "Select to Previous Cursor Location" },
+      { "command": "editorNavigation.forwardSelect", "title": "Select to Next Cursor Location" },
+      { "command": "editorNavigation.change", "title": "Go to Previous or Next Change" },
+      { "command": "editorNavigation.changeSelect", "title": "Select to Previous or Next Change" }
+    ]
+  }
+}

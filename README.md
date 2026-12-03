@@ -64,6 +64,8 @@ In the table, I specify whether the keybinding is already used by the terminal (
 | Cmd + → | `^E` | | Default | Custom | Default | Move to end of line, cancelling selection if there is one. Default | Move in NORMAL/INSERT mode, expand selection in VISUAL mode. Custom | Same as VS Code. Default movement, custom cancelling | Same as Zsh |
 | ↑ | `\e[A` | `^P` | Default | Default | Default | Move up a line as wrapped on screen (or start of line if on first line), cancelling selection if there is one. Default | Move up a "true" line (not as wrapped on screen) in NORMAL/INSERT mode, expand selection in VISUAL mode. Default | Like VS Code, but move by "true" line, or to previous command if on first line. Custom selection-cancellation, otherwise default | Like Zsh, but move by line as wrapped on screen |
 | ↓ | `\e[B` | `^N` | Default | Default | Default | Move down a line as wrapped on screen (or start of line if on first line), cancelling selection if there is one. Default | Move up a "true" line (not as wrapped on screen) in NORMAL/INSERT mode, expand selection in VISUAL mode. Default | Like VS Code, but move by "true" line, or to next command if on last line. Custom selection-cancellation, otherwise default | Like Zsh, but move by line as wrapped on screen |
+| Alt + ↑ | `\e[1;3A` | | | | Custom | Move to start of paragraph (jumps to above paragraph if already at start of current paragraph), cancelling selection if there is one. Custom | | | |
+| Alt + ↓ | `\e[1;3B` | | | | Custom | Move to end of paragraph (jumps to below paragraph if already at start of current paragraph), cancelling selection if there is one. Custom | | | |
 | Cmd + ↑ | `\e[1;9A` | | Custom | Custom | Custom | Move to start of file, cancelling selection if there is one. Default | Move to start of file in NORMAL/INSERT mode, expand selection in VISUAL mode. Custom | Move to start of command, cancelling selection if there is one. Custom | Same as Zsh |
 | Cmd + ↓ | `\e[1;9B` | | Custom | Custom | Custom | Move to end of file, cancelling selection if there is one. Default | Move to end of file in NORMAL/INSERT mode, expand selection in VISUAL mode. Custom | Move to end of command, cancelling selection if there is one. Custom | Same as Zsh |
 | ⌫ | `^?` | `^H` | Default | Default | Default | If text is selected, erase that text; otherwise, delete the character before the cursor. Default | Delete character before cursor in INSERT mode, act like `c` (rather than Vim's default `d`) in VISUAL mode. Default INSERT, custom VISUAL | Same as VS Code. Default (non-selection), custom (selection) | Same as Zsh |
@@ -76,8 +78,10 @@ In the table, I specify whether the keybinding is already used by the terminal (
 | Alt + Shift + → | `\e[1;4C` |  | Default | Default | Default | Expand the selection to the end of the current word. Default | Do so in VISUAL mode (automatically enter VISUAL mode if currently in NORMAL/INSERT). Custom | Same as VS Code. Custom | Same as Zsh |
 | Cmd + Shift + ← | `\e[1;10D` |  | Default | Default | Custom | Expand the selection to the location that Cmd + ← would reach. Default | Do so in VISUAL mode (automatically enter VISUAL mode if currently in NORMAL/INSERT). Custom | Same as VS Code. Custom | Same as Zsh |
 | Cmd + Shift + → | `\e[1;10C` |  | Default | Default | Custom | Expand the selection to the location that Cmd + → would reach. Default | Do so in VISUAL mode (automatically enter VISUAL mode if currently in NORMAL/INSERT). Custom | Same as VS Code. Custom | Same as Zsh |
-| Shift + ↑ | `\e[1;2A` |  | Default | Default | Default | Expand selection to location that would reached by ↑. Default | Do so in VISUAL mode (automatically enter VISUAL mode if currently in NORMAL/INSERT). Custom | Same as VS Code. Custom | Not possible: the prompt box handles Shift + ↑/↓ itself without telling mods, and no keybinding can take them first |
-| Shift + ↓ | `\e[1;2B` |  | Default | Default | Default | Expand selection to location that would reached by ↓. Default | Do so in VISUAL mode (automatically enter VISUAL mode if currently in NORMAL/INSERT). Custom | Same as VS Code. Custom | Not possible (see Shift + ↑) |
+| Shift + ↑ | `\e[1;2A` |  | Default | Default | Default | Expand selection to location that would be reached by ↑. Default | Do so in VISUAL mode (automatically enter VISUAL mode if currently in NORMAL/INSERT). Custom | Same as VS Code. Custom | Not possible: the prompt box handles Shift + ↑/↓ itself without telling mods, and no keybinding can take them first |
+| Shift + ↓ | `\e[1;2B` |  | Default | Default | Default | Expand selection to location that would be reached by ↓. Default | Do so in VISUAL mode (automatically enter VISUAL mode if currently in NORMAL/INSERT). Custom | Same as VS Code. Custom | Not possible (see Shift + ↑) |
+| Alt + Shift + ↑ | `\e[1;4A` | | | | | Expand selection to location that would be reached by Alt + ↑. Custom | | | |
+| Alt + Shift + ↓ | `\e[1;4B` | | | | | Expand selection to location that would be reached by Alt + ↓. Custom | | | |
 | Cmd + Shift + ↑ | `\e[1;10A` |  | Custom | Default | Custom | Expand selection to start of file. Default | Expand selection to start of file in VISUAL mode (automatically enter VISUAL mode if currently in NORMAL/INSERT). Custom | Expand selection to start of command. Custom | Same as Zsh, except forced to make the cursor end up at the far end of the selection rather than going to the start (a mod can't otherwise make ⌫ delete a selection reaching the start) |
 | Cmd + Shift + ↓ | `\e[1;10B` |  | Custom | Default | Custom | Expand selection to end of file. Default | Expand selection to end of file in VISUAL mode (automatically enter VISUAL mode if currently in NORMAL/INSERT). Custom | Expand selection to end of command. Custom | Same as Zsh |
 | Cmd + Shift + c | `\e[99;9u` |  | Custom | Custom | Custom | | Copy visual mode selection to clipboard (not to Vim register, which is done with `y`). Custom | Copy program's selection to the clipboard. Custom | Same as Zsh, except if nothing selected in the prompt box, copies what is selected with the mouse instead |
@@ -97,6 +101,10 @@ Note all selections refer to the PROGRAM's selection (e.g. as manipulated by abo
 
 # Terminals (Ghostty, Kitty & VS Code)
 
+## Shortcuts
+
+* Ctrl+↑/↓ - jump to the previous/next command's prompt, e.g. to get back past a long output.
+
 ## Comparison
 
 The differences I am aware of at the time of writing are:
@@ -107,10 +115,6 @@ The differences I am aware of at the time of writing are:
 * In programs that use the mouse themselves (e.g. Vim), Shift+drag makes a terminal selection in Ghostty and Kitty, but VS Code can only do this with Option+drag after turning on `terminal.integrated.macOptionClickForcesSelection`, which stops Option+click moving the cursor in the command, so I leave it off.
 * VS Code requires opening the full app, which is more overhead.
 * VS Code's terminal can integrate with the rest of VS Code (e.g. cmd+click on a `file:line` reference in any output opens the file at that line, Claude Code sees the lines selected in the editor, etc).
-
-## Shortcuts
-
-* Ctrl+↑/↓ - scroll to the previous/next command's prompt, e.g. to get back past a long output. `./copy.sh` turns off macOS's own Ctrl+↑/↓ (Mission Control / App Exposé) to free them up, and sets 4-finger swipe up/down for those features instead.
 
 # Other shortcuts
 
@@ -339,14 +343,21 @@ Most of these are default, some are custom (or the keybinding was customised) an
 
 ### Navigation and editing
 
-* Alt+click - place additional cursor. Anything you type (inserts/deletes) will apply to all cursors simultaneously.
-* Insert a 'wrapping' type of punctuation while have text selected - wraps the selected text. E.g. pressing `[` while `hello` is selected changes it to `[hello]`.
-* shift+space - expand selection to contents of cursor's enclosing 'wrapping' punctuation. This includes `()`, `[]`, `{}`, `''`, `""`, backticks, or (for XML-style languages) markup element. Repeat to continue expanding outward; shrink back with option+shift+space.
-* Alt+up/down - swap current line with line before/after
+* cmd+click - "go to definition" on a reference or "find all references" on a definition. E.g. a function declaration is a "definition", while calls of that function are "references".
 * cmd+click on a `file:line` path in any VS Code terminal output opens the file at that line.
 * Secondary click on a variable -> 'Rename symbol' - renames all occurrences of a symbol in a syntax-aware way (using the language server), rather than a dumb find-and-replace. Use this to change function/variable names.
+
+* option+click - place additional cursor. Anything you type (inserts/deletes) will apply to all cursors simultaneously.
+* cmd+option+up/down - insert additional cursor at same column on line above/below (or last column, if line too short).
+* ctrl+cmd+up/down - swap current line/selection with line before/after
+* ctrl+option+cmd+up/down - duplicate current line/selection to line above/below (the result is the same either way, only difference is whether the cursor ends up on the upper copy vs lower copy).
+
 * ctrl+tab - switch between most-recently focused files.
-* cmd+alt+left/right - switch between most recent cursor locations (including across files)
+* ctrl+left/right - switch between most recent cursor locations (including across files). Add shift to select (if within same file).
+* ctrl+↑/↓ - move to diff patch above/below cursor (does not interfere with terminal's "jump to prompt", as only applies when editor has focus). Add shift to select.
+
+* Insert a 'wrapping' type of punctuation while have text selected - wraps the selected text. E.g. pressing `[` while `hello` is selected changes it to `[hello]`.
+* shift+space - expand selection to contents of cursor's enclosing 'wrapping' punctuation. This includes `()`, `[]`, `{}`, `''`, `""`, backticks, or (for XML-style languages) markup element. Repeat to continue expanding outward; shrink back with option+shift+space.
 
 ### Intelligent copy/paste
 
@@ -712,7 +723,7 @@ Uses `pdfcpu crop` (installed by `./install.sh`) internally.
 
 ## Other custom config
 
-* Ctrl+↑/↓ no longer open Mission Control / App Exposé, freeing them for other apps.
+* Ctrl+arrow keys no longer open Mission Control / App Exposé / switch full-screen space, freeing them for other apps (e.g. terminal "jump to prompt" and VS Code "jump to previous/next cursor history location"). The functionality is not lost, thanks to the 4-finger trackpad gestures.
 * Finder: show all file extensions, path bar, status bar, list view, keep all files available locally (even if backed up in iCloud), delete items from the Bin after 30 days.
 * Typing: no auto-capitalisation, no double-space full stop.
 * Tab moves between all controls in dialogs.

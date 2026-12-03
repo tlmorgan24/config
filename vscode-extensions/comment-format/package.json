@@ -44,6 +44,22 @@
     },
     "commands": [
       {
+        "command": "commentFormat.paragraph.up",
+        "title": "Go to Paragraph Start"
+      },
+      {
+        "command": "commentFormat.paragraph.down",
+        "title": "Go to Paragraph End"
+      },
+      {
+        "command": "commentFormat.paragraph.upSelect",
+        "title": "Select to Paragraph Start"
+      },
+      {
+        "command": "commentFormat.paragraph.downSelect",
+        "title": "Select to Paragraph End"
+      },
+      {
         "command": "commentFormat.enter",
         "title": "Continue Comment"
       },

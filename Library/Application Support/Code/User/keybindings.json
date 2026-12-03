@@ -254,7 +254,113 @@
   "command": "workbench.action.zoomReset"
   },
 
-  // Change the keybindings for moving between recent cursor locations.
+  // Keep cursor insertion on cmd+option+up/down; option+click uses editor.multiCursorModifier.
+  {
+    "key": "cmd+alt+up",
+    "command": "editor.action.insertCursorAbove",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "cmd+alt+down",
+    "command": "editor.action.insertCursorBelow",
+    "when": "editorTextFocus"
+  },
+  // Move and duplicate lines without using the paragraph or selection shortcuts.
+  { "key": "alt+up", "command": "-editor.action.moveLinesUpAction" },
+  { "key": "alt+down", "command": "-editor.action.moveLinesDownAction" },
+  { "key": "alt+shift+up", "command": "-editor.action.copyLinesUpAction" },
+  { "key": "alt+shift+down", "command": "-editor.action.copyLinesDownAction" },
+  {
+    "key": "ctrl+cmd+up",
+    "command": "editor.action.moveLinesUpAction",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  {
+    "key": "ctrl+cmd+down",
+    "command": "editor.action.moveLinesDownAction",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  {
+    "key": "ctrl+alt+cmd+up",
+    "command": "editor.action.copyLinesUpAction",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  {
+    "key": "ctrl+alt+cmd+down",
+    "command": "editor.action.copyLinesDownAction",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  // Paragraphs stop at blank lines and code/comment boundaries. Shift retains the anchor.
+  {
+    "key": "alt+up",
+    "command": "commentFormat.paragraph.up",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "alt+down",
+    "command": "commentFormat.paragraph.down",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "alt+shift+up",
+    "command": "commentFormat.paragraph.upSelect",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "alt+shift+down",
+    "command": "commentFormat.paragraph.downSelect",
+    "when": "editorTextFocus"
+  },
+  // Follow the visible gutter changes, or the current comparison when inside a diff editor.
+  // The terminal retains ctrl+up/down for prompt navigation above.
+  {
+    "key": "ctrl+up",
+    "command": "workbench.action.editor.previousChange",
+    "when": "editorTextFocus && !isInDiffEditor"
+  },
+  {
+    "key": "ctrl+down",
+    "command": "workbench.action.editor.nextChange",
+    "when": "editorTextFocus && !isInDiffEditor"
+  },
+  {
+    "key": "ctrl+up",
+    "command": "editorNavigation.change",
+    "args": { "command": "workbench.action.compareEditor.previousChange" },
+    "when": "editorTextFocus && isInDiffEditor"
+  },
+  {
+    "key": "ctrl+down",
+    "command": "editorNavigation.change",
+    "args": { "command": "workbench.action.compareEditor.nextChange" },
+    "when": "editorTextFocus && isInDiffEditor"
+  },
+  {
+    "key": "ctrl+shift+up",
+    "command": "editorNavigation.changeSelect",
+    "args": { "command": "workbench.action.editor.previousChange" },
+    "when": "editorTextFocus && !isInDiffEditor"
+  },
+  {
+    "key": "ctrl+shift+down",
+    "command": "editorNavigation.changeSelect",
+    "args": { "command": "workbench.action.editor.nextChange" },
+    "when": "editorTextFocus && !isInDiffEditor"
+  },
+  {
+    "key": "ctrl+shift+up",
+    "command": "editorNavigation.changeSelect",
+    "args": { "command": "workbench.action.compareEditor.previousChange" },
+    "when": "editorTextFocus && isInDiffEditor"
+  },
+  {
+    "key": "ctrl+shift+down",
+    "command": "editorNavigation.changeSelect",
+    "args": { "command": "workbench.action.compareEditor.nextChange" },
+    "when": "editorTextFocus && isInDiffEditor"
+  },
+  // Use the same location history for plain movement and selection, without selection anchors
+  // becoming new history entries. copy.sh frees ctrl+left/right from macOS's Spaces shortcuts.
   {
     "key": "ctrl+-",
     "command": "-workbench.action.navigateBack"
@@ -264,12 +370,24 @@
     "command": "-workbench.action.navigateForward"
   },
   {
-    "key": "cmd+alt+left",
-    "command": "workbench.action.navigateBack"
+    "key": "ctrl+left",
+    "command": "editorNavigation.back",
+    "when": "!terminalFocus && !inputFocus || editorTextFocus"
   },
   {
-    "key": "cmd+alt+right",
-    "command": "workbench.action.navigateForward"
+    "key": "ctrl+right",
+    "command": "editorNavigation.forward",
+    "when": "!terminalFocus && !inputFocus || editorTextFocus"
+  },
+  {
+    "key": "ctrl+shift+left",
+    "command": "editorNavigation.backSelect",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "ctrl+shift+right",
+    "command": "editorNavigation.forwardSelect",
+    "when": "editorTextFocus"
   },
 
   // Toggle normal/diff view of current file at current cursor location

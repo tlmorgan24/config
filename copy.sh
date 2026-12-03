@@ -167,17 +167,20 @@ if [ -d /Applications/Maccy.app ]; then
 fi
 
 # Turn off macOS's ctrl+up (Mission Control) and ctrl+down (App Exposé, i.e. the current app's
-# windows) shortcuts, so the terminal can use them to jump between prompts (see config.ghostty). F3
-# or a four-finger swipe up still opens Mission Control, and a four-finger swipe down (turned on
-# below) opens App Exposé.
+# windows) shortcuts, so editors can jump between changes and terminals between prompts (see
+# config.ghostty). Also free ctrl+left/right and their Shift variants for VS Code's cursor history
+# by disabling the Spaces switching shortcuts. F3 or a four-finger swipe up still opens Mission
+# Control, and a four-finger swipe down (turned on below) opens App Exposé.
 #
-# 32 and 33 are macOS's ids for these shortcuts. Their default keys are kept, so System Settings
-# still shows them (65535 = no character, key code 126 = up and 125 = down, 8650752 = ctrl plus the
-# fn flag that arrow keys always carry). The values are written as XML, as the shorter `{enabled =
-# 0; ...}` form stores them as strings, which macOS ignores.
-for hotkey in '32 126' '33 125'; do
-  read -r id key_code <<< "$hotkey"
-  params="<integer>65535</integer><integer>$key_code</integer><integer>8650752</integer>"
+# 32/33 are Mission Control/App Exposé, with Shift variants 34/35; 79/81 switch Spaces left/right,
+# with Shift variants 80/82. Their default keys are kept, so System Settings still shows them
+# (65535 = no character, key codes 126/125 = up/down and 123/124 = left/right, 8650752 = ctrl plus
+# the fn flag that arrow keys always carry; Shift adds 131072). The values are written as XML, as
+# the shorter `{enabled = 0; ...}` form stores them as strings, which macOS ignores.
+for hotkey in '32 126 8650752' '33 125 8650752' '34 126 8781824' '35 125 8781824' \
+  '79 123 8650752' '80 123 8781824' '81 124 8650752' '82 124 8781824'; do
+  read -r id key_code modifiers <<< "$hotkey"
+  params="<integer>65535</integer><integer>$key_code</integer><integer>$modifiers</integer>"
   value="<dict><key>parameters</key><array>$params</array><key>type</key><string>standard</string></dict>"
   defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add "$id" \
     "<dict><key>enabled</key><false/><key>value</key>$value</dict>"

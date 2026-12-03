@@ -61,6 +61,7 @@ function harness() {
       return languages;
     } },
     "./clipboard": { activate(_context, services) { clipboardServices = services; } },
+    "./paragraph": { activate() {} },
     "./actions/actions": { configure: (services) => { actionServices = services; }, activate() {} },
   };
   const context = { process: { env: {} }, module: { exports: {} },
