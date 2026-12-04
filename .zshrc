@@ -43,10 +43,10 @@ if [[ -z "$_CONFIG_SHELL_WORKER" ]]; then
   zmodload zsh/complist
   autoload -Uz compinit
   compinit
-  # Show matches as a menu, moved through with the arrow keys or Tab and Shift+Tab, with the current
+  # Show matches as a menu, moved through with the arrow keys or Tab and shift+tab, with the current
   # match highlighted and inserted.
   zstyle ':completion:*' menu select
-  bindkey -M menuselect $'\e[Z' reverse-menu-complete  # Shift+Tab
+  bindkey -M menuselect $'\e[Z' reverse-menu-complete  # shift+tab
   # Complete paths as far as they are unambiguous, rather than one directory at a time.
   zstyle ':completion:*' expand suffix
   # Let lowercase letters also match uppercase ones, so `re<tab>` completes README.md, while
@@ -85,9 +85,9 @@ if [[ -z "$_CONFIG_SHELL_WORKER" ]]; then
   # pain to scroll back to find the command you want).
   setopt HIST_FIND_NO_DUPS
 
-  # Use emacs-style line editing (e.g. ctrl+_ to undo, sent by cmd+z). Zsh picks vi mode instead if
-  # `$EDITOR` or `$VISUAL` contains "vi" when it starts, which happens in shells started by programs
-  # that inherited them from this file (e.g. VS Code opened with `code .`).
+  # Use emacs-style line editing (e.g. byte 0x1f, written `^_`, to undo, sent by cmd+z). Zsh picks
+  # vi mode instead if `$EDITOR` or `$VISUAL` contains "vi" when it starts, which happens in shells
+  # started by programs that inherited them from this file (e.g. VS Code opened with `code .`).
   bindkey -e
 
   eval "$(starship init zsh)"  # After `brew install starship`

@@ -1022,7 +1022,7 @@ for (const laterSibling of [false, true]) {
         'or i,i-1,etc,j+1,j (if i > j) or i (if i == j).';
     const suffix = laterSibling ? '\n#   * next item' : '';
     const h = harness(`${intro}\n${first}\n${prefix}|${rest}${suffix}`, 'shellscript', 100);
-    // Cmd+Backspace performs cursorHomeSelect then deleteLeft. A manual selection followed by
+    // cmd+backspace performs cursorHomeSelect then deleteLeft. A manual selection followed by
     // Backspace produces these same native events.
     const anchor = new Position(2, prefix.length), start = new Position(2, 0);
     h.editor.selection = new Selection(anchor, start);

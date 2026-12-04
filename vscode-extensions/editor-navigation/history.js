@@ -1,4 +1,4 @@
-// A location is the active cursor position, independent of its selection anchor. This lets Shift
+// A location is the active cursor position, independent of its selection anchor. This lets shift
 // navigation extend a selection without recording that extension as a new visit.
 class CursorHistory {
   constructor(limit = 200) {

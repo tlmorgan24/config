@@ -41,7 +41,7 @@ hi LineNr ctermfg=8
 " Indentation: default of 4 spaces per indent level
 set expandtab  " Insert spaces rather than tab characters.
 set tabstop=4  " Width of an indent level (and of a tab character)
-" 0 means use tabstop, so indenting with `>`, `<`, Tab, Cmd+] etc. moves by one tabstop.
+" 0 means use tabstop, so indenting with `>`, `<`, Tab, cmd+] etc. moves by one tabstop.
 set shiftwidth=0
 
 " Per-language indentation, selected by the detected filetype.
@@ -74,11 +74,11 @@ augroup visualcursor
 augroup END
 
 " IMPORTANT: it seems .vimrc keymaps are really brittle. You CANNOT add comments to the end of the
-" keymap lines, or they break. For e.g. ctrl+A and ctrl+E, you MUST use `<Char-0x01>` and
+" keymap lines, or they break. For e.g. ctrl+a and ctrl+e, you MUST use `<Char-0x01>` and
 " `<Char-0x05>`. If you use `<C-A>` and `<C-E>`, even in addition, everything breaks.
 
 " Enable use of mouse to move cursor and drag to select (automatically enters visual mode). Can
-" still select using terminal itself with shift + drag.
+" still select using terminal itself with shift+drag.
 set mouse=a
 " VS Code's terminal can report a drag within the clicked cell; Ghostty and Kitty wait until the
 " pointer reaches another cell. Ignore these small drags so trackpad clicks do not leave Insert
@@ -99,8 +99,8 @@ inoremap <LeftRelease> <Cmd>call <SID>Release()<CR><LeftRelease>
 xnoremap <LeftRelease> <Cmd>call <SID>Release()<CR><LeftRelease>
 
 " Click in visual mode: extend the selection to the click (Vim's default ends visual mode and moves
-" the cursor there, and its shift + click, which extends, is taken by the terminal; Vim also
-" misreads it as shift + scroll down). Move the cursor to the clicked position without leaving
+" the cursor there, and its shift+click, which extends, is taken by the terminal; Vim also
+" misreads it as shift+scroll down). Move the cursor to the clicked position without leaving
 " visual mode (going out and back in with gv made the highlight flicker). Vim then ignores the drag
 " that follows, as it never saw the click, so `s:Drag()` moves the cursor itself. A click in another
 " window, or on a status line, keeps Vim's default.
@@ -222,7 +222,7 @@ endfunction
 " (and in visual mode, show the remembered selection with a match in place of Vim's Visual
 " highlight). Put the cursor back when scrolling brings its place back on screen, or before the next
 " key acts on it (Vim then scrolls back to it). A mouse key leaves the cursor where it is, as the
-" mouse works on what is on screen. Not done in normal mode, where keys like H, zz and Ctrl-D work
+" mouse works on what is on screen. Not done in normal mode, where keys like H, zz and ctrl+d work
 " on the screen or cursor as they are after the scroll.
 "
 " Every wheel key counts as scrolling, including horizontal ones, which trackpads send among
@@ -332,41 +332,41 @@ xnoremap <BS> c
 " b,s (Backspace and Space).
 set whichwrap+=<,>,[,]
 
-" Alt + Left: move back a word.
+" alt+left: move back a word.
 nnoremap <Esc>b b
 inoremap <Esc>b <C-o>b
 xnoremap <Esc>b b
 
-" Alt + Right: move forward a word.
+" alt+right: move forward a word.
 nnoremap <Esc>f w
 inoremap <Esc>f <C-o>w
 xnoremap <Esc>f w
 
-" Cmd + Left / Ctrl-A: move to start of line (first non-blank character).
+" cmd+left / ctrl+a: move to start of line (first non-blank character).
 nnoremap <Char-0x01> ^
 inoremap <Char-0x01> <C-o>^
 xnoremap <Char-0x01> ^
 
-" Cmd + Right / Ctrl-E: move to end of line.
+" cmd+right / ctrl+e: move to end of line.
 nnoremap <Char-0x05> $
 inoremap <Char-0x05> <C-o>$
 xnoremap <Char-0x05> $
 
-" Cmd + Up: move to start of file.
+" cmd+up: move to start of file.
 nnoremap <Esc>[1;9A gg
 inoremap <Esc>[1;9A <C-o>gg
 xnoremap <Esc>[1;9A gg
 
-" Cmd + Down: move to end of file.
+" cmd+down: move to end of file.
 nnoremap <Esc>[1;9B G$
 inoremap <Esc>[1;9B <C-o>G<End>
 xnoremap <Esc>[1;9B G$
 
-" Alt + Backspace: delete previous word (if in insert mode). `<Esc><BS>` and `<Esc><Char-0x7f>` do
+" alt+backspace: delete previous word (if in insert mode). `<Esc><BS>` and `<Esc><Char-0x7f>` do
 " not work.
 inoremap <M-BS> <C-w>
 
-" Cmd + Backspace: deletes back to the first non-blank character of the line, keeping the
+" cmd+backspace: deletes back to the first non-blank character of the line, keeping the
 " indentation. If the cursor is already in the indentation (e.g. on a second press), deletes back to
 " the start of the line instead. Deletes with `<BS>` rather than `<C-u>`, to prevent a leftover
 " character, and starts a new undo step first.
@@ -377,7 +377,7 @@ function! s:DeleteToIndent()
 endfunction
 inoremap <expr> <Char-0x15> <SID>DeleteToIndent()
 
-" Shift + Left/Right: extend selection by one character (entering visual mode if not already there).
+" shift+left/right: extend selection by one character (entering visual mode if not already there).
 " Uses the arrow keys rather than h/l so that they wrap to the previous/next line (see whichwrap
 " above).
 nnoremap <S-Left>  v<Left>
@@ -387,7 +387,7 @@ inoremap <S-Right> <C-o>v<Right>
 xnoremap <S-Left>  <Left>
 xnoremap <S-Right> <Right>
 
-" Alt + Shift + Left/Right: extend selection by one word (entering visual mode if not already
+" alt+shift+left/right: extend selection by one word (entering visual mode if not already
 " there).
 nnoremap <M-S-Left>  vb
 nnoremap <M-S-Right> ve
@@ -396,7 +396,7 @@ inoremap <M-S-Right> <C-o>ve
 xnoremap <M-S-Left>  b
 xnoremap <M-S-Right> e
 
-" Cmd + Shift + Left/Right: extend selection to start/end of line (entering visual mode if not
+" cmd+shift+left/right: extend selection to start/end of line (entering visual mode if not
 " already there).
 nnoremap <Esc>[1;10D v^
 nnoremap <Esc>[1;10C v$
@@ -405,7 +405,7 @@ inoremap <Esc>[1;10C <C-o>v$
 xnoremap <Esc>[1;10D ^
 xnoremap <Esc>[1;10C $
 
-" Shift + Up/Down: extend selection by one line.
+" shift+up/down: extend selection by one line.
 nnoremap <S-Up> vk
 nnoremap <S-Down> vj
 inoremap <S-Up> <C-o>vk
@@ -413,73 +413,73 @@ inoremap <S-Down> <C-o>vj
 xnoremap <S-Up> k
 xnoremap <S-Down> j
 
-" Cmd + Shift + Up: extend selection to start of file.
+" cmd+shift+up: extend selection to start of file.
 nnoremap <Esc>[1;10A vgg
 inoremap <Esc>[1;10A <C-o>vgg
 xnoremap <Esc>[1;10A gg
 
-" Cmd + Shift + Down: extend selection to end of file.
+" cmd+shift+down: extend selection to end of file.
 nnoremap <Esc>[1;10B vG$
 inoremap <Esc>[1;10B <C-o>vG$
 xnoremap <Esc>[1;10B G$
 
-" Cmd + z: undo.
+" cmd+z: undo.
 nnoremap <Char-0x1f> u
 inoremap <Char-0x1f> <C-o>u
 xnoremap <Char-0x1f> <Esc>u
 
-" Cmd + Shift + z: redo.
+" cmd+shift+z: redo.
 nnoremap <Esc>/ <C-r>
 inoremap <Esc>/ <C-o><C-r>
 xnoremap <Esc>/ <Esc><C-r>
 
-" Cmd + c: copy visual selection to system clipboard and enter insert mode (leaves vim registers
+" cmd+c: copy visual selection to system clipboard and enter insert mode (leaves vim registers
 " untouched). In Ghostty / VS Code, I actually only send this sequence by pressing cmd+shift+c,
 " because cmd+c is already used by them to mean copy TERMINAL's selection.
 xnoremap <Esc>[99;9u <Cmd>call system('pbcopy', getregion(getpos('v'), getpos('.'), #{type: mode()})
     \ + (mode() ==# 'V' ? [''] : []))<CR><Esc>i
 
-" Cmd + x: cut visual selection to system clipboard and enter insert mode (leaves vim registers
+" cmd+x: cut visual selection to system clipboard and enter insert mode (leaves vim registers
 " untouched).
 xnoremap <Esc>[120;9u <Cmd>call system('pbcopy', getregion(getpos('v'), getpos('.'), #{type: mode()})
     \ + (mode() ==# 'V' ? [''] : []))<CR>"_c
 
-" Cmd + ]: indent right by one level (current line in NORMAL/INSERT mode, selected lines in VISUAL
+" cmd+]: indent right by one level (current line in NORMAL/INSERT mode, selected lines in VISUAL
 " mode, keeping the selection).
 nnoremap <Esc>[93;9u >>
 inoremap <Esc>[93;9u <C-t>
 xnoremap <Esc>[93;9u >gv
 
-" Cmd + [: indent left by one level (as for Cmd + ]).
+" cmd+[: indent left by one level (as for cmd+]).
 nnoremap <Esc>[91;9u <<
 inoremap <Esc>[91;9u <C-d>
 xnoremap <Esc>[91;9u <gv
 
-" Cmd + s: save, from NORMAL, INSERT or VISUAL mode.
+" cmd+s: save, from NORMAL, INSERT or VISUAL mode.
 nnoremap <Esc>[115;9u <Cmd>write<CR>
 inoremap <Esc>[115;9u <Cmd>write<CR>
 xnoremap <Esc>[115;9u <Cmd>write<CR>
 
-" Cmd + Enter: save (only if changed) and quit, from NORMAL, INSERT or VISUAL mode.
+" cmd+enter: save (only if changed) and quit, from NORMAL, INSERT or VISUAL mode.
 nnoremap <Esc>[13;9u <Cmd>x<CR>
 inoremap <Esc>[13;9u <Cmd>x<CR>
 xnoremap <Esc>[13;9u <Cmd>x<CR>
 
-" Tab / Shift + Tab in VISUAL mode: indent selected lines right/left by one level, keeping the
-" selection. Tab is not remapped in NORMAL mode, because it is the same byte as Ctrl+I (jump
+" Tab / shift+tab in VISUAL mode: indent selected lines right/left by one level, keeping the
+" selection. Tab is not remapped in NORMAL mode, because it is the same byte as ctrl+i (jump
 " forward), and in INSERT mode it already inserts an indent.
 xnoremap <Tab> >gv
 xnoremap <S-Tab> <gv
 
-" Shift + Tab in INSERT mode: indent current line left by one level.
+" shift+tab in INSERT mode: indent current line left by one level.
 inoremap <S-Tab> <C-d>
 
 " Command line (`:`, and also `/` and `?` searches): the same text editing shortcuts as in insert
-" mode, where the command line has an equivalent. Cmd + Backspace (Ctrl-U) and Ctrl-E already do the
+" mode, where the command line has an equivalent. cmd+backspace (ctrl+u) and ctrl+e already do the
 " same there by default.
 "
-" Alt + Left/Right: moves back/forward a word, stopping where `b` and `w` do (the command line's own
-" Shift + Left/Right only stop at spaces).
+" alt+left/right: moves back/forward a word, stopping where `b` and `w` do (the command line's own
+" shift+left/right only stop at spaces).
 function! s:CmdWordLeft()
   let before = strpart(getcmdline(), 0, getcmdpos() - 1)
   call setcmdpos(max([match(before, '\%(\k\+\|\%(\k\@!\S\)\+\)\s*$'), 0]) + 1)
@@ -495,14 +495,14 @@ endfunction
 cnoremap <Esc>b <C-\>e<SID>CmdWordLeft()<CR>
 cnoremap <Esc>f <C-\>e<SID>CmdWordRight()<CR>
 
-" Cmd + Left / Ctrl-A: move to start of command line.
+" cmd+left / ctrl+a: move to start of command line.
 cnoremap <Char-0x01> <Home>
 
-" Cmd + Up/Down: move to start/end of command line.
+" cmd+up/down: move to start/end of command line.
 cnoremap <Esc>[1;9A <Home>
 cnoremap <Esc>[1;9B <End>
 
-" Alt + Backspace: delete previous word.
+" alt+backspace: delete previous word.
 cnoremap <M-BS> <C-w>
 
 " When a command starting with `:` is pasted onto an empty `:` command line (as when copying a

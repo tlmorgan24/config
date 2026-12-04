@@ -1,7 +1,7 @@
 # Queue commands to run after the current one. While a command runs, press ctrl+z to suspend it,
 # type the next command and press cmd+enter: this adds it to the queue and resumes the suspended
 # command (with `fg`). Once that finishes successfully, each queued command runs in turn as if typed
-# (so each gets its own history entry and cmdlog record). Ctrl+z works on these too, to queue more.
+# (so each gets its own history entry and cmdlog record). ctrl+z works on these too, to queue more.
 # If one fails (or is stopped with ctrl+c), the rest of the queue is dropped.
 typeset -ga _queue  # Commands waiting to run, in order
 typeset -ga _queue_dropped  # The last queue dropped or cleared, for `requeue` to restore
@@ -11,7 +11,7 @@ typeset -gi _queue_starting  # Whether the command about to run is the next one 
 # Whether the next prompt should run the next queued command instead of waiting for input
 typeset -gi _queue_autorun
 
-# Cmd+enter on an empty line adds nothing, but still resumes the suspended command (or starts the
+# cmd+enter on an empty line adds nothing, but still resumes the suspended command (or starts the
 # queue if there's no job left to wait for, e.g. after killing it).
 queue-command() {
   [[ -n "${BUFFER//[[:space:]]/}" ]] && _queue+=("$BUFFER")

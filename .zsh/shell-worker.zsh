@@ -1,5 +1,5 @@
 # Shared by p and IPython: sourced once in an interactive zsh with pipes, without a terminal.
-# Interactive evaluation lets zsh recover from Ctrl+C and syntax errors without losing its state.
+# Interactive evaluation lets zsh recover from ctrl+c and syntax errors without losing its state.
 typeset -g _config_shell_control_fd=$2
 typeset -g _CONFIG_SHELL_WORKER=1
 source "${${(%):-%x}:A:h}/shell-variables.zsh"

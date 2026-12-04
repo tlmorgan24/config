@@ -170,7 +170,7 @@ function! s:Lines(direction, duplicate) abort
   call setpos('.', saved)
 endfunction
 
-" Plain Option movement extends an existing Visual selection, like the other Vim movements.
+" Plain alt movement extends an existing Visual selection, like the other Vim movements.
 for [s:suffix, s:direction] in [['A', -1], ['B', 1]]
   execute 'nnoremap <silent> <Esc>[1;3' . s:suffix . ' <Cmd>call <SID>Paragraph(' . s:direction . ')<CR>'
   execute 'inoremap <silent> <Esc>[1;3' . s:suffix . ' <Cmd>call <SID>Paragraph(' . s:direction . ')<CR>'

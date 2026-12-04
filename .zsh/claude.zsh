@@ -18,7 +18,7 @@ claude-search() {
     return 1
   fi
 
-  # Ctrl+r reloads between the list of every session's messages (`all.tsv` in
+  # ctrl+r reloads between the list of every session's messages (`all.tsv` in
   # `$CLAUDE_SEARCH_STATE`) and the list of those in sessions started in this directory
   # (`here.tsv`), with the header showing which directory is shown. `here` exists while it's this
   # one. (fzf runs this in a new shell, in this directory. The header is set with the `:` form, as
@@ -45,12 +45,12 @@ claude-search() {
     --bind="ctrl-r:transform:${(j:; :)toggle}"
   )
 
-  # Ctrl+r's help is green while sessions from all directories are included.
+  # ctrl+r's help is green while sessions from all directories are included.
   local reply REPLY
   _fzf_help -c \
-    'export FZF_HELP_ACTIVE_KEYS=; [[ -e $CLAUDE_SEARCH_STATE/here ]] || FZF_HELP_ACTIVE_KEYS="|⌃r|"' \
-    ⌃r 'all directories' ⌃s 'search mode' ⌃i insensitive \
-      ⇧↑/↓ 'scroll preview' ⌥z 'wrap preview' enter resume esc quit
+    'export FZF_HELP_ACTIVE_KEYS=; [[ -e $CLAUDE_SEARCH_STATE/here ]] || FZF_HELP_ACTIVE_KEYS="|ctrl+r|"' \
+    ctrl+r 'all directories' ctrl+s 'search mode' ctrl+i insensitive \
+      shift+up/down 'scroll preview' alt+z 'wrap preview' enter resume esc quit
   FZF_OPTS+=($reply --bind="ctrl-r:+transform-border-label:$REPLY")
   _fzf_search_mode_opts
   FZF_OPTS+=($reply --prompt='words> ')

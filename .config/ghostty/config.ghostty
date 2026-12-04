@@ -50,11 +50,13 @@ keybind = cmd+x=text:\x1b[120;9u
 keybind = cmd+z=text:\x1f
 keybind = cmd+shift+z=text:\x1b/
 
-# Override Ghostty default of cmd+enter meaning "toggle fullscreen" (cmd+ctrl+f still does that),
+# Override Ghostty default of cmd+enter meaning "toggle fullscreen" (ctrl+cmd+f still does that),
 # for my zsh queue.
 keybind = cmd+enter=text:\x1b[13;9u
-# Override Ghostty default of cmd+]/[ meaning "go to next/previous split" (cmd+alt+arrows still
+# Override Ghostty default of cmd+]/[ meaning "go to next/previous split" (alt+cmd+arrows still
 # navigate splits).
+# These match unmodified bracket codepoints with cmd only. On layouts where brackets require
+# shift or alt, typing a bracket with cmd held does not necessarily match these bindings.
 keybind = cmd+]=text:\x1b[93;9u
 keybind = cmd+[=text:\x1b[91;9u
 

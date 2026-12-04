@@ -1,16 +1,16 @@
 import type { EngineInterface, PromptDecoration, Register, UiCopyArgs } from 'claude-code'
 
-// Text editing shortcuts for the prompt box. Shift with any cursor move (arrows, Option+arrows,
-// Cmd+arrows) selects from where the cursor was, and a move without Shift drops the selection
+// Text editing shortcuts for the prompt box. shift with any cursor move (arrows, alt+arrows,
+// cmd+arrows) selects from where the cursor was, and a move without shift drops the selection
 // (Left/Right collapsing it to its left/right edge). Typing, pasting, Backspace and Delete replace
-// the selection. Cmd+X cuts the selection and Cmd+Shift+C copies it (or, with nothing selected in
-// the prompt box, what is selected with the mouse). Cmd+Up/Down move to the start/end of the whole
-// prompt, and Cmd+Shift+Up/Down select to there (the cursor staying at the far end for
-// Cmd+Shift+Up, see `moveToEdge`).
+// the selection. cmd+x cuts the selection and cmd+shift+c copies it (or, with nothing selected in
+// the prompt box, what is selected with the mouse). cmd+up/down move to the start/end of the whole
+// prompt, and cmd+shift+up/down select to there (the cursor staying at the far end for
+// cmd+shift+up, see `moveToEdge`).
 //
-// Cmd+X, Cmd+Shift+C and Cmd+(Shift+)Up/Down reach the mod through hidden buttons naming otherwise
-// unused Claude Code actions that keybindings.json binds to them, which also keeps Cmd+X and
-// Cmd+Shift+C from typing a letter when there is nothing to cut or copy.
+// cmd+x, cmd+shift+c, cmd+up/down and cmd+shift+up/down reach the mod through hidden buttons
+// naming otherwise unused Claude Code actions that keybindings.json binds to them. This also keeps
+// cmd+x and cmd+shift+c from typing a letter when there is nothing to cut or copy.
 
 type SelectionState = { text: string; cursor: number; anchor: number | null }
 let expansions: SelectionState[] = []
@@ -90,10 +90,10 @@ function countCharacters(text: string): number {
   }
 }
 
-// Cmd+Left/Right arrive as Ctrl+A/E (Ghostty's defaults, explicitly mapped in kitty.conf), moving
-// to the start/end of the line between newlines. Cmd+Shift+Left/Right arrive as themselves, moving
+// cmd+left/right arrive as ctrl+a/e (Ghostty's defaults, explicitly mapped in kitty.conf), moving
+// to the start/end of the line between newlines. cmd+shift+left/right arrive as themselves, moving
 // to the start/end of the line as wrapped on screen. Use newline boundaries for both. The mod sees
-// Cmd+Shift+Left as plain Shift+Left, so tell them apart by the distance moved, as Shift+Left only
+// cmd+shift+left as plain shift+left, so tell them apart by the distance moved, as shift+left only
 // ever moves one character.
 function toLineEdge(text: string, from: number, to: number, key: string | undefined): number {
   const moved = countCharacters(text.slice(Math.min(from, to), Math.max(from, to)))
@@ -126,7 +126,7 @@ async function copy($: EngineInterface, text: string, surface: Surface): Promise
   return copied.isCopied
 }
 
-// Cmd+X: cuts the selection to the clipboard.
+// cmd+x: cuts the selection to the clipboard.
 async function cut($: EngineInterface, surface: Surface) {
   const box = await $.prompt.read()
   const [start, end] = range(box.cursor)
@@ -141,7 +141,7 @@ async function cut($: EngineInterface, surface: Surface) {
   }
 }
 
-// Cmd+Shift+C: copies the selection, or else what is selected with the mouse.
+// cmd+shift+c: copies the selection, or else what is selected with the mouse.
 async function copySelection($: EngineInterface, surface: Surface) {
   const box = await $.prompt.read()
   const [start, end] = range(box.cursor)
@@ -151,8 +151,8 @@ async function copySelection($: EngineInterface, surface: Surface) {
   }
 }
 
-// Cmd+Up/Down: moves to the start/end of the whole prompt, or with Shift, selects to there. A fill
-// can't add the pad, so Cmd+Shift+Up instead selects from the start with the cursor left at the
+// cmd+up/down: moves to the start/end of the whole prompt, or with shift, selects to there. A fill
+// can't add the pad, so cmd+shift+up instead selects from the start with the cursor left at the
 // selection's far end, where Backspace still raises an edit.
 async function moveToEdge($: EngineInterface, isEnd: boolean, isSelecting: boolean) {
   expansions = []
@@ -161,7 +161,7 @@ async function moveToEdge($: EngineInterface, isEnd: boolean, isSelecting: boole
   const shift = isPadded && box.text.startsWith(PAD) ? 1 : 0
   const wasTailed = isTailed && box.text.endsWith(TAIL)
   const text = untail(box, wasTailed).text.slice(shift)
-  // Where the selection reaches from (Shift) or the cursor was
+  // Where the selection reaches from (shift) or the cursor was
   const from = Math.min((anchor ?? box.cursor) - shift, text.length)
   let cursor = isEnd ? text.length : 0
   anchor = isSelecting ? from : null
@@ -201,7 +201,7 @@ async function cleanBox($: EngineInterface): Promise<SelectionState> {
 async function showSelection($: EngineInterface, state: SelectionState) {
   let { text, cursor } = state
   anchor = state.anchor
-  // A fill cannot retain the leading pad. As with Cmd+Shift+Up, keep a selection reaching zero
+  // A fill cannot retain the leading pad. As with cmd+shift+up, keep a selection reaching zero
   // deletable by putting its cursor at the far end instead.
   if (cursor === 0 && anchor !== null && anchor > 0) {
     cursor = anchor
@@ -278,7 +278,7 @@ export const register: Register = on => {
       anchor = null
     }
 
-    // Cmd+Backspace arrives as Ctrl+U (Ghostty's default, explicitly mapped in kitty.conf).
+    // cmd+backspace arrives as ctrl+u (Ghostty's default, explicitly mapped in kitty.conf).
     // Delete to the preceding newline, regardless of selection and screen wrapping.
     if (k?.ctrl === true && k.key === 'u') {
       anchor = null
@@ -291,7 +291,7 @@ export const register: Register = on => {
     }
 
     // Make typing, pasting, Backspace or Delete at the cursor replace the selection, if there is
-    // one. Other deletions (Option+Backspace, Ctrl+W, ...) ignore the selection. Keys that arrive
+    // one. Other deletions (alt+backspace, ctrl+w, ...) ignore the selection. Keys that arrive
     // together (e.g. a held Backspace repeating) come as one edit without `key`.
     if (e.inputText !== '' || e.start !== e.end) {
       const [start, end] = range(e.cursor)
@@ -322,7 +322,7 @@ export const register: Register = on => {
     }
 
     // For a cursor move, drop the pad and tail (if any), then select from where the cursor was if
-    // Shift is held. Keys that arrive together (e.g. a held Shift+Left repeating) come as one edit
+    // shift is held. Keys that arrive together (e.g. a held shift+left repeating) come as one edit
     // without `key`, so keep selecting through those.
     const r = await next(e)
     if (r.text !== e.text) {

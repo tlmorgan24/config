@@ -198,7 +198,7 @@ class ZshBridge:
             raise ValueError("Background commands are not supported by the persistent zsh bridge.")
         # %cd and os.chdir change Python's directory. Apply that change before shell execution.
         self.sync_directory()
-        # Separate input lines ensure the snapshot still runs after Ctrl+C aborts eval. Redirect
+        # Separate input lines ensure the snapshot still runs after ctrl+c aborts eval. Redirect
         # command stdin so `cat`, `read`, etc. cannot consume subsequent protocol instructions.
         self._send(f"builtin eval {shlex.quote(command)} </dev/null\n\\_config_shell_snapshot $?\n")
         return self._receive(capture)

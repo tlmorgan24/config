@@ -1,4 +1,7 @@
 // Can be opened in VS Code via Preferences: Open Keyboard Shortcuts (JSON).
+// Punctuation here uses VS Code's US virtual-key names, not necessarily the character typed on
+// another layout. Use the Keyboard Shortcuts editor's displayed shortcut for the current layout.
+// In particular, ctrl+shift+- below removes a binding with explicit shift, not a ctrl+_ binding.
 [
   {
     "key": "alt+up",
@@ -135,7 +138,7 @@
     "key": "cmd+shift+c",
     "command": "workbench.action.terminal.sendSequence",
     "args": {
-      // Cmd+shift+c would technically be 10u (9u is for cmd+c), but I still expect programs to
+      // cmd+shift+c would technically be 10u (9u is for cmd+c), but I still expect programs to
       // expect cmd+c, hence use of 9u here.
       "text": "\u001b[99;9u"
     },
@@ -344,47 +347,47 @@
     "when": "editorTextFocus"
   },
 
-  // Copy a reference to the file, with cmd+alt+c giving its path relative to the workspace folder
-  // and shift+cmd+alt+c its absolute path. In the editor text, the selected lines are added, e.g.
+  // Copy a reference to the file, with alt+cmd+c giving its path relative to the workspace folder
+  // and alt+cmd+shift+c its absolute path. In the editor text, the selected lines are added, e.g.
   // `src/main.go:12-18`, using my copy-reference extension (see vscode-extensions/copy-reference/
   // in the config repo). Elsewhere (e.g. the explorer or search results), just the path of the
   // selected file(s), or of the active editor's file. In the editor, cmd+k then
-  // cmd+alt+c/shift+cmd+alt+c copies just the path.
+  // alt+cmd+c/alt+cmd+shift+c copies just the path.
   //
-  // VS Code's defaults are the other way round (cmd+alt+c absolute, shift+cmd+alt+c relative), so
+  // VS Code's defaults are the other way round (alt+cmd+c absolute, alt+cmd+shift+c relative), so
   // remove them. Relative is on the simpler key, as it's shorter, readable in docs, and works in
   // Claude Code sessions and terminals in the repo.
   //
-  // In the editor text, this replaces VS Code's cmd+alt+c for toggling the find widget's case
+  // In the editor text, this replaces VS Code's alt+cmd+c for toggling the find widget's case
   // sensitivity, but that still works while typing in the find widget. The debug watch view and the
-  // built-in browser keep their own cmd+alt+c.
+  // built-in browser keep their own alt+cmd+c.
   {
-    "key": "cmd+alt+c",
+    "key": "alt+cmd+c",
     "command": "-copyFilePath",
     "when": "!editorFocus"
   },
   {
-    "key": "shift+cmd+alt+c",
+    "key": "alt+cmd+shift+c",
     "command": "-copyRelativeFilePath",
     "when": "!editorFocus"
   },
   {
-    "key": "cmd+k cmd+alt+c",
+    "key": "cmd+k alt+cmd+c",
     "command": "-copyFilePath",
     "when": "editorFocus"
   },
   {
-    "key": "cmd+k shift+cmd+alt+c",
+    "key": "cmd+k alt+cmd+shift+c",
     "command": "-copyRelativeFilePath",
     "when": "editorFocus"
   },
   {
-    "key": "cmd+alt+c",
+    "key": "alt+cmd+c",
     "command": "copyReference.copy",
     "when": "editorTextFocus"
   },
   {
-    "key": "shift+cmd+alt+c",
+    "key": "alt+cmd+shift+c",
     "command": "copyReference.copy",
     "args": {
       "absolute": true
@@ -392,22 +395,22 @@
     "when": "editorTextFocus"
   },
   {
-    "key": "cmd+alt+c",
+    "key": "alt+cmd+c",
     "command": "copyRelativeFilePath",
     "when": "!editorFocus && focusedView != 'workbench.debug.watchExpressionsView' && activeEditor != 'workbench.editor.browser'"
   },
   {
-    "key": "shift+cmd+alt+c",
+    "key": "alt+cmd+shift+c",
     "command": "copyFilePath",
     "when": "!editorFocus"
   },
   {
-    "key": "cmd+k cmd+alt+c",
+    "key": "cmd+k alt+cmd+c",
     "command": "copyRelativeFilePath",
     "when": "editorFocus"
   },
   {
-    "key": "cmd+k shift+cmd+alt+c",
+    "key": "cmd+k alt+cmd+shift+c",
     "command": "copyFilePath",
     "when": "editorFocus"
   },
@@ -417,12 +420,12 @@
     "command": "workbench.action.zoomReset"
   },
   {
-    "key": "cmd+alt+up",
+    "key": "alt+cmd+up",
     "command": "editor.action.insertCursorAbove",
     "when": "editorTextFocus"
   },
   {
-    "key": "cmd+alt+down",
+    "key": "alt+cmd+down",
     "command": "editor.action.insertCursorBelow",
     "when": "editorTextFocus"
   },

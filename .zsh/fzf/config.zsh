@@ -4,7 +4,7 @@
 # closing it restores the previous screen. With a height, it draws below the prompt instead, where a
 # resize leaves the terminal to rewrap or crop its old frame, which fzf can't then find to clean up.
 #
-# Alt+z toggles wrapping the preview's long lines. Sideways scrolling is not available.
+# alt+z toggles wrapping the preview's long lines. Sideways scrolling is not available.
 export FZF_DEFAULT_OPTS="\
 --bind=alt-z:toggle-preview-wrap
 --border=sharp
@@ -57,7 +57,7 @@ _fzf_help() {
       args+=(${(q)arg})
     fi
   done
-  REPLY="${code}"'[[ -n $FZF_SEARCH_STATE && ! -e $FZF_SEARCH_STATE/case-sensitive ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌃i|"; '"zsh -f ${(q)HOME}/.zsh/fzf/fzf-help.zsh ${(j: :)args}"
+  REPLY="${code}"'[[ -n $FZF_SEARCH_STATE && ! -e $FZF_SEARCH_STATE/case-sensitive ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|ctrl+i|"; '"zsh -f ${(q)HOME}/.zsh/fzf/fzf-help.zsh ${(j: :)args}"
   reply=(
     --border-label-pos=3
     --bind="start,resize:+transform-border-label:$REPLY"
@@ -65,13 +65,13 @@ _fzf_help() {
 }
 
 # Puts in `$reply` the fzf options for ctrl+s to cycle the search mode between fuzzy, words (each
-# word exact, in any order), phrase (the whole query exact, spaces included), and regex. Ctrl+i
+# word exact, in any order), phrase (the whole query exact, spaces included), and regex. ctrl+i
 # toggles case insensitivity (on by default). The shared collector keeps the source streaming
 # independently of query reloads; matching snapshots uses fzf's native matcher normally, its filter
 # mode for case-sensitive matches, and ripgrep for regex. Search fields are the original TSV fields.
 # Passing regexes to fd would mean another implementation and repeat traversals while typing;
 # filtering cached rows shares the syntax across tools, at the cost of keeping a second copy of the
-# source in memory. Ctrl+i and Tab are the same terminal key, so browse uses Ctrl+Space to mark
+# source in memory. ctrl+i and Tab are the same terminal key, so browse uses ctrl+space to mark
 # entries instead.
 _fzf_search() {
   python3 "$HOME/.zsh/fzf/fzf-search.py" run "$@"
@@ -119,7 +119,7 @@ _fzf_search_mode_opts() {
 #
 # The help's options come last, so its `start` binding adds to the one above rather than being
 # replaced by it. They're single-quoted, as zoxide splits these options like a shell would.
-_fzf_help ⇧↑/↓ 'scroll preview' enter choose esc quit
+_fzf_help shift+up/down 'scroll preview' enter choose esc quit
 export _ZO_FZF_OPTS="$FZF_DEFAULT_OPTS
 --exact
 --no-sort
@@ -132,7 +132,7 @@ export _ZO_FZF_OPTS="$FZF_DEFAULT_OPTS
 --exit-0
 ${(pj:\n:)${(@qq)reply}}"
 
-# Set options for fzf's own ctrl+R shortcut to fuzzy search through shell history (only used if
+# Set options for fzf's own ctrl+r shortcut to fuzzy search through shell history (only used if
 # cmdlog isn't installed, as otherwise my cmdlog-history-widget replaces it, see ~/.zsh/cmdlog.zsh).
 export FZF_CTRL_R_OPTS="\
 --with-nth=2..

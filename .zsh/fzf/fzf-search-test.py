@@ -69,7 +69,7 @@ class Interactive(unittest.TestCase):
 
     def program(self):
         return r'''
-_fzf_help ⌃s mode ⌃i insensitive
+_fzf_help ctrl+s mode ctrl+i insensitive
 opts=($reply)
 _fzf_search_mode_opts
 opts+=($reply)
@@ -338,7 +338,7 @@ print -r -- "$LBUFFER"
         self.wait_for(0)
         self.request("trigger(ctrl-i)")
         self.wait_for(1)
-        # The binding uses FZF_KEY to distinguish Ctrl+r from Ctrl+t.
+        # The binding uses FZF_KEY to distinguish ctrl+r from ctrl+t.
         os.write(self.master, b"\x12")
         self.wait_for(1)
         for mode in ["words", "phrase", "regex"]:

@@ -3,16 +3,16 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Editing, Held } from '../types'
 
-// Hold a message sent with `chat:queueSubmit` (bound to Cmd+Enter) while Claude is working until
+// Hold a message sent with `chat:queueSubmit` (bound to cmd+enter) while Claude is working until
 // its turn ends. Claude Code marks such a message with `wait` but still hands it to Claude
 // mid-turn, so take it here instead and submit it once the turn is over, one held message per turn,
 // in the order they were sent. The held messages are listed above the prompt box until they are
 // sent.
 //
-// Ctrl+Left takes back the newest held message for editing; further presses step to
-// older ones (Ctrl+Right to newer ones, then back to the draft). While one is taken back,
-// Enter and Cmd+Enter both put the box's text back in its place, or delete it from the queue if the
-// box is empty, Ctrl+Esc cancels the editing (undoing every edit since queue editing began), and
+// ctrl+left takes back the newest held message for editing; further presses step to
+// older ones (ctrl+right to newer ones, then back to the draft). While one is taken back,
+// Enter and cmd+enter both put the box's text back in its place, or delete it from the queue if the
+// box is empty, ctrl+esc cancels the editing (undoing every edit since queue editing began), and
 // no held message is submitted until then. The keys reach the mod through the list's buttons, which
 // name otherwise unused Claude Code actions that keybindings.json binds to these keys.
 
@@ -22,8 +22,8 @@ const editing = atom({ plugin: 'hold-queued', key: 'editing' } as const, null as
 // Kept in the box while it would otherwise be empty, so Enter still submits (and is seen)
 const ZWSP = '\u200b'
 
-let draft = ''  // What the box held before the first Ctrl+Left, put back once editing ends
-// The held messages before the first Ctrl+Left, put back if the editing is cancelled
+let draft = ''  // What the box held before the first ctrl+left, put back once editing ends
+// The held messages before the first ctrl+left, put back if the editing is cancelled
 let original: Held = []
 // Count of submissions, to tell an empty submit (no submission follows its clear) from a real one
 let submits = 0
@@ -116,7 +116,7 @@ async function stopEditing($: EngineInterface, dropped?: string) {
   $.clock.after(0, () => releaseIfDue($))
 }
 
-// Ctrl+Left: takes back the newest held message, or steps to the preceding message.
+// ctrl+left: takes back the newest held message, or steps to the preceding message.
 async function editOlder($: EngineInterface) {
   const list = await read($, held)
   const index = await read($, editing)
@@ -134,7 +134,7 @@ async function editOlder($: EngineInterface) {
   await show($, (await read($, held))[target] ?? '')
 }
 
-// Ctrl+Right: steps to the following message, or past the newest back to the draft.
+// ctrl+right: steps to the following message, or past the newest back to the draft.
 async function editNewer($: EngineInterface) {
   const index = await read($, editing)
   if (index === null) {
@@ -150,7 +150,7 @@ async function editNewer($: EngineInterface) {
   }
 }
 
-// Ctrl+Esc: cancels queue editing, undoing its changes and putting the draft back in the box.
+// ctrl+esc: cancels queue editing, undoing its changes and putting the draft back in the box.
 async function cancelEditing($: EngineInterface) {
   if ((await read($, editing)) === null) {
     return
@@ -248,7 +248,7 @@ export const register: Register = on => {
   })
 
   // List the held messages above the prompt box, one line each, while there are any. The buttons
-  // carry Ctrl+Left/Right and (while editing) Ctrl+Esc (see above). Other mods'
+  // carry ctrl+left/right and (while editing) ctrl+esc (see above). Other mods'
   // drawings are kept after the list.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const below = await next(e)
@@ -266,7 +266,7 @@ export const register: Register = on => {
             <Text dimColor>Held until Claude finishes ({list.length}) · edit </Text>
             <Button
               key="older"
-              label="⌃←"
+              label="ctrl+left"
               plain
               dimColor
               action="app:toggleDiffNoiseFilter"
@@ -275,19 +275,19 @@ export const register: Register = on => {
             <Text dimColor> </Text>
             <Button
               key="newer"
-              label="⌃→"
+              label="ctrl+right"
               plain
               dimColor
               action="app:toggleDiffPreSession"
               onPress={() => editNewer($)}
             />
             {index !== null && <Text dimColor> · cancel </Text>}
-            {/* The terminal mappings send Ctrl+Esc as CSI 27;5u, preserving its modifier
+            {/* The terminal mappings send ctrl+esc as CSI 27;5u, preserving its modifier
                 so it stays distinct from plain Escape. */}
             {index !== null && (
               <Button
                 key="cancel"
-                label="⌃esc"
+                label="ctrl+esc"
                 plain
                 dimColor
                 action="app:toggleReplTab"

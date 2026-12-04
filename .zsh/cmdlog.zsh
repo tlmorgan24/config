@@ -60,7 +60,7 @@ if [[ -n "$_cmdlog_secret" ]]; then
   precmd_functions=(_cmdlog_precmd ${precmd_functions:#_cmdlog_precmd})
 fi
 
-# Ctrl+r: search the recorded history (replacing fzf's own ctrl+r, set up in ~/.zsh/fzf/config.zsh).
+# ctrl+r: search the recorded history (replacing fzf's own ctrl+r, set up in ~/.zsh/fzf/config.zsh).
 # Shows each distinct command once (its most recent run), and previews its directory, time, exit
 # status and output. Press enter to insert the command at the cursor (not run it), so e.g. `cmd1 &&
 # <ctrl+r>` can find cmd2 to follow cmd1. The search starts empty, rather than with what's already
@@ -103,14 +103,14 @@ if (( $+commands[cmdlog] )); then
     )
     local hints=(
       'export FZF_HELP_ACTIVE_KEYS='
-      '[[ -e $CMDLOG_HISTORY_STATE/here ]] || FZF_HELP_ACTIVE_KEYS+="|⌃r|"'
-      '[[ -e $CMDLOG_HISTORY_STATE/colour ]] && FZF_HELP_ACTIVE_KEYS+="|⌃t|"'
+      '[[ -e $CMDLOG_HISTORY_STATE/here ]] || FZF_HELP_ACTIVE_KEYS+="|ctrl+r|"'
+      '[[ -e $CMDLOG_HISTORY_STATE/colour ]] && FZF_HELP_ACTIVE_KEYS+="|ctrl+t|"'
     )
     local reply REPLY
-    _fzf_help -c "${(j:; :)hints}" ⌃r 'all directories' ⌃s 'search mode' ⌃i insensitive \
-      ⌃t highlight \
-      ⇧↑/↓ 'scroll output' \
-      ⌥z 'wrap output' enter insert esc quit
+    _fzf_help -c "${(j:; :)hints}" ctrl+r 'all directories' ctrl+s 'search mode' ctrl+i insensitive \
+      ctrl+t highlight \
+      shift+up/down 'scroll output' \
+      alt+z 'wrap output' enter insert esc quit
     FZF_OPTS+=($reply --bind="ctrl-r,ctrl-t:+transform-border-label:$REPLY")
     _fzf_search_mode_opts
     FZF_OPTS+=($reply)

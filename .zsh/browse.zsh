@@ -1,7 +1,7 @@
 # Usage: `browse [options] [directory]`
 #
 # Custom file browser. Output: full path to the chosen file/directory. By default, allow
-# multi-select (Ctrl+Space to select, confirm selection with enter, sent as separate lines of
+# multi-select (ctrl+space to select, confirm selection with enter, sent as separate lines of
 # stdout). Selections are kept while moving between directories, and the header shows how many there
 # are, along with the directory being browsed. If initial directory not provided, assume current
 # working directory. From the initial directory, can interactively browse by pressing left to come
@@ -77,15 +77,15 @@ browse() {
     --ansi  # Preserve colours.
   )
 
-  local help=(←/→ out/in ⌃s 'search mode' ⌃i insensitive ⌃r recursive ⌃o 'sort order' ⌃t types \
-    ⌃h 'show hidden')
+  local help=(left/right out/in ctrl+s 'search mode' ctrl+i insensitive ctrl+r recursive ctrl+o 'sort order' ctrl+t types \
+    ctrl+h 'show hidden')
   if [[ "$multi" == true ]]; then
     FZF_OPTS+=(--bind="ctrl-space:transform(browse-action mark {1})")
-    help+=(⌃space select)
+    help+=(ctrl+space select)
   fi
-  help+=(⇧↑/↓ 'scroll preview' ⌥z 'wrap preview' enter choose esc quit)
+  help+=(shift+up/down 'scroll preview' alt+z 'wrap preview' enter choose esc quit)
   local reply REPLY
-  _fzf_help -c '[[ -e $BROWSE_STATE/searching ]] && export FZF_HELP_ACTIVE_KEYS="|⌃r|"; [[ -e $BROWSE_STATE/hidden ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌃h|"' \
+  _fzf_help -c '[[ -e $BROWSE_STATE/searching ]] && export FZF_HELP_ACTIVE_KEYS="|ctrl+r|"; [[ -e $BROWSE_STATE/hidden ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|ctrl+h|"' \
     $help
   local -x BROWSE_HELP=$REPLY
   FZF_OPTS+=(--border-label-pos=3 --bind='start,resize:+transform-border-label:browse-action help')
@@ -115,7 +115,7 @@ cd() {
   fi
 }
 
-# Ctrl+f: chooses file(s) with my file browser, and inserts them into the command line at the cursor
+# ctrl+f: chooses file(s) with my file browser, and inserts them into the command line at the cursor
 # (like fzf's ctrl+t).
 browse-widget() {
   local selected=( ${(f)"$(browse)"} )  # One entry per line (empty if cancelled)

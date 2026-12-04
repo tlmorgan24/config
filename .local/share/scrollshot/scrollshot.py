@@ -370,7 +370,7 @@ try:
             g["left"] + g["cw"] > g["iw"] + 1 or g["top"] + g["ch"] > g["ih"] + 1):
         sys.exit(f"The scroll area ({g['cw']:.0f}x{g['ch']:.0f} px) doesn't fit entirely "
                  f"in the viewport ({g['iw']}x{g['ih']} px). Enlarge the Safari window "
-                 "or zoom out (Cmd -) and try again.")
+                 "or zoom out (cmd+-) and try again.")
 
     # Map the area to screen points.
     fr = webview_frame()

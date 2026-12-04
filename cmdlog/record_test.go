@@ -45,7 +45,7 @@ func TestRecordOutputWithoutNewline(t *testing.T) {
 		t.Fatal("recording hooks not found")
 	}
 	hooks = "# Keep the secret as an unexported variable," + hooks
-	hooks, _, ok = strings.Cut(hooks, "# Ctrl+r: search the recorded history")
+	hooks, _, ok = strings.Cut(hooks, "# ctrl+r: search the recorded history")
 	if !ok {
 		t.Fatal("end of recording hooks not found")
 	}

@@ -174,14 +174,14 @@ fi
 
 # Turn off macOS's ctrl+up (Mission Control) and ctrl+down (App Exposé, i.e. the current app's
 # windows) shortcuts, so editors can jump between changes and terminals between prompts (see
-# config.ghostty). Also free ctrl+left/right and their Shift variants for VS Code's cursor history
+# config.ghostty). Also free ctrl+left/right and their shift variants for VS Code's cursor history
 # by disabling the Spaces switching shortcuts. F3 or a four-finger swipe up still opens Mission
 # Control, and a four-finger swipe down (turned on below) opens App Exposé.
 #
-# 32/33 are Mission Control/App Exposé, with Shift variants 34/35; 79/81 switch Spaces left/right,
-# with Shift variants 80/82. Their default keys are kept, so System Settings still shows them
+# 32/33 are Mission Control/App Exposé, with shift variants 34/35; 79/81 switch Spaces left/right,
+# with shift variants 80/82. Their default keys are kept, so System Settings still shows them
 # (65535 = no character, key codes 126/125 = up/down and 123/124 = left/right, 8650752 = ctrl plus
-# the fn flag that arrow keys always carry; Shift adds 131072). The values are written as XML, as
+# the fn flag that arrow keys always carry; shift adds 131072). The values are written as XML, as
 # the shorter `{enabled = 0; ...}` form stores them as strings, which macOS ignores.
 for hotkey in '32 126 8650752' '33 125 8650752' '34 126 8781824' '35 125 8781824' \
   '79 123 8650752' '80 123 8781824' '81 124 8650752' '82 124 8781824'; do

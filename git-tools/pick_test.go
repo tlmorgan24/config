@@ -74,7 +74,7 @@ func TestPick(t *testing.T) {
 	}
 	check("re-marking", "use parser in cli reword, add parser edit")
 
-	// ⇧p picks back to the last commit marked, keeping the history's order next to it, whichever is
+	// shift+p picks back to the last commit marked, keeping the history's order next to it, whichever is
 	// newer.
 	if err := back("topic~1"); err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestPick(t *testing.T) {
 	}
 	check("picking back down", "add cli flag, add tests, use parser in cli reword, add parser edit")
 
-	// ⇧p with nothing marked (or only itself) picks it alone.
+	// shift+p with nothing marked (or only itself) picks it alone.
 	p.entries, p.last = nil, ""
 	if err := back("feature"); err != nil {
 		t.Fatal(err)

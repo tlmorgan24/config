@@ -51,7 +51,7 @@ type plan struct {
 	// Hash of the entry chosen (with c) for the rebase to stop at, or "" to work it out
 	cutoff string
 	cherry bool // Whether the plan is for cherry-picking (see pick.go) rather than rebasing
-	// When cherry-picking, hash of the entry last marked, which ⇧p picks back to ("" for none)
+	// When cherry-picking, hash of the entry last marked, which shift+p picks back to ("" for none)
 	last string
 }
 

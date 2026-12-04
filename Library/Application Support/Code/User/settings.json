@@ -202,7 +202,7 @@
   "editor.fontSize": 13,
   "editor.letterSpacing": 0,
   "editor.smoothScrolling": true,
-  "editor.multiCursorModifier": "alt", // Option+click inserts an additional cursor.
+  "editor.multiCursorModifier": "alt", // alt+click inserts an additional cursor.
 
   // Pressing space inside an empty pair of brackets gives `{ | }`, `[ | ]`, or `( | )`.
   "autopairs-code.jumping.enable": false, // Only use the extension for bracket spacing.
@@ -350,7 +350,7 @@
 
   "terminal.integrated.cursorStyle": "line",  // Default: "block"
   "terminal.integrated.cursorBlinking": true,  // Default: false
-  // Default: false (when true, option+key sends alt+key)
+  // Default: false (when true, alt sends an escape prefix before the other key)
   "terminal.integrated.macOptionIsMeta": true,
   // Default: `"${process}"`, which would always be "cmdlog" (my command recorder, see .zshrc).
   // cmdlog instead sends the name of the process running inside it (zsh, python etc) as a title

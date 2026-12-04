@@ -17,7 +17,7 @@ zle -N autopair-delete
 # with folder/subfolder/file123.txt, deleting word becomes folder/subfolder/.
 WORDCHARS=${WORDCHARS//\//}
 
-# Shift+left: selects previous character.
+# shift+left: selects previous character.
 select-backward-char() {
   if (( ! REGION_ACTIVE )); then
     MARK=$CURSOR
@@ -29,7 +29,7 @@ select-backward-char() {
 zle -N select-backward-char
 bindkey $'\e[1;2D' select-backward-char
 
-# Shift+right: selects next character.
+# shift+right: selects next character.
 select-forward-char() {
   if (( ! REGION_ACTIVE )); then
     MARK=$CURSOR
@@ -41,7 +41,7 @@ select-forward-char() {
 zle -N select-forward-char
 bindkey $'\e[1;2C' select-forward-char
 
-# Alt+shift+left: selects previous word.
+# alt+shift+left: selects previous word.
 select-backward-word() {
   if (( ! REGION_ACTIVE )); then
     MARK=$CURSOR
@@ -53,7 +53,7 @@ select-backward-word() {
 zle -N select-backward-word
 bindkey $'\e[1;4D' select-backward-word
 
-# Alt+shift+right: selects next word.
+# alt+shift+right: selects next word.
 select-forward-word() {
   if (( ! REGION_ACTIVE )); then
     MARK=$CURSOR
@@ -65,7 +65,7 @@ select-forward-word() {
 zle -N select-forward-word
 bindkey $'\e[1;4C' select-forward-word
 
-# Cmd+shift+left: selects to beginning of current line.
+# cmd+shift+left: selects to beginning of current line.
 select-backward-line() {
   if (( ! REGION_ACTIVE )); then
     MARK=$CURSOR
@@ -79,7 +79,7 @@ select-backward-line() {
 zle -N select-backward-line
 bindkey $'\e[1;10D' select-backward-line
 
-# Cmd+shift+right: selects to end of current line.
+# cmd+shift+right: selects to end of current line.
 select-forward-line() {
   if (( ! REGION_ACTIVE )); then
     MARK=$CURSOR
@@ -94,7 +94,7 @@ select-forward-line() {
 zle -N select-forward-line
 bindkey $'\e[1;10C' select-forward-line
 
-# Shift+up: selects up a line (or to the start of the command if already on the first line).
+# shift+up: selects up a line (or to the start of the command if already on the first line).
 select-up-line() {
   if (( ! REGION_ACTIVE )); then
     MARK=$CURSOR
@@ -110,7 +110,7 @@ select-up-line() {
 zle -N select-up-line
 bindkey $'\e[1;2A' select-up-line
 
-# Shift+down: selects down a line (or to the end of the command if already on the last line).
+# shift+down: selects down a line (or to the end of the command if already on the last line).
 select-down-line() {
   if (( ! REGION_ACTIVE )); then
     MARK=$CURSOR
@@ -126,7 +126,7 @@ select-down-line() {
 zle -N select-down-line
 bindkey $'\e[1;2B' select-down-line
 
-# Cmd+shift+up: selects to beginning of the whole command.
+# cmd+shift+up: selects to beginning of the whole command.
 select-to-beginning-of-command() {
   if (( ! REGION_ACTIVE )); then
     MARK=$CURSOR
@@ -138,7 +138,7 @@ select-to-beginning-of-command() {
 zle -N select-to-beginning-of-command
 bindkey $'\e[1;10A' select-to-beginning-of-command
 
-# Cmd+shift+down: selects to end of the whole command.
+# cmd+shift+down: selects to end of the whole command.
 select-to-end-of-command() {
   if (( ! REGION_ACTIVE )); then
     MARK=$CURSOR
@@ -248,7 +248,7 @@ right-or-cancel-selection() {
 zle -N right-or-cancel-selection
 bindkey $'\e[C' right-or-cancel-selection
 
-# Alt+left: moves back one word, cancelling any selection.
+# alt+left: moves back one word, cancelling any selection.
 backward-word-cancel-selection() {
   REGION_ACTIVE=0
   zle backward-word
@@ -257,7 +257,7 @@ backward-word-cancel-selection() {
 zle -N backward-word-cancel-selection
 bindkey $'\eb' backward-word-cancel-selection
 
-# Alt+right: moves forward one word, cancelling any selection.
+# alt+right: moves forward one word, cancelling any selection.
 forward-word-cancel-selection() {
   REGION_ACTIVE=0
   zle forward-word
@@ -266,7 +266,7 @@ forward-word-cancel-selection() {
 zle -N forward-word-cancel-selection
 bindkey $'\ef' forward-word-cancel-selection
 
-# Cmd+left: moves to start of line, cancelling any selection.
+# cmd+left: moves to start of line, cancelling any selection.
 beginning-of-line-cancel-selection() {
   REGION_ACTIVE=0
   zle beginning-of-line
@@ -275,7 +275,7 @@ beginning-of-line-cancel-selection() {
 zle -N beginning-of-line-cancel-selection
 bindkey $'^A' beginning-of-line-cancel-selection
 
-# Cmd+right: moves to end of line, cancelling any selection.
+# cmd+right: moves to end of line, cancelling any selection.
 end-of-line-cancel-selection() {
   REGION_ACTIVE=0
   zle end-of-line
@@ -306,7 +306,7 @@ zle -N down-cancel-selection
 bindkey $'\e[B' down-cancel-selection
 bindkey $'\eOB' down-cancel-selection
 
-# Cmd+up: moves to start of the whole command (not just the current line), cancelling any selection.
+# cmd+up: moves to start of the whole command (not just the current line), cancelling any selection.
 beginning-of-command() {
   REGION_ACTIVE=0
   CURSOR=0
@@ -315,7 +315,7 @@ beginning-of-command() {
 zle -N beginning-of-command
 bindkey $'\e[1;9A' beginning-of-command
 
-# Cmd+down: moves to end of the whole command, cancelling any selection.
+# cmd+down: moves to end of the whole command, cancelling any selection.
 end-of-command() {
   REGION_ACTIVE=0
   CURSOR=${#BUFFER}
@@ -324,7 +324,7 @@ end-of-command() {
 zle -N end-of-command
 bindkey $'\e[1;9B' end-of-command
 
-# Cmd+backspace: deletes from cursor to beginning of current line (regardless of active selection).
+# cmd+backspace: deletes from cursor to beginning of current line (regardless of active selection).
 delete-backward-line() {
   local line_start=${BUFFER[1,$CURSOR]##*$'\n'}
   local count=${#line_start}
@@ -340,7 +340,7 @@ delete-backward-line() {
 zle -N delete-backward-line
 bindkey $'^U' delete-backward-line
 
-# Cmd+c: copy active selection to clipboard. In Ghostty / VS Code, I actually only send if press
+# cmd+c: copy active selection to clipboard. In Ghostty / VS Code, I actually only send if press
 # cmd+shift+c, because cmd+c is already used by them to mean copy TERMINAL's selection (e.g.
 # following mouse drag) rather than ZSH's.
 copy-selection-to-clipboard() {
@@ -361,7 +361,7 @@ copy-selection-to-clipboard() {
 zle -N copy-selection-to-clipboard
 bindkey $'\e[99;9u' copy-selection-to-clipboard
 
-# Cmd+x: cut active selection to clipboard.
+# cmd+x: cut active selection to clipboard.
 cut-selection-to-clipboard() {
   if (( REGION_ACTIVE )); then
     local start=$MARK
@@ -384,7 +384,7 @@ cut-selection-to-clipboard() {
 zle -N cut-selection-to-clipboard
 bindkey $'\e[120;9u' cut-selection-to-clipboard
 
-# Cmd+e: edits the command line in `$EDITOR`. Zsh's temp file ends in .zsh, so Vim highlights it as
+# cmd+e: edits the command line in `$EDITOR`. Zsh's temp file ends in .zsh, so Vim highlights it as
 # zsh. Saving and quitting puts the edited text back on the command line, without running it. With a
 # selection active, only the selection is edited. Pass the shell's highlighting context in
 # `$ZSH_HIGHLIGHT_CONTEXT` to ~/.vim/plugin/zsh-command-line.vim. Vim starts in normal mode at

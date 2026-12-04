@@ -1,8 +1,8 @@
 import type { EngineInterface, Register, RenderInput } from 'claude-code'
 
-// Ctrl+Up/Down: scroll the transcript so the previous/next prompt I sent sits at the top of the
-// screen, as the terminal does between shell prompts. Ctrl+Up from partway through a turn goes to
-// that turn's own prompt first. Only works where the terminal lets Ctrl+Up/Down through to Claude
+// ctrl+up/down: scroll the transcript so the previous/next prompt I sent sits at the top of the
+// screen, as the terminal does between shell prompts. ctrl+up from partway through a turn goes to
+// that turn's own prompt first. Only works where the terminal lets ctrl+up/down through to Claude
 // Code (see Terminal in the README).
 //
 // Claude Code only lays out the rows near the screen, so the mod can't learn the order of the

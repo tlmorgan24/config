@@ -5,7 +5,7 @@ package main
 // history (a graph of all branches) as it will be once cherry-picked, with a preview of the commit
 // under the cursor. Marking a commit with an action, as in rebase, cherry-picks it, whichever
 // branch it's on: p picks it as it is, and r, e, s and f also reword, edit, squash or fixup its
-// copy. ⇧p also picks the commits between it and the commit last marked (following first parents),
+// copy. shift+p also picks the commits between it and the commit last marked (following first parents),
 // like shift-clicking selects everything up to the click. Each newly marked commit goes on top of
 // the others, so it's cherry-picked last, and they can be moved up and down as in rebase. Their
 // copies show on top of HEAD, where cherry-picking always puts them, while the commits themselves
