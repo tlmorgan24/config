@@ -67,7 +67,7 @@ var help = []struct{ key, desc string }{
 	{
 		"b",
 		"base",
-	}, {"c", "cutoff"}, {"⌥↑/↓", "swap"}, {"g/G", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
+	}, {"c", "cutoff"}, {"⌃⌘↑/↓", "swap"}, {"g/G", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
 }
 
 // cherryHelp is the help shown when cherry-picking, which leaves out d, as it only does what u does
@@ -77,7 +77,7 @@ var cherryHelp = []struct{ key, desc string }{
 		"p",
 		"pick",
 	}, {"⇧p", "pick range"}, {"r", "reword"}, {"e", "edit"}, {"s", "squash"}, {"f", "fixup"},
-	{"u", "unmark"}, {"⌥↑/↓", "swap"}, {"g/G", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
+	{"u", "unmark"}, {"⌃⌘↑/↓", "swap"}, {"g/G", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
 }
 
 // checkoutHelp is the help shown when choosing a commit to check out, which has none of the keys
@@ -314,15 +314,15 @@ func (u *ui) arrange(key string, r row) (bool, result) {
 	switch key {
 	case "u", "backspace":
 		u.edit("unmark", func() error { return u.mark(r, "") }, r, r.kind)
-	case "alt-up", "alt-down": // Option+up/down (with option acting as alt), as in VS Code
+	case "ctrl-cmd-up", "ctrl-cmd-down": // Ctrl+Cmd+up/down, as in VS Code
 		// Follow the commit to its copy, as moving it adds it to the rebase if it isn't already.
 		u.edit("move", func() error {
 			if r.entry < 0 {
 				return fmt.Errorf("%s, as %s", cant("move", r.short), u.outside())
 			}
-			if j := r.entry - 1; key == "alt-up" && j >= 0 {
+			if j := r.entry - 1; key == "ctrl-cmd-up" && j >= 0 {
 				u.p.swap(r.entry, j)
-			} else if j := r.entry + 1; key == "alt-down" && j < len(u.p.entries) {
+			} else if j := r.entry + 1; key == "ctrl-cmd-down" && j < len(u.p.entries) {
 				u.p.swap(r.entry, j)
 			}
 			return nil
@@ -1050,6 +1050,7 @@ var escapeKeys = map[string]string{
 	"[A": "up", "OA": "up", "[B": "down", "OB": "down",
 	"[1;2A": "shift-up", "[1;2B": "shift-down", "[1;3A": "alt-up", "[1;3B": "alt-down",
 	"[1;9A": "cmd-up", "[1;9B": "cmd-down",
+	"[1;13A": "ctrl-cmd-up", "[1;13B": "ctrl-cmd-down",
 	"[5~": "pgup", "[6~": "pgdn", "[H": "home", "OH": "home", "[1~": "home", "[F": "end", "OF": "end", "[4~": "end",
 }
 

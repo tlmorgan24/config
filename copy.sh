@@ -104,6 +104,12 @@ if command -v code >/dev/null; then
     mkdir "$vsix_dir/extension"
     rsync -a --exclude='/node_modules/' "${test_excludes[@]}" \
       "$source_dir/" "$vsix_dir/extension/"
+    # Package the same parsing implementation used by Vim, Zsh and Claude's prompt mod.
+    if [[ "$package_name" == wrap-select || "$package_name" == comment-format ]]; then
+      mkdir -p "$vsix_dir/extension/shared"
+      rsync -a "${test_excludes[@]}" "$script_dir/.local/share/text-editing/" \
+        "$vsix_dir/extension/shared/"
+    fi
     if [[ -f "$vsix_dir/extension/package-lock.json" ]]; then
       npm ci --prefix "$vsix_dir/extension" --omit=dev --ignore-scripts --no-audit --no-fund
     fi

@@ -186,9 +186,24 @@ delete-selection-or-backspace() {
 zle -N delete-selection-or-backspace
 bindkey '^?' delete-selection-or-backspace
 
-# Typing: deletes selection if there is one, then inserts the typed character (auto-paired, if it's
-# a quote or bracket).
+# Typing wraps a non-empty selection in opening punctuation; otherwise replaces the selection
+# and inserts the typed character (auto-paired for quotes and brackets).
 self-insert-or-replace-selection() {
+  local closing
+  case $KEYS in
+    '(') closing=')' ;; '[') closing=']' ;; '{') closing='}' ;;
+    "'") closing="'" ;; '"') closing='"' ;; '`') closing='`' ;;
+  esac
+  if (( REGION_ACTIVE && MARK != CURSOR )) && [[ -n $closing ]]; then
+    local first=$(( MARK < CURSOR ? MARK : CURSOR ))
+    local last=$(( MARK > CURSOR ? MARK : CURSOR ))
+    local target=$(( last + 2 ))
+    BUFFER="${BUFFER[1,first]}${KEYS}${BUFFER[first+1,last]}${closing}${BUFFER[last+1,-1]}"
+    CURSOR=$target
+    MARK=$target
+    REGION_ACTIVE=0
+    return
+  fi
   if (( REGION_ACTIVE )); then
     delete-active-selection
   fi
@@ -407,3 +422,63 @@ bindkey $'\e[101;9u' edit-command-line-highlighted
 
 # Bind redo (undo is already the response to '^_', so needs no binding).
 bindkey '^[/' redo
+
+# The parser is shared with VS Code, Vim and Claude. ZLE counts characters, rather than bytes or
+# JavaScript UTF-16 units, so the bridge converts both ways.
+typeset -g _TEXT_EDITING_BRIDGE="${${(%):-%N}:A:h:h}/.local/share/text-editing/bridge.js"
+typeset -ga _wrap_selection_stack=()
+typeset -g _wrap_selection_buffer=''
+typeset -g _wrap_selection_state=''
+
+wrap-selection-expand() {
+  local current="$CURSOR $MARK $REGION_ACTIVE"
+  if [[ $BUFFER != $_wrap_selection_buffer || $current != $_wrap_selection_state ]]; then
+    _wrap_selection_stack=()
+  fi
+  local anchor=$CURSOR
+  (( REGION_ACTIVE )) && anchor=$MARK
+  local result
+  result=$(print -rn -- "$BUFFER" | command node "$_TEXT_EDITING_BRIDGE" --shell "$CURSOR" "$anchor") || return
+  [[ -n $result ]] || return
+  local -a bounds=(${=result})
+  _wrap_selection_stack+=("$current")
+  if (( MARK > CURSOR && REGION_ACTIVE )); then
+    MARK=$bounds[2]
+    CURSOR=$bounds[1]
+  else
+    MARK=$bounds[1]
+    CURSOR=$bounds[2]
+  fi
+  REGION_ACTIVE=1
+  _wrap_selection_buffer=$BUFFER
+  _wrap_selection_state="$CURSOR $MARK $REGION_ACTIVE"
+}
+
+wrap-selection-shrink() {
+  if [[ $BUFFER != $_wrap_selection_buffer || "$CURSOR $MARK $REGION_ACTIVE" != $_wrap_selection_state ]]; then
+    _wrap_selection_stack=()
+  fi
+  (( ${#_wrap_selection_stack} )) || return 0
+  local -a previous=(${=_wrap_selection_stack[-1]})
+  _wrap_selection_stack[-1]=()
+  CURSOR=$previous[1]
+  MARK=$previous[2]
+  REGION_ACTIVE=$previous[3]
+  _wrap_selection_state="$CURSOR $MARK $REGION_ACTIVE"
+}
+
+zle -N wrap-selection-expand
+zle -N wrap-selection-shrink
+bindkey $'\e[1;7A' wrap-selection-expand
+bindkey $'\e[1;7B' wrap-selection-shrink
+
+# Observe each displayed state so moving away and back invalidates history, while copying leaves
+# it available. Always succeed so other redraw hooks still run.
+_wrap_selection_check() {
+  if [[ $BUFFER != $_wrap_selection_buffer || "$CURSOR $MARK $REGION_ACTIVE" != $_wrap_selection_state ]]; then
+    _wrap_selection_stack=()
+  fi
+  return 0
+}
+autoload -Uz add-zle-hook-widget
+add-zle-hook-widget line-pre-redraw _wrap_selection_check

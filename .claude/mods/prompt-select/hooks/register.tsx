@@ -12,6 +12,12 @@ import type { EngineInterface, PromptDecoration, Register, UiCopyArgs } from 'cl
 // unused Claude Code actions that keybindings.json binds to them, which also keeps Cmd+X and
 // Cmd+Shift+C from typing a letter when there is nothing to cut or copy.
 
+type SelectionState = { text: string; cursor: number; anchor: number | null }
+let expansions: SelectionState[] = []
+let expansionTip = ''
+let promptRevision = 0
+let navigation = Promise.resolve()
+
 const NAME = 'prompt-select'
 
 const SELECTED_BACKGROUND = '#585b70'  // Catppuccin Mocha surface2
@@ -149,6 +155,8 @@ async function copySelection($: EngineInterface, surface: Surface) {
 // can't add the pad, so Cmd+Shift+Up instead selects from the start with the cursor left at the
 // selection's far end, where Backspace still raises an edit.
 async function moveToEdge($: EngineInterface, isEnd: boolean, isSelecting: boolean) {
+  expansions = []
+  expansionTip = ''
   const box = await $.prompt.read()
   const shift = isPadded && box.text.startsWith(PAD) ? 1 : 0
   const wasTailed = isTailed && box.text.endsWith(TAIL)
@@ -181,9 +189,82 @@ async function moveToEdge($: EngineInterface, isEnd: boolean, isSelecting: boole
   }
 }
 
+// Reads offsets without this mod's invisible deletion sentinels.
+async function cleanBox($: EngineInterface): Promise<SelectionState> {
+  const box = await $.prompt.read()
+  const shift = isPadded && box.text.startsWith(PAD) ? 1 : 0
+  const text = untail(box, isTailed).text.slice(shift)
+  return { text, cursor: Math.max(0, box.cursor - shift),
+    anchor: anchor === null ? null : Math.max(0, anchor - shift) }
+}
+
+async function showSelection($: EngineInterface, state: SelectionState) {
+  let { text, cursor } = state
+  anchor = state.anchor
+  // A fill cannot retain the leading pad. As with Cmd+Shift+Up, keep a selection reaching zero
+  // deletable by putting its cursor at the far end instead.
+  if (cursor === 0 && anchor !== null && anchor > 0) {
+    cursor = anchor
+    anchor = 0
+  }
+  isPadded = false
+  const tail = needsTail(text, cursor)
+  if (tail) text += TAIL
+  const filled = await $.prompt.fill({ text, cursor })
+  isTailed = tail && filled.text.endsWith(TAIL)
+  lastCursor = filled.cursor
+  await clearPaint($)
+  const decorations = paint(filled.cursor)
+  if (decorations.length) {
+    isPainted = (await $.prompt.paint({ text: filled.text, decorations })).isPainted
+  }
+}
+
+// The shared parser runs outside the mod's non-Node environment. Prompt text travels on stdin,
+// never in shell source. Reject a stale answer if typing or another mod changed the box meanwhile.
+function navigate($: EngineInterface, operation: 'paragraph' | 'expand' | 'shrink',
+  direction: number, selecting = false): Promise<void> {
+  const run = async () => {
+    const before = await cleanBox($)
+    const revision = promptRevision
+    const fingerprint = JSON.stringify(before)
+    if (fingerprint !== expansionTip) expansions = []
+    if (operation === 'shrink') {
+      const previous = expansions.pop()
+      if (previous) await showSelection($, previous)
+    } else {
+      const result = await $.process.run([
+        'zsh', '-fc', 'exec node "$HOME/.local/share/text-editing/bridge.js"',
+      ], { stdin: JSON.stringify({ ...before, language: 'markdown', operation, direction }), timeoutMs: 5000 })
+      if (result.exitCode !== 0) throw new Error(result.stderr.trim())
+      if (promptRevision !== revision || JSON.stringify(await cleanBox($)) !== fingerprint) return
+      const target = JSON.parse(result.stdout) as number | [number, number] | null
+      if (target === null) return
+      if (operation === 'expand' && Array.isArray(target)) {
+        expansions.push(before)
+        const reversed = before.anchor !== null && before.cursor < before.anchor
+        await showSelection($, { text: before.text,
+          anchor: reversed ? target[1] : target[0], cursor: reversed ? target[0] : target[1] })
+      } else if (typeof target === 'number') {
+        expansions = []
+        await showSelection($, { text: before.text, cursor: target,
+          anchor: selecting ? (before.anchor ?? before.cursor) : null })
+      }
+    }
+    expansionTip = JSON.stringify(await cleanBox($))
+  }
+  navigation = navigation.then(run).catch((error: unknown) => {
+    $.ui.toast(`Could not move the selection: ${String(error)}`)
+  })
+  return navigation
+}
+
 export const register: Register = on => {
   on('prompt.edit', async ($, e, next) => {
     const k = e.key
+    promptRevision++
+    expansions = []
+    expansionTip = ''
     await clearPaint($)
     const wasPadded = isPadded && e.text.startsWith(PAD)
     const wasTailed = isTailed && e.text.endsWith(TAIL)
@@ -215,6 +296,17 @@ export const register: Register = on => {
     // that arrive together (e.g. a held Backspace repeating) come as one edit without `key`.
     if (e.inputText !== '' || e.start !== e.end) {
       const [start, end] = range(e.cursor)
+      const closing: Record<string, string> = { '(': ')', '[': ']', '{': '}', "'": "'", '"': '"', '`': '`' }
+      // A real typed opening mark wraps the selection. Pasting that mark still replaces it.
+      if (start < end && k && !k.ctrl && !k.meta && e.inputText.length === 1 && closing[e.inputText]) {
+        const shift = wasPadded ? 1 : 0
+        const text = untail(e, wasTailed).text.slice(shift)
+        const a = start - shift
+        const b = end - shift
+        const inserted = e.inputText + text.slice(a, b) + closing[e.inputText]
+        anchor = null
+        return seen(await next({ ...e, text, start: a, end: b, inputText: inserted }))
+      }
       anchor = null
       const isPlainDelete = (k?.key === 'backspace' || k?.key === 'delete')
         && k.meta !== true && k.ctrl !== true
@@ -280,6 +372,9 @@ export const register: Register = on => {
   on('prompt.change', async ($, e, next) => {
     lastCursor = e.cursor
     if (e.origin.kind !== 'plugin' || e.origin.name !== NAME) {
+      promptRevision++
+      expansions = []
+      expansionTip = ''
       anchor = null
       isPadded = e.origin.kind === 'undo' && e.text.startsWith(PAD)
       isTailed = e.origin.kind === 'undo' && e.text.endsWith(TAIL)
@@ -317,6 +412,18 @@ export const register: Register = on => {
       <Box flexDirection="column">
         {below}
         <Box display="none">
+          <Button key="paragraphUp" label="Previous paragraph" action="strip:jump7"
+            onPress={() => navigate($, 'paragraph', -1)} />
+          <Button key="paragraphDown" label="Next paragraph" action="strip:jump8"
+            onPress={() => navigate($, 'paragraph', 1)} />
+          <Button key="paragraphSelectUp" label="Select previous paragraph" action="app:diffFileListUp"
+            onPress={() => navigate($, 'paragraph', -1, true)} />
+          <Button key="paragraphSelectDown" label="Select next paragraph" action="app:diffFileListDown"
+            onPress={() => navigate($, 'paragraph', 1, true)} />
+          <Button key="wrapExpand" label="Expand punctuation selection" action="diff:previousSource"
+            onPress={() => navigate($, 'expand', 0)} />
+          <Button key="wrapShrink" label="Shrink punctuation selection" action="diff:nextSource"
+            onPress={() => navigate($, 'shrink', 0)} />
           <Button key="cut" label="Cut" action="app:cycleDiffBase"
             onPress={press => cut($, press.surface)} />
           <Button key="copy" label="Copy" action="strip:jump9"

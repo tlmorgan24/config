@@ -606,13 +606,13 @@ func TestPreview(t *testing.T) {
 
 func TestParseKey(t *testing.T) {
 	var keys []string
-	for b := []byte("j\x1b[A\x1b[1;2B\r\x04\x1b\x1b[AK\x1b[9~"); len(b) > 0; {
+	for b := []byte("j\x1b[A\x1b[1;2B\r\x04\x1b\x1b[AK\x1b[9~\x1b[1;13A\x1b[1;13B"); len(b) > 0; {
 		var key string
 		key, b = parseKey(b)
 		keys = append(keys, key)
 	}
 	got := strings.Join(keys, ",")
-	if want := "j,up,shift-down,enter,ctrl-d,alt-up,K,"; got != want {
+	if want := "j,up,shift-down,enter,ctrl-d,alt-up,K,,ctrl-cmd-up,ctrl-cmd-down"; got != want {
 		t.Errorf("keys %q, want %q", got, want)
 	}
 	if key, _ := parseKey([]byte("\x1b")); key != "esc" {
@@ -713,7 +713,7 @@ func TestCheckoutKeys(t *testing.T) {
 		},
 		// As if their previews are already loading, so moving the cursor doesn't run git
 		preview: map[string][]string{"ha": nil, "hb": nil}}
-	for _, key := range []string{"p", "d", "u", "b", "c", "P", "alt-down"} {
+	for _, key := range []string{"p", "d", "u", "b", "c", "P", "ctrl-cmd-up", "ctrl-cmd-down"} {
 		if done, _ := u.handle(key); done || u.status != "" || u.p.base.hash != "" ||
 			u.p.cutoff != "" {
 			t.Errorf(

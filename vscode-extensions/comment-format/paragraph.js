@@ -1,55 +1,21 @@
 const vscode = require("vscode");
 
-// Use scanner-confirmed comments, so strings containing comment markers remain ordinary code.
-// A closing delimiter on its own is covered by a comment range but has no editable body line.
+// copy.sh includes the shared module in the VSIX; tests use the canonical source.
+const fs = require('node:fs');
+const core = require(fs.existsSync(`${__dirname}/shared/paragraph.js`)
+  ? './shared/paragraph' : '../../.local/share/text-editing/paragraph');
+
 function paragraphs(document, analysis) {
-  const covered = new Set();
-  for (const range of analysis?.ranges || []) {
-    for (let line = range.start.line; line <= range.end.line; line++) covered.add(line);
-  }
-  const result = [];
-  let previous;
-  for (let line = 0; line < document.lineCount; line++) {
-    const text = document.lineAt(line).text;
-    const comment = analysis?.lines[line];
-    let start = text.search(/\S/);
-    const end = comment?.contentEnd ?? text.length;
-    if (comment) {
-      start = comment.indentation.length + comment.prefix.length + comment.separator.length;
-      // Match Smart Home's treatment of repeated documentation markers, such as /// and ###.
-      if (comment.prefix && [...comment.prefix].every((c) => c === comment.prefix[0])) {
-        while (text[start] === comment.prefix[0]) start++;
-      }
-      while (start < end && /\s/.test(text[start])) start++;
-    }
-    if (start < 0 || start >= end || (!comment && covered.has(line))) {
-      previous = undefined;
-      continue;
-    }
-    const kind = comment ? `comment:${comment.region}` : "code";
-    if (previous?.kind === kind) {
-      previous.end = new vscode.Position(line, end);
-    } else {
-      previous = { kind, start: new vscode.Position(line, start),
-        end: new vscode.Position(line, end) };
-      result.push(previous);
-    }
-  }
-  return result;
+  return core.paragraphs(document.getText(), analysis).map(item => ({
+    ...item, start: document.positionAt(item.start), end: document.positionAt(item.end),
+  }));
 }
 
 function destination(document, items, position, direction) {
-  if (direction < 0) {
-    for (let i = items.length - 1; i >= 0; i--) {
-      if (items[i].start.isBefore(position)) return items[i].start;
-    }
-    return new vscode.Position(0, 0);
-  }
-  for (const item of items) {
-    if (item.end.isAfter(position)) return item.end;
-  }
-  const last = document.lineCount - 1;
-  return new vscode.Position(last, document.lineAt(last).text.length);
+  const text = document.getText();
+  return document.positionAt(core.destination(text, items.map(item => ({
+    start: document.offsetAt(item.start), end: document.offsetAt(item.end),
+  })), document.offsetAt(position), direction));
 }
 
 function activate(context, analyze) {

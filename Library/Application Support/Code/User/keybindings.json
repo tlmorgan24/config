@@ -1,6 +1,37 @@
 // Can be opened in VS Code via Preferences: Open Keyboard Shortcuts (JSON).
 [
-  // Keybindings for terminal shortcuts whose key sequences are intercepted by VS Code
+  {
+    "key": "alt+up",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[1;3A"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    "key": "alt+down",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[1;3B"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    "key": "cmd+up",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[1;9A"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    "key": "cmd+down",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[1;9B"
+    },
+    "when": "terminalFocus"
+  },
   {
     "key": "cmd+shift+left",
     "command": "workbench.action.terminal.sendSequence",
@@ -18,61 +49,83 @@
     "when": "terminalFocus"
   },
   {
-    "key": "cmd+up",
+    "key": "alt+shift+up",
     "command": "workbench.action.terminal.sendSequence",
-    "args": { "text": "\u001b[1;9A" },
+    "args": {
+      "text": "\u001b[1;4A"
+    },
     "when": "terminalFocus"
   },
   {
-    "key": "cmd+down",
+    "key": "alt+shift+down",
     "command": "workbench.action.terminal.sendSequence",
-    "args": { "text": "\u001b[1;9B" },
+    "args": {
+      "text": "\u001b[1;4B"
+    },
     "when": "terminalFocus"
   },
   {
     "key": "cmd+shift+up",
     "command": "workbench.action.terminal.sendSequence",
-    "args": { "text": "\u001b[1;10A" },
+    "args": {
+      "text": "\u001b[1;10A"
+    },
     "when": "terminalFocus"
   },
   {
     "key": "cmd+shift+down",
     "command": "workbench.action.terminal.sendSequence",
-    "args": { "text": "\u001b[1;10B" },
-    "when": "terminalFocus"
-  },
-  // VS Code's defaults turn option+up/down into ctrl+up/down (`\u001b[1;5A`/`B`), so send them as
-  // themselves, matching Ghostty (e.g. for Claude Code's held-message editing and the rebase tool).
-  {
-    "key": "alt+up",
-    "command": "workbench.action.terminal.sendSequence",
-    "args": { "text": "\u001b[1;3A" },
+    "args": {
+      "text": "\u001b[1;10B"
+    },
     "when": "terminalFocus"
   },
   {
-    "key": "alt+down",
+    "key": "ctrl+alt+up",
     "command": "workbench.action.terminal.sendSequence",
-    "args": { "text": "\u001b[1;3B" },
+    "args": {
+      "text": "\u001b[1;7A"
+    },
     "when": "terminalFocus"
   },
   {
-    "key": "cmd+enter",
+    "key": "ctrl+alt+down",
     "command": "workbench.action.terminal.sendSequence",
-    "args": { "text": "\u001b[13;9u" },
+    "args": {
+      "text": "\u001b[1;7B"
+    },
     "when": "terminalFocus"
   },
   {
-    "key": "cmd+e",
+    "key": "ctrl+cmd+up",
     "command": "workbench.action.terminal.sendSequence",
-    "args": { "text": "\u001b[101;9u" },
+    "args": {
+      "text": "\u001b[1;13A"
+    },
     "when": "terminalFocus"
   },
   {
-    // Save and quit, in Vim (see .vimrc). Outside the terminal, cmd+s still saves the editor's
-    // file.
-    "key": "cmd+s",
+    "key": "ctrl+cmd+down",
     "command": "workbench.action.terminal.sendSequence",
-    "args": { "text": "\u001b[115;9u" },
+    "args": {
+      "text": "\u001b[1;13B"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    "key": "ctrl+alt+cmd+up",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[1;15A"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    "key": "ctrl+alt+cmd+down",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[1;15B"
+    },
     "when": "terminalFocus"
   },
 
@@ -96,7 +149,6 @@
     },
     "when": "terminalFocus"
   },
-
   {
     "key": "cmd+z",
     "command": "workbench.action.terminal.sendSequence",
@@ -113,20 +165,72 @@
     },
     "when": "terminalFocus"
   },
-
   {
     "key": "cmd+]",
     "command": "workbench.action.terminal.sendSequence",
-    "args": { "text": "\u001b[93;9u" },
+    "args": {
+      "text": "\u001b[93;9u"
+    },
     "when": "terminalFocus"
   },
   {
     "key": "cmd+[",
     "command": "workbench.action.terminal.sendSequence",
-    "args": { "text": "\u001b[91;9u" },
+    "args": {
+      "text": "\u001b[91;9u"
+    },
     "when": "terminalFocus"
   },
-
+  {
+    "key": "cmd+enter",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[13;9u"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    "key": "cmd+e",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[101;9u"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    // Save and quit, in Vim (see .vimrc). Outside the terminal, cmd+s still saves the editor's
+    // file.
+    "key": "cmd+s",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[115;9u"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    "key": "ctrl+escape",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[27;5u"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    "key": "ctrl+left",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[1;5D"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    "key": "ctrl+right",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[1;5C"
+    },
+    "when": "terminalFocus"
+  },
   // Jump to the previous/next command's prompt, e.g. to get back past a long output (VS Code's
   // defaults for this, cmd+up/down, are used above). Needs macOS's own ctrl+up/down turned off,
   // which copy.sh does. Full-screen programs (on the alternate buffer, which has no shell prompts)
@@ -141,6 +245,103 @@
     "key": "ctrl+down",
     "command": "workbench.action.terminal.scrollToNextCommand",
     "when": "terminalFocus && !terminalAltBufferActive"
+  },
+
+  // Smart Home, with an extra stop at the text after a leading `//` or `#` comment marker. Repeated
+  // presses reach the marker, then column 0. Delete uses the same stops.
+  {
+    "key": "cmd+left",
+    "command": "commentFormat.home",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "alt+up",
+    "command": "-editor.action.moveLinesUpAction"
+  },
+  {
+    "key": "alt+up",
+    "command": "commentFormat.paragraph.up",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "alt+down",
+    "command": "-editor.action.moveLinesDownAction"
+  },
+  {
+    "key": "alt+down",
+    "command": "commentFormat.paragraph.down",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "cmd+backspace",
+    "command": "commentFormat.deleteToHome",
+    "when": "editorTextFocus && !editorReadonly && !editorHasSelection"
+  },
+  {
+    "key": "alt+shift+up",
+    "command": "-editor.action.copyLinesUpAction"
+  },
+  {
+    "key": "alt+shift+up",
+    "command": "commentFormat.paragraph.upSelect",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "alt+shift+down",
+    "command": "-editor.action.copyLinesDownAction"
+  },
+  {
+    "key": "alt+shift+down",
+    "command": "commentFormat.paragraph.downSelect",
+    "when": "editorTextFocus"
+  },
+  // Expand selection to enclosing punctuation contents, or undo the last expansion.
+  {
+    "key": "ctrl+alt+up",
+    "command": "wrapSelect.expand",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "ctrl+alt+down",
+    "command": "wrapSelect.shrink",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "ctrl+cmd+up",
+    "command": "editor.action.moveLinesUpAction",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  {
+    "key": "ctrl+cmd+down",
+    "command": "editor.action.moveLinesDownAction",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  {
+    "key": "ctrl+alt+cmd+up",
+    "command": "editor.action.copyLinesUpAction",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  {
+    "key": "ctrl+alt+cmd+down",
+    "command": "editor.action.copyLinesDownAction",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  
+  // Copy, cut, and paste multiline text while adapting indentation and comment prefixes.
+  {
+    "key": "cmd+c",
+    "command": "commentFormat.copy",
+    "when": "editorTextFocus"
+  },
+  {
+    "key": "cmd+x",
+    "command": "commentFormat.cut",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  {
+    "key": "cmd+v",
+    "command": "commentFormat.paste",
+    "when": "editorTextFocus"
   },
 
   // Copy a reference to the file, with cmd+alt+c giving its path relative to the workspace folder
@@ -185,7 +386,9 @@
   {
     "key": "shift+cmd+alt+c",
     "command": "copyReference.copy",
-    "args": { "absolute": true },
+    "args": {
+      "absolute": true
+    },
     "when": "editorTextFocus"
   },
   {
@@ -208,53 +411,12 @@
     "command": "copyFilePath",
     "when": "editorFocus"
   },
-  // Copy, cut, and paste multiline text while adapting indentation and comment prefixes.
-  {
-    "key": "cmd+c",
-    "command": "commentFormat.copy",
-    "when": "editorTextFocus"
-  },
-  {
-    "key": "cmd+x",
-    "command": "commentFormat.cut",
-    "when": "editorTextFocus && !editorReadonly"
-  },
-  {
-    "key": "cmd+v",
-    "command": "commentFormat.paste",
-    "when": "editorTextFocus"
-  },
-  // Expand selection to enclosing punctuation contents, or undo the last expansion.
-  {
-    "key": "ctrl+alt+up",
-    "command": "wrapSelect.expand",
-    "when": "editorTextFocus"
-  },
-  {
-    "key": "ctrl+alt+down",
-    "command": "wrapSelect.shrink",
-    "when": "editorTextFocus"
-  },
-  // Smart Home, with an extra stop at the text after a leading `//` or `#` comment marker. Repeated
-  // presses reach the marker, then column 0. Delete uses the same stops.
-  {
-    "key": "cmd+left",
-    "command": "commentFormat.home",
-    "when": "editorTextFocus"
-  },
-  {
-    "key": "cmd+backspace",
-    "command": "commentFormat.deleteToHome",
-    "when": "editorTextFocus && !editorReadonly && !editorHasSelection"
-  },
 
   // Use cmd+0 to reset zoom, matching what macOS generally uses.
   {
-  "key": "cmd+0",
-  "command": "workbench.action.zoomReset"
+    "key": "cmd+0",
+    "command": "workbench.action.zoomReset"
   },
-
-  // Keep cursor insertion on cmd+option+up/down; option+click uses editor.multiCursorModifier.
   {
     "key": "cmd+alt+up",
     "command": "editor.action.insertCursorAbove",
@@ -265,52 +427,7 @@
     "command": "editor.action.insertCursorBelow",
     "when": "editorTextFocus"
   },
-  // Move and duplicate lines without using the paragraph or selection shortcuts.
-  { "key": "alt+up", "command": "-editor.action.moveLinesUpAction" },
-  { "key": "alt+down", "command": "-editor.action.moveLinesDownAction" },
-  { "key": "alt+shift+up", "command": "-editor.action.copyLinesUpAction" },
-  { "key": "alt+shift+down", "command": "-editor.action.copyLinesDownAction" },
-  {
-    "key": "ctrl+cmd+up",
-    "command": "editor.action.moveLinesUpAction",
-    "when": "editorTextFocus && !editorReadonly"
-  },
-  {
-    "key": "ctrl+cmd+down",
-    "command": "editor.action.moveLinesDownAction",
-    "when": "editorTextFocus && !editorReadonly"
-  },
-  {
-    "key": "ctrl+alt+cmd+up",
-    "command": "editor.action.copyLinesUpAction",
-    "when": "editorTextFocus && !editorReadonly"
-  },
-  {
-    "key": "ctrl+alt+cmd+down",
-    "command": "editor.action.copyLinesDownAction",
-    "when": "editorTextFocus && !editorReadonly"
-  },
-  // Paragraphs stop at blank lines and code/comment boundaries. Shift retains the anchor.
-  {
-    "key": "alt+up",
-    "command": "commentFormat.paragraph.up",
-    "when": "editorTextFocus"
-  },
-  {
-    "key": "alt+down",
-    "command": "commentFormat.paragraph.down",
-    "when": "editorTextFocus"
-  },
-  {
-    "key": "alt+shift+up",
-    "command": "commentFormat.paragraph.upSelect",
-    "when": "editorTextFocus"
-  },
-  {
-    "key": "alt+shift+down",
-    "command": "commentFormat.paragraph.downSelect",
-    "when": "editorTextFocus"
-  },
+
   // Follow the visible gutter changes, or the current comparison when inside a diff editor.
   // The terminal retains ctrl+up/down for prompt navigation above.
   {
@@ -326,39 +443,52 @@
   {
     "key": "ctrl+up",
     "command": "editorNavigation.change",
-    "args": { "command": "workbench.action.compareEditor.previousChange" },
+    "args": {
+      "command": "workbench.action.compareEditor.previousChange"
+    },
     "when": "editorTextFocus && isInDiffEditor"
   },
   {
     "key": "ctrl+down",
     "command": "editorNavigation.change",
-    "args": { "command": "workbench.action.compareEditor.nextChange" },
+    "args": {
+      "command": "workbench.action.compareEditor.nextChange"
+    },
     "when": "editorTextFocus && isInDiffEditor"
   },
   {
     "key": "ctrl+shift+up",
     "command": "editorNavigation.changeSelect",
-    "args": { "command": "workbench.action.editor.previousChange" },
+    "args": {
+      "command": "workbench.action.editor.previousChange"
+    },
     "when": "editorTextFocus && !isInDiffEditor"
   },
   {
     "key": "ctrl+shift+down",
     "command": "editorNavigation.changeSelect",
-    "args": { "command": "workbench.action.editor.nextChange" },
+    "args": {
+      "command": "workbench.action.editor.nextChange"
+    },
     "when": "editorTextFocus && !isInDiffEditor"
   },
   {
     "key": "ctrl+shift+up",
     "command": "editorNavigation.changeSelect",
-    "args": { "command": "workbench.action.compareEditor.previousChange" },
+    "args": {
+      "command": "workbench.action.compareEditor.previousChange"
+    },
     "when": "editorTextFocus && isInDiffEditor"
   },
   {
     "key": "ctrl+shift+down",
     "command": "editorNavigation.changeSelect",
-    "args": { "command": "workbench.action.compareEditor.nextChange" },
+    "args": {
+      "command": "workbench.action.compareEditor.nextChange"
+    },
     "when": "editorTextFocus && isInDiffEditor"
   },
+
   // Use the same location history for plain movement and selection, without selection anchors
   // becoming new history entries. copy.sh frees ctrl+left/right from macOS's Spaces shortcuts.
   {

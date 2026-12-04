@@ -22,6 +22,11 @@ function harness(text, languageId = "python") {
     languageId, version: 1, getText: () => text,
     get lineCount() { return text.split("\n").length; },
     lineAt: (line) => ({ text: text.split("\n")[line] }),
+    offsetAt(p) { return text.split('\n').slice(0, p.line).reduce((n, l) => n + l.length + 1, 0) + p.character; },
+    positionAt(offset) {
+      const lines = text.slice(0, offset).split('\n');
+      return new Position(lines.length - 1, lines.at(-1).length);
+    },
   };
   const editor = {
     document, options: { tabSize: 4 },
@@ -31,7 +36,8 @@ function harness(text, languageId = "python") {
   };
   const vscode = { Position, Selection, Range: class {}, window: { activeTextEditor: editor },
     commands: { registerCommand: (name, action) => { commands[name] = action; } } };
-  const context = { module: { exports: {} }, require: () => vscode };
+  const context = { module: { exports: {} }, __dirname,
+    require: name => name === 'vscode' ? vscode : require(name) };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "paragraph.js"), "utf8"), context);
   let pause;
   context.module.exports.activate({ subscriptions: [] }, async (doc) => {

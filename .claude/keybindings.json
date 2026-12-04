@@ -3,27 +3,33 @@
   "$docs": "https://code.claude.com/docs/en/keybindings",
   "bindings": [
     {
-      "context": "Chat",
+      "context": "Global",
       "bindings": {
-        "cmd+e": "chat:externalEditor",
-        "ctrl+r": "command:resume",
-        "cmd+enter": "chat:queueSubmit"
+        "alt+up": "strip:jump7",
+        "alt+down": "strip:jump8",
+        "cmd+up": "strip:jump1",
+        "cmd+down": "strip:jump2",
+        "alt+shift+up": "app:diffFileListUp",
+        "alt+shift+down": "app:diffFileListDown",
+        "cmd+shift+up": "strip:jump5",
+        "cmd+shift+down": "strip:jump6",
+        "ctrl+alt+up": "diff:previousSource",
+        "ctrl+alt+down": "diff:nextSource",
+        "cmd+c": "strip:jump9",
+        "cmd+x": "app:cycleDiffBase",
+        "ctrl+up": "strip:jump3",
+        "ctrl+down": "strip:jump4",
+        "ctrl+left": "app:toggleDiffNoiseFilter",
+        "ctrl+right": "app:toggleDiffPreSession",
+        "ctrl+escape": "app:toggleReplTab"
       }
     },
     {
-      "context": "Global",
+      "context": "Chat",
       "bindings": {
-        "alt+up": "app:toggleDiffNoiseFilter",
-        "alt+down": "app:toggleDiffPreSession",
-        "alt+escape": "app:toggleReplTab",
-        "cmd+x": "app:cycleDiffBase",
-        "cmd+c": "strip:jump9",
-        "cmd+up": "strip:jump1",
-        "cmd+down": "strip:jump2",
-        "cmd+shift+up": "strip:jump5",
-        "cmd+shift+down": "strip:jump6",
-        "ctrl+up": "strip:jump3",
-        "ctrl+down": "strip:jump4"
+        "cmd+enter": "chat:queueSubmit",
+        "cmd+e": "chat:externalEditor",
+        "ctrl+r": "command:resume"
       }
     }
   ]

@@ -83,8 +83,9 @@ brew install zsh-syntax-highlighting
 brew install zsh-autopair  # Auto-closes quotes and brackets as they're typed.
 brew install --cask maccy  # Clipboard history
 
-# Programming languages
+# Programming languages which tools in this config depend on
 brew install go
+brew install node
 if [[ -z "$python_executable" || ! -x "$python_executable" ]]; then
   brew install python
 fi
