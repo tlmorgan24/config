@@ -103,14 +103,14 @@ if (( $+commands[cmdlog] )); then
     )
     local hints=(
       'export FZF_HELP_ACTIVE_KEYS='
-      '[[ -e $CMDLOG_HISTORY_STATE/here ]] || FZF_HELP_ACTIVE_KEYS+="|ctrl+r|"'
-      '[[ -e $CMDLOG_HISTORY_STATE/colour ]] && FZF_HELP_ACTIVE_KEYS+="|ctrl+t|"'
+      '[[ -e $CMDLOG_HISTORY_STATE/here ]] || FZF_HELP_ACTIVE_KEYS+="|⌃r|"'
+      '[[ -e $CMDLOG_HISTORY_STATE/colour ]] && FZF_HELP_ACTIVE_KEYS+="|⌃t|"'
     )
     local reply REPLY
-    _fzf_help -c "${(j:; :)hints}" ctrl+r 'all directories' ctrl+s 'search mode' ctrl+i insensitive \
-      ctrl+t highlight \
-      shift+up/down 'scroll output' \
-      alt+z 'wrap output' enter insert esc quit
+    _fzf_help -c "${(j:; :)hints}" ⌃r 'all directories' ⌃s 'search mode' ⌃i insensitive \
+      ⌃t highlight \
+      ⇧↑/↓ 'scroll output' \
+      ⌥z 'wrap output' enter insert esc quit
     FZF_OPTS+=($reply --bind="ctrl-r,ctrl-t:+transform-border-label:$REPLY")
     _fzf_search_mode_opts
     FZF_OPTS+=($reply)

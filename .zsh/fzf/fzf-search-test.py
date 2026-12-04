@@ -69,7 +69,7 @@ class Interactive(unittest.TestCase):
 
     def program(self):
         return r'''
-_fzf_help ctrl+s mode ctrl+i insensitive
+_fzf_help ⌃s mode ⌃i insensitive
 opts=($reply)
 _fzf_search_mode_opts
 opts+=($reply)

@@ -66,7 +66,7 @@ var help = []struct{ key, desc string }{
 	{
 		"b",
 		"base",
-	}, {"c", "cutoff"}, {"ctrl+cmd+up/down", "swap"}, {"g/shift+g", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
+	}, {"c", "cutoff"}, {"⌃⌘↑/↓", "swap"}, {"g/G", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
 }
 
 // cherryHelp is the help shown when cherry-picking, which leaves out d, as it only does what u does
@@ -75,14 +75,14 @@ var cherryHelp = []struct{ key, desc string }{
 	{
 		"p",
 		"pick",
-	}, {"shift+p", "pick range"}, {"r", "reword"}, {"e", "edit"}, {"s", "squash"}, {"f", "fixup"},
-	{"u", "unmark"}, {"ctrl+cmd+up/down", "swap"}, {"g/shift+g", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
+	}, {"⇧p", "pick range"}, {"r", "reword"}, {"e", "edit"}, {"s", "squash"}, {"f", "fixup"},
+	{"u", "unmark"}, {"⌃⌘↑/↓", "swap"}, {"g/G", "top/bottom"}, {"enter", "rebase"}, {"esc", "quit"},
 }
 
 // checkoutHelp is the help shown when choosing a commit to check out, which has none of the keys
 // for arranging a rebase.
 var checkoutHelp = []struct{ key, desc string }{
-	{"g/shift+g", "top/bottom"},
+	{"g/G", "top/bottom"},
 	{"enter", "checkout"},
 	{"esc", "quit"},
 }
@@ -91,11 +91,11 @@ var checkoutHelp = []struct{ key, desc string }{
 // while it's hidden).
 var (
 	previewHelp = []struct{ key, desc string }{
-		{"shift+up/down", "scroll"},
-		{"alt+z", "wrap"},
-		{"cmd+up/down", "resize"},
+		{"⇧↑/↓", "scroll"},
+		{"⌥z", "wrap"},
+		{"⌘↑/↓", "resize"},
 	}
-	hiddenPreviewHelp = []struct{ key, desc string }{{"cmd+up", "show"}}
+	hiddenPreviewHelp = []struct{ key, desc string }{{"⌘↑", "show"}}
 )
 
 type ui struct {
@@ -686,7 +686,7 @@ func (u *ui) message() string {
 }
 
 // cherryHint is the note shown while no commits are picked to cherry-pick.
-const cherryHint = "Press p on each commit to cherry-pick onto HEAD, or shift+p to pick every commit back to the last one " +
+const cherryHint = "Press p on each commit to cherry-pick onto HEAD, or ⇧p to pick every commit back to the last one " +
 	"picked"
 
 // messageRows returns how many rows to keep under the help for messages: enough for the longest of

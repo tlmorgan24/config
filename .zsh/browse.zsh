@@ -77,15 +77,15 @@ browse() {
     --ansi  # Preserve colours.
   )
 
-  local help=(left/right out/in ctrl+s 'search mode' ctrl+i insensitive ctrl+r recursive ctrl+o 'sort order' ctrl+t types \
-    ctrl+h 'show hidden')
+  local help=(←/→ out/in ⌃s 'search mode' ⌃i insensitive ⌃r recursive ⌃o 'sort order' ⌃t types \
+    ⌃h 'show hidden')
   if [[ "$multi" == true ]]; then
     FZF_OPTS+=(--bind="ctrl-space:transform(browse-action mark {1})")
-    help+=(ctrl+space select)
+    help+=(⌃space select)
   fi
-  help+=(shift+up/down 'scroll preview' alt+z 'wrap preview' enter choose esc quit)
+  help+=(⇧↑/↓ 'scroll preview' ⌥z 'wrap preview' enter choose esc quit)
   local reply REPLY
-  _fzf_help -c '[[ -e $BROWSE_STATE/searching ]] && export FZF_HELP_ACTIVE_KEYS="|ctrl+r|"; [[ -e $BROWSE_STATE/hidden ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|ctrl+h|"' \
+  _fzf_help -c '[[ -e $BROWSE_STATE/searching ]] && export FZF_HELP_ACTIVE_KEYS="|⌃r|"; [[ -e $BROWSE_STATE/hidden ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌃h|"' \
     $help
   local -x BROWSE_HELP=$REPLY
   FZF_OPTS+=(--border-label-pos=3 --bind='start,resize:+transform-border-label:browse-action help')

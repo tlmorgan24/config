@@ -57,7 +57,7 @@ _fzf_help() {
       args+=(${(q)arg})
     fi
   done
-  REPLY="${code}"'[[ -n $FZF_SEARCH_STATE && ! -e $FZF_SEARCH_STATE/case-sensitive ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|ctrl+i|"; '"zsh -f ${(q)HOME}/.zsh/fzf/fzf-help.zsh ${(j: :)args}"
+  REPLY="${code}"'[[ -n $FZF_SEARCH_STATE && ! -e $FZF_SEARCH_STATE/case-sensitive ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌃i|"; '"zsh -f ${(q)HOME}/.zsh/fzf/fzf-help.zsh ${(j: :)args}"
   reply=(
     --border-label-pos=3
     --bind="start,resize:+transform-border-label:$REPLY"
@@ -119,7 +119,7 @@ _fzf_search_mode_opts() {
 #
 # The help's options come last, so its `start` binding adds to the one above rather than being
 # replaced by it. They're single-quoted, as zoxide splits these options like a shell would.
-_fzf_help shift+up/down 'scroll preview' enter choose esc quit
+_fzf_help ⇧↑/↓ 'scroll preview' enter choose esc quit
 export _ZO_FZF_OPTS="$FZF_DEFAULT_OPTS
 --exact
 --no-sort

@@ -266,7 +266,7 @@ export const register: Register = on => {
             <Text dimColor>Held until Claude finishes ({list.length}) · edit </Text>
             <Button
               key="older"
-              label="ctrl+left"
+              label="⌃←"
               plain
               dimColor
               action="app:toggleDiffNoiseFilter"
@@ -275,7 +275,7 @@ export const register: Register = on => {
             <Text dimColor> </Text>
             <Button
               key="newer"
-              label="ctrl+right"
+              label="⌃→"
               plain
               dimColor
               action="app:toggleDiffPreSession"
@@ -287,7 +287,7 @@ export const register: Register = on => {
             {index !== null && (
               <Button
                 key="cancel"
-                label="ctrl+esc"
+                label="⌃esc"
                 plain
                 dimColor
                 action="app:toggleReplTab"

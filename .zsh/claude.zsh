@@ -48,9 +48,9 @@ claude-search() {
   # ctrl+r's help is green while sessions from all directories are included.
   local reply REPLY
   _fzf_help -c \
-    'export FZF_HELP_ACTIVE_KEYS=; [[ -e $CLAUDE_SEARCH_STATE/here ]] || FZF_HELP_ACTIVE_KEYS="|ctrl+r|"' \
-    ctrl+r 'all directories' ctrl+s 'search mode' ctrl+i insensitive \
-      shift+up/down 'scroll preview' alt+z 'wrap preview' enter resume esc quit
+    'export FZF_HELP_ACTIVE_KEYS=; [[ -e $CLAUDE_SEARCH_STATE/here ]] || FZF_HELP_ACTIVE_KEYS="|⌃r|"' \
+    ⌃r 'all directories' ⌃s 'search mode' ⌃i insensitive \
+      ⇧↑/↓ 'scroll preview' ⌥z 'wrap preview' enter resume esc quit
   FZF_OPTS+=($reply --bind="ctrl-r:+transform-border-label:$REPLY")
   _fzf_search_mode_opts
   FZF_OPTS+=($reply --prompt='words> ')
