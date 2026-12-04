@@ -1,13 +1,13 @@
 # Usage: `browse [options] [directory]`
 #
 # Custom file browser. Output: full path to the chosen file/directory. By default, allow
-# multi-select (ctrl+space to select, confirm selection with enter, sent as separate lines of
+# multi-select (Tab to select, confirm selection with enter, sent as separate lines of
 # stdout). Selections are kept while moving between directories, and the header shows how many there
 # are, along with the directory being browsed. If initial directory not provided, assume current
 # working directory. From the initial directory, can interactively browse by pressing left to come
 # out of the directory (with the cursor on the directory just left), right to go into the
-# highlighted directory. Press ctrl+r to instead search everything below the directory, and again to
-# go back to browsing it (both keeping the query). Press ctrl+s to cycle the search mode (see
+# highlighted directory. Press alt+r to instead search everything below the directory, and again to
+# go back to browsing it (both keeping the query). Press alt+s to cycle the search mode (see
 # _fzf_search_mode_opts).
 #
 # fzf's own multi-select can't do this, as it forgets any selected entry its new list lacks. So each
@@ -64,10 +64,10 @@ browse() {
     --tiebreak=index  # Keep equal match scores in their original order.
     --accept-nth=1  # Only output the full path.
     --bind="right:transform(browse-action in {1}),left:transform(browse-action out)"
-    --bind="ctrl-o:transform(browse-action sort)"
-    --bind="ctrl-t:transform(browse-action type)"
-    --bind="ctrl-h:transform(browse-action hidden)"
-    --bind="ctrl-r:transform(browse-action search)"
+    --bind="alt-o:transform(browse-action sort)"
+    --bind="alt-t:transform(browse-action type)"
+    --bind="alt-h:transform(browse-action hidden)"
+    --bind="alt-r:transform(browse-action search)"
     --bind="start:transform-header(browse-action header),load:transform(browse-action load)"
     --bind="result:transform(browse-action result)"
     --preview="display-contents {1}"  # Pass the full path for displaying contents.
@@ -77,15 +77,15 @@ browse() {
     --ansi  # Preserve colours.
   )
 
-  local help=(←/→ out/in ⌃s 'search mode' ⌃i insensitive ⌃r recursive ⌃o 'sort order' ⌃t types \
-    ⌃h 'show hidden')
+  local help=(←/→ out/in ⌥s 'search mode' ⌥i insensitive ⌥r recursive ⌥o 'sort order' ⌥t types \
+    ⌥h 'show hidden')
   if [[ "$multi" == true ]]; then
-    FZF_OPTS+=(--bind="ctrl-space:transform(browse-action mark {1})")
-    help+=(⌃space select)
+    FZF_OPTS+=(--bind="tab:transform(browse-action mark {1})")
+    help+=(tab select)
   fi
   help+=(⇧↑/↓ 'scroll preview' ⌥z 'wrap preview' enter choose esc quit)
   local reply REPLY
-  _fzf_help -c '[[ -e $BROWSE_STATE/searching ]] && export FZF_HELP_ACTIVE_KEYS="|⌃r|"; [[ -e $BROWSE_STATE/hidden ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌃h|"' \
+  _fzf_help -c '[[ -e $BROWSE_STATE/searching ]] && export FZF_HELP_ACTIVE_KEYS="|⌥r|"; [[ -e $BROWSE_STATE/hidden ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌥h|"' \
     $help
   local -x BROWSE_HELP=$REPLY
   FZF_OPTS+=(--border-label-pos=3 --bind='start,resize:+transform-border-label:browse-action help')

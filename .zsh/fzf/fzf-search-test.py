@@ -69,7 +69,7 @@ class Interactive(unittest.TestCase):
 
     def program(self):
         return r'''
-_fzf_help ⌃s mode ⌃i insensitive
+_fzf_help ⌥s mode ⌥i insensitive
 opts=($reply)
 _fzf_search_mode_opts
 opts+=($reply)
@@ -174,12 +174,12 @@ _fzf_search "printf 'id\\tAlpha\\nid\\talpha\\n'" 2.. history "${opts[@]}" \
         self.assertIn("166;227;161", self.terminal())
         self.request("change-query(ALPHA)")
         self.wait_for(2)
-        self.request("trigger(ctrl-i)")
+        os.write(self.master, b"\x1bi")
         self.wait_for(0)
         self.request("change-query(Alpha)")
         self.wait_for(1)
         for mode in ["words", "phrase", "regex", "fuzzy"]:
-            self.request("trigger(ctrl-s)")
+            os.write(self.master, b"\x1bs")
             self.wait_for(1, mode + "> ")
             if mode == "regex":
                 self.request("change-query(^(Alpha|beta)$)")
@@ -188,7 +188,7 @@ _fzf_search "printf 'id\\tAlpha\\nid\\talpha\\n'" 2.. history "${opts[@]}" \
                 self.wait_for(0)
                 self.request("change-query(Alpha)")
                 self.wait_for(1)
-        self.request("trigger(ctrl-i)")
+        os.write(self.master, b"\x1bi")
         self.wait_for(2)
         self.request(
             "execute-silent(python3 \"$FZF_SEARCH_HELPER\" set-source \"printf 'new\\tALPHA\\n'\")"
@@ -255,6 +255,74 @@ class Browse(Interactive):
         (directory / "child/needle.txt").touch()
         return 'browse "$HOME/files"\n'
 
+    def state_directory(self):
+        self.request('execute-silent(printf "%s" "$BROWSE_STATE" > "$HOME/browse-state")')
+        target = self.home / "browse-state"
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if target.exists() and target.read_text():
+                return Path(target.read_text())
+            time.sleep(0.02)
+        self.fail("Browse did not expose its state directory")
+
+    def wait_for_file(self, path, expected):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            actual = path.read_text() if path.exists() else None
+            if actual == expected:
+                return
+            time.sleep(0.02)
+        self.fail(f"Unexpected contents of {path.name}: {actual!r}; expected {expected!r}")
+
+    def test_tab_marks_across_directories_without_changing_case(self):
+        self.wait_for(3, "fuzzy> ")
+        state = self.state_directory()
+        second = str((self.home / "files/child/needle.txt").resolve())
+        self.request("change-query(ALPHA)")
+        matches = self.wait_for(2)
+        first = matches["current"]["text"].split("\t")[0]
+        os.write(self.master, b"\t")
+        self.wait_for_file(state / "marks", first + "\n")
+        self.wait_for(2)  # Tab must leave the case-insensitive matches intact.
+        self.request("change-query(child)")
+        self.wait_for(1)
+        self.expected_query = ""
+        os.write(self.master, b"\x1b[C")
+        self.wait_for(1)
+        self.wait_for_file(state / "dir", str((self.home / "files/child").resolve()) + "\n")
+        os.write(self.master, b"\t")
+        self.wait_for_file(state / "marks", first + "\n" + second + "\n")
+        os.write(self.master, b"\t")
+        self.wait_for_file(state / "marks", first + "\n")
+        os.write(self.master, b"\t")
+        self.wait_for_file(state / "marks", first + "\n" + second + "\n")
+        os.write(self.master, b"\r")
+        output, _ = self.process.communicate(timeout=5)
+        self.assertEqual(output.decode().splitlines(), [first, second])
+
+    def test_alt_sort_type_and_hidden(self):
+        self.wait_for(3, "fuzzy> ")
+        state = self.state_directory()
+        (self.home / "files/.hidden").touch()
+        os.write(self.master, b"\x1bo")
+        self.wait_for_file(state / "sort", "mtime-desc\n")
+        self.wait_for(3)
+        os.write(self.master, b"\x1bt")
+        self.wait_for_file(state / "type", "files\n")
+        self.wait_for(2)
+        os.write(self.master, b"\x1bt")
+        self.wait_for_file(state / "type", "directories\n")
+        self.wait_for(1)
+        os.write(self.master, b"\x1bt")
+        self.wait_for_file(state / "type", None)
+        self.wait_for(3)
+        os.write(self.master, b"\x1bh")
+        self.wait_for_file(state / "hidden", "")
+        self.wait_for(4)
+        os.write(self.master, b"\x1bh")
+        self.wait_for_file(state / "hidden", None)
+        self.wait_for(3)
+
     def test_left_presses_reach_root(self):
         self.wait_for(3, "fuzzy> ")
         # browse resolves the initial path; macOS's /tmp is itself a symlink to /private/tmp.
@@ -284,18 +352,18 @@ class Browse(Interactive):
         self.wait_for(3, "fuzzy> ")
         self.request("change-query(alpha)")
         self.wait_for(2)
-        self.request("trigger(ctrl-i)")
+        os.write(self.master, b"\x1bi")
         self.wait_for(1)
         for mode in ["words", "phrase", "regex"]:
-            self.request("trigger(ctrl-s)")
+            os.write(self.master, b"\x1bs")
             self.wait_for(1, mode + "> ")
         self.request("change-query(^alpha\\.go$)")
         self.wait_for(1)
-        self.request("trigger(ctrl-space)")
+        os.write(self.master, b"\t")
         self.wait_for(1)
         self.request("change-query(needle)")
         self.wait_for(0)
-        self.request("trigger(ctrl-r)")
+        os.write(self.master, b"\x1br")
         self.wait_for(1)
         self.request("trigger(left)")
         self.wait_for(1)
@@ -334,23 +402,34 @@ print -r -- "$LBUFFER"
         self.wait_for(2, "fuzzy> ")
         self.request("change-query(git)")
         self.wait_for(1)
-        self.request("trigger(ctrl-i)")
+        os.write(self.master, b"\x1bi")
         self.wait_for(0)
-        self.request("trigger(ctrl-i)")
+        os.write(self.master, b"\x1bi")
         self.wait_for(1)
-        # The binding uses FZF_KEY to distinguish ctrl+r from ctrl+t.
-        os.write(self.master, b"\x12")
+        # The binding uses FZF_KEY to distinguish alt+r from alt+t.
+        os.write(self.master, b"\x1br")
         self.wait_for(1)
         for mode in ["words", "phrase", "regex"]:
-            self.request("trigger(ctrl-s)")
+            os.write(self.master, b"\x1bs")
             self.wait_for(1, mode + "> ")
         self.request("change-query(^git here$)")
         self.wait_for(1)
-        os.write(self.master, b"\x14")
+        os.write(self.master, b"\x1bt")
         self.wait_for(1)
         self.request("accept")
         output, _ = self.process.communicate(timeout=5)
         self.assertEqual(output.decode().strip(), "command-here")
+
+    def test_tab_does_not_toggle_case(self):
+        self.wait_for(2, "fuzzy> ")
+        self.request("change-query(git)")
+        self.wait_for(1)
+        self.expected_query = "gitx"
+        os.write(self.master, b"\tx")
+        self.wait_for(0)
+        self.expected_query = "git"
+        os.write(self.master, b"\x7f")
+        self.wait_for(1)
 
 
 class Claude(Interactive):
@@ -373,14 +452,14 @@ claude-search
         self.wait_for(2, "words> ")
         self.request("change-query(git)")
         self.wait_for(2)
-        self.request("trigger(ctrl-i)")
+        os.write(self.master, b"\x1bi")
         self.wait_for(0)
-        self.request("trigger(ctrl-i)")
+        os.write(self.master, b"\x1bi")
         self.wait_for(2)
-        self.request("trigger(ctrl-r)")
+        os.write(self.master, b"\x1br")
         self.wait_for(1)
         for mode in ["phrase", "regex"]:
-            self.request("trigger(ctrl-s)")
+            os.write(self.master, b"\x1bs")
             self.wait_for(1, mode + "> ")
         self.request("change-query(Git (here|elsewhere)$)")
         self.wait_for(1)

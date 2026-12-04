@@ -57,22 +57,21 @@ _fzf_help() {
       args+=(${(q)arg})
     fi
   done
-  REPLY="${code}"'[[ -n $FZF_SEARCH_STATE && ! -e $FZF_SEARCH_STATE/case-sensitive ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌃i|"; '"zsh -f ${(q)HOME}/.zsh/fzf/fzf-help.zsh ${(j: :)args}"
+  REPLY="${code}"'[[ -n $FZF_SEARCH_STATE && ! -e $FZF_SEARCH_STATE/case-sensitive ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌥i|"; '"zsh -f ${(q)HOME}/.zsh/fzf/fzf-help.zsh ${(j: :)args}"
   reply=(
     --border-label-pos=3
     --bind="start,resize:+transform-border-label:$REPLY"
   )
 }
 
-# Puts in `$reply` the fzf options for ctrl+s to cycle the search mode between fuzzy, words (each
-# word exact, in any order), phrase (the whole query exact, spaces included), and regex. ctrl+i
+# Puts in `$reply` the fzf options for alt+s to cycle the search mode between fuzzy, words (each
+# word exact, in any order), phrase (the whole query exact, spaces included), and regex. alt+i
 # toggles case insensitivity (on by default). The shared collector keeps the source streaming
 # independently of query reloads; matching snapshots uses fzf's native matcher normally, its filter
 # mode for case-sensitive matches, and ripgrep for regex. Search fields are the original TSV fields.
 # Passing regexes to fd would mean another implementation and repeat traversals while typing;
 # filtering cached rows shares the syntax across tools, at the cost of keeping a second copy of the
-# source in memory. ctrl+i and Tab are the same terminal key, so browse uses ctrl+space to mark
-# entries instead.
+# source in memory.
 _fzf_search() {
   python3 "$HOME/.zsh/fzf/fzf-search.py" run "$@"
 }
@@ -88,10 +87,10 @@ _fzf_search_mode_opts() {
   reply=(
     --ignore-case  # The shared matcher applies case-sensitive filtering before rows reach fzf.
     --prompt='fuzzy> '
-    --bind="ctrl-s:transform:${(j:; :)cycle}"
+    --bind="alt-s:transform:${(j:; :)cycle}"
     --bind="change:transform:zsh -f ${(q)HOME}/.zsh/fzf/fzf-search-mode.zsh --actions"
     --bind='load:+transform:python3 "$FZF_SEARCH_HELPER" poll'
-    --bind="ctrl-i:execute-silent(python3 \"\$FZF_SEARCH_HELPER\" toggle-case)+trigger(change)+transform-border-label:$REPLY"
+    --bind="alt-i:execute-silent(python3 \"\$FZF_SEARCH_HELPER\" toggle-case)+trigger(change)+transform-border-label:$REPLY"
   )
 }
 

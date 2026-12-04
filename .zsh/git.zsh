@@ -591,7 +591,7 @@ switch() {
   )
 
   local reply
-  _fzf_help ⌥z 'wrap preview' enter switch esc quit
+  _fzf_help ⌥z 'wrap lines' enter switch esc quit
   FZF_OPTS+=($reply)
 
   local branch

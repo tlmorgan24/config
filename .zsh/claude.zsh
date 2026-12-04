@@ -6,8 +6,8 @@
 # and who sent it. Newer sessions are ranked first among equally good matches. The preview shows the
 # message in its session's transcript. Press enter to continue that session with `claude --resume`,
 # in the directory it was started in (which this shell then stays in). Starts in the words search
-# mode, as a short fuzzy query matches almost any long message somewhere. Press ctrl+s to cycle the
-# search mode (see _fzf_search_mode_opts), and ctrl+r to toggle between sessions in all directories
+# mode, as a short fuzzy query matches almost any long message somewhere. Press alt+s to cycle the
+# search mode (see _fzf_search_mode_opts), and alt+r to toggle between sessions in all directories
 # and only those started in the current directory (as in my ctrl+r tool).
 claude-search() {
   local cache
@@ -18,7 +18,7 @@ claude-search() {
     return 1
   fi
 
-  # ctrl+r reloads between the list of every session's messages (`all.tsv` in
+  # alt+r reloads between the list of every session's messages (`all.tsv` in
   # `$CLAUDE_SEARCH_STATE`) and the list of those in sessions started in this directory
   # (`here.tsv`), with the header showing which directory is shown. `here` exists while it's this
   # one. (fzf runs this in a new shell, in this directory. The header is set with the `:` form, as
@@ -42,16 +42,16 @@ claude-search() {
     # heading at the top.
     --preview-window='down,50%,sharp,wrap,+{2}'
     --header='all directories'
-    --bind="ctrl-r:transform:${(j:; :)toggle}"
+    --bind="alt-r:transform:${(j:; :)toggle}"
   )
 
-  # ctrl+r's help is green while sessions from all directories are included.
+  # alt+r's help is green while sessions from all directories are included.
   local reply REPLY
   _fzf_help -c \
-    'export FZF_HELP_ACTIVE_KEYS=; [[ -e $CLAUDE_SEARCH_STATE/here ]] || FZF_HELP_ACTIVE_KEYS="|⌃r|"' \
-    ⌃r 'all directories' ⌃s 'search mode' ⌃i insensitive \
+    'export FZF_HELP_ACTIVE_KEYS=; [[ -e $CLAUDE_SEARCH_STATE/here ]] || FZF_HELP_ACTIVE_KEYS="|⌥r|"' \
+    ⌥r 'all directories' ⌥s 'search mode' ⌥i insensitive \
       ⇧↑/↓ 'scroll preview' ⌥z 'wrap preview' enter resume esc quit
-  FZF_OPTS+=($reply --bind="ctrl-r:+transform-border-label:$REPLY")
+  FZF_OPTS+=($reply --bind="alt-r:+transform-border-label:$REPLY")
   _fzf_search_mode_opts
   FZF_OPTS+=($reply --prompt='words> ')
 

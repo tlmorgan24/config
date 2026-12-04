@@ -70,17 +70,17 @@ if (( $+commands[cmdlog] )); then
     # Whether the list starts with its commands coloured like the command line (the preview always
     # is). Off, as colouring takes ~2ms per command, and the history only grows (~13 distinct
     # commands a day, so ~10s for a year's worth), and this would be paid every time the list is
-    # (re)loaded. ctrl+t toggles it.
+    # (re)loaded. alt+t toggles it.
     local colour_rows=0
-    # Pressing ctrl+r again toggles between all commands and only those run in the current directory
-    # (like atuin), and ctrl+t toggles colouring the list's commands. Both reload the list. The
+    # Pressing alt+r toggles between all commands and only those run in the current directory
+    # (like atuin), and alt+t toggles colouring the list's commands. Both reload the list. The
     # header shows which directory is shown, and the help colours enabled toggles green (see
     # _fzf_help). In `$CMDLOG_HISTORY_STATE`, `here` exists while it's this directory, and `colour`
     # while colouring. (fzf runs this in a new shell, in this directory. The header is set with the
     # `:` form, as the last action, so a directory name containing brackets can't break it. Setting
     # CMDLOG_HIGHLIGHT to nothing stops cmdlog colouring.)
     local toggle=(
-      '[[ $FZF_KEY == ctrl-r ]] && flag=here || flag=colour'
+      '[[ $FZF_KEY == alt-r ]] && flag=here || flag=colour'
       '[[ -e $CMDLOG_HISTORY_STATE/$flag ]] && rm $CMDLOG_HISTORY_STATE/$flag || touch $CMDLOG_HISTORY_STATE/$flag'
       'args= header="all directories" env='
       '[[ -e $CMDLOG_HISTORY_STATE/here ]] && args=--here header="${PWD/#$HOME/~}"'
@@ -99,19 +99,19 @@ if (( $+commands[cmdlog] )); then
       --preview='cmdlog show {1}'
       --preview-window=up,50%,sharp,wrap
       --header='all directories'
-      --bind="ctrl-r,ctrl-t:transform:${(j:; :)toggle}"
+      --bind="alt-r,alt-t:transform:${(j:; :)toggle}"
     )
     local hints=(
       'export FZF_HELP_ACTIVE_KEYS='
-      '[[ -e $CMDLOG_HISTORY_STATE/here ]] || FZF_HELP_ACTIVE_KEYS+="|⌃r|"'
-      '[[ -e $CMDLOG_HISTORY_STATE/colour ]] && FZF_HELP_ACTIVE_KEYS+="|⌃t|"'
+      '[[ -e $CMDLOG_HISTORY_STATE/here ]] || FZF_HELP_ACTIVE_KEYS+="|⌥r|"'
+      '[[ -e $CMDLOG_HISTORY_STATE/colour ]] && FZF_HELP_ACTIVE_KEYS+="|⌥t|"'
     )
     local reply REPLY
-    _fzf_help -c "${(j:; :)hints}" ⌃r 'all directories' ⌃s 'search mode' ⌃i insensitive \
-      ⌃t highlight \
+    _fzf_help -c "${(j:; :)hints}" ⌥r 'all directories' ⌥s 'search mode' ⌥i insensitive \
+      ⌥t highlight \
       ⇧↑/↓ 'scroll output' \
       ⌥z 'wrap output' enter insert esc quit
-    FZF_OPTS+=($reply --bind="ctrl-r,ctrl-t:+transform-border-label:$REPLY")
+    FZF_OPTS+=($reply --bind="alt-r,alt-t:+transform-border-label:$REPLY")
     _fzf_search_mode_opts
     FZF_OPTS+=($reply)
     # cmdlog colours the commands (in the list and the preview) as they're coloured on the command
