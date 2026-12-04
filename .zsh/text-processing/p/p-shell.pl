@@ -1,5 +1,5 @@
-# p's backticks share one lazily started zsh, with the same worker setup as IPython.
-# shellify instead uses native commands or fresh shells with standalone exported helpers.
+# Run p's backticks in one lazily started Zsh worker.
+# Startup is in ../../shell-worker.zsh, also used by IPython through python/ipython-worker.zsh.
 package PZsh;
 use strict;
 use warnings;

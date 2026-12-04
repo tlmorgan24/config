@@ -1,12 +1,12 @@
 import type { EngineInterface, PromptDecoration, Register, UiCopyArgs } from 'claude-code'
 
-// Select text in the prompt box like in a GUI text editor (and my zsh). Shift with any cursor move
-// (arrows, Option+arrows, Cmd+arrows) selects from where the cursor was, and a move without Shift
-// drops the selection (Left/Right collapsing it to its left/right edge). Typing, pasting, Backspace
-// and Delete replace the selection. Cmd+X cuts the selection and Cmd+Shift+C copies it (or, with
-// nothing selected in the prompt box, what is selected with the mouse). Cmd+Up/Down move to the
-// start/end of the whole prompt, and Cmd+Shift+Up/Down select to there (the cursor staying at the
-// far end for Cmd+Shift+Up, see `moveToEdge`).
+// Text editing shortcuts for the prompt box. Shift with any cursor move (arrows, Option+arrows,
+// Cmd+arrows) selects from where the cursor was, and a move without Shift drops the selection
+// (Left/Right collapsing it to its left/right edge). Typing, pasting, Backspace and Delete replace
+// the selection. Cmd+X cuts the selection and Cmd+Shift+C copies it (or, with nothing selected in
+// the prompt box, what is selected with the mouse). Cmd+Up/Down move to the start/end of the whole
+// prompt, and Cmd+Shift+Up/Down select to there (the cursor staying at the far end for
+// Cmd+Shift+Up, see `moveToEdge`).
 //
 // Cmd+X, Cmd+Shift+C and Cmd+(Shift+)Up/Down reach the mod through hidden buttons naming otherwise
 // unused Claude Code actions that keybindings.json binds to them, which also keeps Cmd+X and
@@ -90,9 +90,9 @@ function countCharacters(text: string): number {
   }
 }
 
-// Cmd+Left/Right reach Claude Code as Ctrl+A/E (Ghostty's defaults), moving to the start/end of the
-// line between newlines, but Cmd+Shift+Left/Right reach it as themselves, moving to the start/end
-// of the line as wrapped on screen. Make the latter match the former (as in my zsh). The mod sees
+// Cmd+Left/Right arrive as Ctrl+A/E (Ghostty's defaults, explicitly mapped in kitty.conf), moving
+// to the start/end of the line between newlines. Cmd+Shift+Left/Right arrive as themselves, moving
+// to the start/end of the line as wrapped on screen. Use newline boundaries for both. The mod sees
 // Cmd+Shift+Left as plain Shift+Left, so tell them apart by the distance moved, as Shift+Left only
 // ever moves one character.
 function toLineEdge(text: string, from: number, to: number, key: string | undefined): number {
@@ -278,9 +278,8 @@ export const register: Register = on => {
       anchor = null
     }
 
-    // Make Cmd+Backspace (Ctrl+U from Ghostty) delete back to the start of the line between
-    // newlines, as in my zsh (whether or not there is a selection), rather than to the start of the
-    // line as wrapped on screen.
+    // Cmd+Backspace arrives as Ctrl+U (Ghostty's default, explicitly mapped in kitty.conf).
+    // Delete to the preceding newline, regardless of selection and screen wrapping.
     if (k?.ctrl === true && k.key === 'u') {
       anchor = null
       const lineStart = e.text.lastIndexOf('\n', e.cursor - 1) + 1
@@ -292,8 +291,8 @@ export const register: Register = on => {
     }
 
     // Make typing, pasting, Backspace or Delete at the cursor replace the selection, if there is
-    // one. Other deletions (Option+Backspace, Ctrl+W, ...) ignore the selection, as in my zsh. Keys
-    // that arrive together (e.g. a held Backspace repeating) come as one edit without `key`.
+    // one. Other deletions (Option+Backspace, Ctrl+W, ...) ignore the selection. Keys that arrive
+    // together (e.g. a held Backspace repeating) come as one edit without `key`.
     if (e.inputText !== '' || e.start !== e.end) {
       const [start, end] = range(e.cursor)
       const closing: Record<string, string> = { '(': ')', '[': ']', '{': '}', "'": "'", '"': '"', '`': '`' }
@@ -341,8 +340,8 @@ export const register: Register = on => {
     const isCollapsing = (k?.key === 'left' || k?.key === 'right') && !k.shift
       && !k.meta && !k.ctrl && anchor !== null
     if (isCollapsing) {
-      // Left/Right with a selection: collapse it to its left/right edge (as in my zsh), rather than
-      // moving on from the cursor.
+      // Left/Right with a selection: collapse it to its left/right edge, rather than moving on from
+      // the cursor.
       const [start, end] = range(e.cursor)
       cursor = (k.key === 'left' ? start : end) - shift
     }

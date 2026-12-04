@@ -11,13 +11,7 @@ zle -N autopair-insert
 zle -N autopair-close
 zle -N autopair-delete
 
-# The shortcuts below make editing the current terminal command resemble the behaviour of
-# non-terminal text editors. They are coded based off either:
-#   - The exact key sequences Ghostty & VS Code send when pressing the shortcuts at the time of
-#     writing (so far, both always agree with each other, but may not work with other
-#     terminals/configs).
-#   - For key sequences intercepted by the app/terminal before reaching the command-line program,
-#     explicitly provided keybindings in VS Code's keybindings.json and Ghostty's config.ghostty
+# Command-line editing widgets and their terminal key sequences.
 
 # Do not consider '/' as part of a word (word splitting is not impacted). E.g. if command populated
 # with folder/subfolder/file123.txt, deleting word becomes folder/subfolder/.
@@ -392,13 +386,12 @@ bindkey $'\e[120;9u' cut-selection-to-clipboard
 
 # Cmd+e: edits the command line in `$EDITOR`. Zsh's temp file ends in .zsh, so Vim highlights it as
 # zsh. Saving and quitting puts the edited text back on the command line, without running it. With a
-# selection active, only the selection is edited. Vim then colours it exactly as the command line is
-# coloured (see ~/.vim/plugin/zsh-command-line.vim), given this shell's context in
-# `$ZSH_HIGHLIGHT_CONTEXT`. Vim starts in normal mode at the cursor (zsh's edit-command-line puts it
+# selection active, only the selection is edited. Pass the shell's highlighting context in
+# `$ZSH_HIGHLIGHT_CONTEXT` to ~/.vim/plugin/zsh-command-line.vim. Vim starts in normal mode at
+# the cursor (zsh's edit-command-line puts it
 # there), or in insert mode if the command line is empty (see ~/.vim/plugin/insert-when-empty.vim).
 #
-# Vim leaves the terminal's default cursor shape (a block in Ghostty), so put back the line the
-# prompt has (as in _vscode_reset_cursor_precmd in ~/.zshrc).
+# Restore the prompt's line cursor after the external editor exits.
 autoload -Uz edit-command-line
 edit-command-line-highlighted() {
   local REPLY
@@ -423,8 +416,7 @@ bindkey $'\e[101;9u' edit-command-line-highlighted
 # Bind redo (undo is already the response to '^_', so needs no binding).
 bindkey '^[/' redo
 
-# The parser is shared with VS Code, Vim and Claude. ZLE counts characters, rather than bytes or
-# JavaScript UTF-16 units, so the bridge converts both ways.
+# The parser bridge converts between ZLE character offsets and JavaScript UTF-16 offsets.
 typeset -g _TEXT_EDITING_BRIDGE="${${(%):-%N}:A:h:h}/.local/share/text-editing/bridge.js"
 typeset -ga _wrap_selection_stack=()
 typeset -g _wrap_selection_buffer=''

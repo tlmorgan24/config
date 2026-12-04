@@ -52,9 +52,8 @@ if [[ -z "$_CONFIG_SHELL_WORKER" ]]; then
   # Let lowercase letters also match uppercase ones, so `re<tab>` completes README.md, while
   # uppercase letters still only match uppercase.
   zstyle ':completion:*' matcher-list 'm:{[:lower:]}={[:upper:]}'
-  # Colour matches by file type, as eza (i.e. ls) does rather than zsh's default (e.g. red
-  # directories), and list them in groups under headings (e.g. aliases, functions and external
-  # commands).
+  # Colour completion matches by file type and group them under headings for aliases,
+  # functions and external commands.
   zstyle ':completion:*' list-colors 'di=1;34' 'ln=36' 'ex=1;32'
   zstyle ':completion:*' group-name ''
   zstyle ':completion:*:descriptions' format '%F{yellow}%d%f'
@@ -265,9 +264,8 @@ if [[ -z "$_CONFIG_SHELL_WORKER" ]]; then
   source "${${(%):-%x}:A:h}/.zsh/highlighting/context.zsh"
   source "${${(%):-%x}:A:h}/.zsh/cmdlog.zsh"
 
-  # Programs like vim can change the cursor shape and leave it changed when they exit. Ghostty's
-  # shell integration resets it to a line at each prompt, but VS Code's doesn't, so do that here
-  # (`\e[5 q` = blinking line, matching Ghostty).
+  # VS Code's shell integration does not reset the cursor shape at each prompt; Ghostty's does.
+  # Restore a blinking line here after commands change its shape (`\e[5 q`).
   if [[ "$TERM_PROGRAM" == vscode ]]; then
     _vscode_reset_cursor_precmd() {
       local cmd_status=$?

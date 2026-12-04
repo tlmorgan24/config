@@ -1,5 +1,5 @@
-// UTF-16 offsets, shared by VS Code and the terminal adapters. Analysis comes from the Go
-// comment scanners; without it, paragraphs are runs of non-blank lines.
+// Paragraph ranges use UTF-16 offsets and optional comment analysis. Without analysis, paragraphs
+// are runs of non-blank lines.
 function paragraphs(text, analysis) {
   const covered = new Set();
   for (const range of analysis?.ranges || []) {

@@ -3,29 +3,26 @@ set termguicolors
 let g:loaded_matchparen = 1
 syntax on  " Syntax highlighting
 colorscheme catppuccin_mocha
-hi Comment gui=italic cterm=italic  " Italic comments, as in VS Code's Catppuccin theme
+hi Comment gui=italic cterm=italic  " Italic comments
 
-" zsh scripts' colours are adjusted to match my zsh command line and VS Code, in
-" ~/.vim/after/syntax/zsh.vim. Other shell scripts (sh, bash) use the same zsh syntax rather than
-" Vim's sh one, so all are coloured the same way (as in VS Code, which has one grammar for all of
-" them). Their filetype stays sh, for everything else that depends on it.
+" Shell scripts use zsh syntax rules, customised in ~/.vim/after/syntax/zsh.vim.
+" Their filetype remains unchanged.
 augroup shellsyntax
   autocmd!
   autocmd FileType sh,bash setlocal syntax=zsh
 augroup END
 
-" Go: turn on the extra highlighting in Vim's Go syntax (/usr/share/vim/vim91/syntax/go.vim), all
-" off by default. Their colours are adjusted to match VS Code in ~/.vim/after/syntax/go.vim. Not
-" turned on: go_highlight_fields (VS Code doesn't colour fields), and the error highlighting of
-" whitespace.
+" Enable extra Go syntax groups, with colours set in ~/.vim/after/syntax/go.vim.
+" Leave field highlighting and whitespace error highlighting disabled.
 let g:go_highlight_functions = 1  " Names in func declarations, and receiver types
-" Parameter names, in the declaration only (VS Code also knows them in the body)
+" Parameter names in declarations only. VS Code's gopls semantic tokens also identify uses in
+" function bodies; Vim's syntax rules do not track those references.
 let g:go_highlight_function_parameters = 1
 let g:go_highlight_function_calls = 1
 let g:go_highlight_types = 1  " Names in type declarations, and Foo{ composite literals
 let g:go_highlight_extra_types = 1  " A few common library types, e.g. io.Reader, context.Context
 let g:go_highlight_operators = 1
-" On by default, but VS Code leaves `%d` etc the colour of the string.
+" Keep format specifiers such as `%d` in the string colour.
 let g:go_highlight_format_strings = 0
 
 " Markdown: load syntax highlighting for these fenced code block labels (disabled by default in
@@ -47,11 +44,10 @@ set tabstop=4  " Width of an indent level (and of a tab character)
 " 0 means use tabstop, so indenting with `>`, `<`, Tab, Cmd+] etc. moves by one tabstop.
 set shiftwidth=0
 
-" Per-language indentation, mirroring the language-specific settings in VS Code's settings.json. Vim
-" detects each file's type from its name/extension (e.g. `*.ts` is typescript, .zshrc is zsh).
+" Per-language indentation, selected by the detected filetype.
 augroup indentation
   autocmd!
-  " The only file in VS Code's files.associations that vim doesn't already detect as a shell script
+  " Recognise .bash_login as a shell script.
   autocmd BufNewFile,BufRead .bash_login setfiletype sh
   " Tabs rather than spaces
   autocmd FileType go,make setlocal noexpandtab
@@ -60,19 +56,13 @@ augroup indentation
       \ setlocal tabstop=2
 augroup END
 
-" Normal mode: block cursor (there is an unfortunate ~1s delay before the cursor changes on many
-" terminals, but Ghostty and Kitty are instant).
+" Normal mode: block cursor.
 let &t_EI = "\<Esc>[2 q"
 let &t_SI = "\<Esc>[5 q"  " Insert mode: blinking bar cursor
 let &t_SR = "\<Esc>[4 q"  " Replace mode: underline cursor
-" Vim only sends the above on a change of mode, so also send the block cursor on startup (and on
-" returning from `:!`). Otherwise vim starts with the shell's cursor (a line in VS Code, and in
-" Ghostty, whose shell integration resets it to the default shape set in its config before each
-" command).
+" Set the block cursor on startup and when returning from `:!`, before any mode change.
 let &t_ti .= "\<Esc>[2 q"
-" On exit (and on going to `:!`), give the cursor back in the terminal's default shape (a line, as
-" set in VS Code's settings.json and Ghostty's config), rather than leaving Vim's block for the
-" program that ran Vim (e.g. Claude Code after cmd+e).
+" Restore the terminal's default cursor shape on exit and when running `:!`.
 let &t_te .= "\<Esc>[0 q"
 " Visual mode (all three kinds): blinking bar cursor, as in insert mode. Vim has no t_ option for
 " visual mode, so send the cursor codes on entering it, and on returning to normal mode (from
@@ -90,11 +80,9 @@ augroup END
 " Enable use of mouse to move cursor and drag to select (automatically enters visual mode). Can
 " still select using terminal itself with shift + drag.
 set mouse=a
-" VS Code's terminal reports a drag as soon as the mouse moves with the button held, even within the
-" cell clicked (as happens in most clicks on a trackpad), where Ghostty and kitty wait until it
-" reaches another cell. So ignore drags until the mouse leaves the clicked cell, otherwise such a
-" click would leave insert mode (by the insert mode drag below), or select a character in normal
-" mode.
+" VS Code's terminal can report a drag within the clicked cell; Ghostty and Kitty wait until the
+" pointer reaches another cell. Ignore these small drags so trackpad clicks do not leave Insert
+" mode or start a selection.
 let g:click_pos = {}
 nnoremap <LeftMouse> <Cmd>let g:click_pos = getmousepos()<CR><LeftMouse>
 inoremap <LeftMouse> <Cmd>let g:click_pos = getmousepos()<CR><LeftMouse>

@@ -6,7 +6,7 @@
 set -euo pipefail
 script_dir="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 
-# Apply the same test exclusions to home files and packaged VS Code extensions.
+# Exclude tests from copied configuration and packaged extensions.
 test_excludes=(
   --exclude='*.test.*'
   --exclude='*_test.go'
@@ -104,7 +104,7 @@ if command -v code >/dev/null; then
     mkdir "$vsix_dir/extension"
     rsync -a --exclude='/node_modules/' "${test_excludes[@]}" \
       "$source_dir/" "$vsix_dir/extension/"
-    # Package the same parsing implementation used by Vim, Zsh and Claude's prompt mod.
+    # Include the shared parser modules in the VS Code extensions that use them.
     if [[ "$package_name" == wrap-select || "$package_name" == comment-format ]]; then
       mkdir -p "$vsix_dir/extension/shared"
       rsync -a "${test_excludes[@]}" "$script_dir/.local/share/text-editing/" \

@@ -1,4 +1,4 @@
-" Shared paragraph/punctuation parsing; Vim owns its cursor, Visual mode and undo history.
+" Paragraph navigation, punctuation selection and text wrapping.
 let s:root = fnamemodify(resolve(expand('<sfile>:p')), ':h:h:h')
 let s:bridge = s:root . '/.local/share/text-editing/bridge.js'
 if !filereadable(s:bridge)

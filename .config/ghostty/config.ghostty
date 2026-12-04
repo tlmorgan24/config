@@ -16,9 +16,7 @@ window-padding-y = 12
 window-padding-balance = true
 
 cursor-click-to-move = true
-# Line cursor by default, as in VS Code. The shell integration shows a line at the prompt anyway,
-# but resets to this default before each command, so without it programs that don't set a shape
-# (e.g. Claude Code) get a block.
+# Default to a line cursor for programs that do not set their own cursor shape.
 cursor-style = bar
 
 keybind = cmd+up=text:\x1b[1;9A

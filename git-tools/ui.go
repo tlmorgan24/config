@@ -16,8 +16,7 @@ import (
 	"golang.org/x/term"
 )
 
-// Colours from FZF_DEFAULT_OPTS in .zsh/fzf/config.zsh (Catppuccin Mocha), so this looks like my
-// fzf-based `switch`.
+// Catppuccin Mocha colours.
 var (
 	bg       = bgColour("#1e1e2e")
 	bgCursor = bgColour("#313244")
@@ -281,8 +280,7 @@ func (u *ui) navigate(key string) bool {
 		u.moveCursor(-u.cursor)
 	case "end", "G":
 		u.moveCursor(len(u.rows))
-	// As VS Code toggles wrapping, and my fzf tools do (see FZF_DEFAULT_OPTS in
-	// .zsh/fzf/config.zsh)
+	// Toggle wrapping.
 	case "alt-z":
 		u.wrap = !u.wrap
 	case "shift-up":
@@ -314,7 +312,7 @@ func (u *ui) arrange(key string, r row) (bool, result) {
 	switch key {
 	case "u", "backspace":
 		u.edit("unmark", func() error { return u.mark(r, "") }, r, r.kind)
-	case "ctrl-cmd-up", "ctrl-cmd-down": // Ctrl+Cmd+up/down, as in VS Code
+	case "ctrl-cmd-up", "ctrl-cmd-down": // Reorder the selected commit
 		// Follow the commit to its copy, as moving it adds it to the rebase if it isn't already.
 		u.edit("move", func() error {
 			if r.entry < 0 {

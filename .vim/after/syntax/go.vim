@@ -1,6 +1,5 @@
-" Additions to Vim's Go syntax highlighting (/usr/share/vim/vim91/syntax/go.vim, with the extra
-" highlighting turned on in .vimrc), which runs before this, so Go is coloured as VS Code colours it
-" (Catppuccin theme, with gopls' semantic tokens). Colours are from the Catppuccin Mocha palette.
+" Customise Go syntax groups using the Catppuccin Mocha palette.
+" The extra syntax groups are enabled in .vimrc.
 
 " Function calls: blue, like function declarations, instead of yellow (types)
 hi! link goFunctionCall Function

@@ -1,4 +1,4 @@
-// comment-analysis exposes the same comment analysis used by VS Code to terminal editors.
+// comment-analysis reports comment structure for editor navigation.
 package main
 
 import (

@@ -58,9 +58,8 @@ ZSH_HIGHLIGHT_STYLES[command-substitution-quoted]='fg=#a6e3a1'  # `"$(command)"`
 ZSH_HIGHLIGHT_STYLES[dollar-double-quoted-argument]='fg=#f5e0dc'  # `$var` inside `"..."`
 # `$var` elsewhere (used by my parameter and arithmetic highlighters below)
 ZSH_HIGHLIGHT_STYLES[parameter]='fg=#f5e0dc'
-# Positional parameters (`$1`, `${1}`, `$@`): maroon, italic (the guide's colour for parameters,
-# styled as VS Code does them in all languages). Used by my parameter and arithmetic highlighters
-# below.
+# Positional parameters (`$1`, `${1}`, `$@`): maroon, italic.
+# Used by the parameter and arithmetic highlighters below.
 ZSH_HIGHLIGHT_STYLES[positional-parameter]='fg=#eba0ac,italic'
 
 # Escape sequences and patterns: pink
@@ -87,17 +86,15 @@ ZSH_HIGHLIGHT_STYLES[process-substitution-delimiter]='fg=#9399b2'  # The `<( )` 
 # highlighter below)
 ZSH_HIGHLIGHT_STYLES[statement-terminator]='fg=#9399b2'
 
-# Brackets, by how deeply they're nested: the guide's rainbow colours, as VS Code's bracket pair
-# colouring uses (used by my rainbow highlighter below, and the regex one). Deeper brackets start
-# again from the first. Unlike the guide's, they don't start with red, so that red only means an
-# error, and end with lavender instead (as set for VS Code too, in its settings.json).
+# Bracket colours cycle by nesting depth, from peach to lavender. Red is reserved for errors.
+# Used by the rainbow and regex highlighters below.
 ZSH_HIGHLIGHT_STYLES[bracket-depth-1]='fg=#fab387'  # Peach
 ZSH_HIGHLIGHT_STYLES[bracket-depth-2]='fg=#f9e2af'  # Yellow
 ZSH_HIGHLIGHT_STYLES[bracket-depth-3]='fg=#a6e3a1'  # Green
 ZSH_HIGHLIGHT_STYLES[bracket-depth-4]='fg=#74c7ec'  # Sapphire
 ZSH_HIGHLIGHT_STYLES[bracket-depth-5]='fg=#cba6f7'  # Mauve
 ZSH_HIGHLIGHT_STYLES[bracket-depth-6]='fg=#b4befe'  # Lavender
-# Maroon: a `)` `]` or `}` that doesn't close anything (as in VS Code)
+# Maroon: a `)` `]` or `}` that doesn't close anything
 ZSH_HIGHLIGHT_STYLES[bracket-unexpected]='fg=#eba0ac'
 
 # Paths: text, underlined
@@ -185,7 +182,7 @@ ZSH_HIGHLIGHT_STYLES[shuffle-excluded-number]='fg=#9399b2'
 # below tell an assignment apart from an argument that just contains an `=` (`echo a=b`).
 ZSH_HIGHLIGHT_STYLES[assign]='none'
 ZSH_HIGHLIGHT_STYLES[history-expansion]='fg=#cba6f7'  # Mauve: `!!` `!$` etc
-ZSH_HIGHLIGHT_STYLES[comment]='fg=#9399b2,italic'  # Overlay 2, italic as in VS Code
+ZSH_HIGHLIGHT_STYLES[comment]='fg=#9399b2,italic'  # Overlay 2, italic
 # Surface 1 (as Vim's selection), added to the selected text's own style
 ZSH_HIGHLIGHT_STYLES[selection]='bg=#45475a'
 # Surface 0, fainter than the selection, added to pasted/yanked text's own style
@@ -620,7 +617,7 @@ _zsh_highlight_highlighter_parameter_paint() {
 }
 
 # Puts the style for the parameter `$BUFFER[$1,$2]` in `$REPLY`: positional-parameter for `$1`,
-# `${1}`, `${1:-default}`, `$@` etc (as VS Code does), and parameter for any other.
+# `${1}`, `${1:-default}`, `$@` etc, and parameter for any other.
 _zsh_highlight_parameter_style() {
   emulate -L zsh -o extended_glob
   [[ $BUFFER[$1,$2] == ('$'([0-9]##|@)|'${'[[:space:]]#[0-9]*) ]] \
@@ -685,11 +682,9 @@ _zsh_highlight_highlighter_separators_paint() {
   done
 }
 
-# Colours brackets by how deeply they're nested, as VS Code does (its bracket pair colouring). As in
-# VS Code, brackets in strings and comments don't count, nor do those in plain arguments (e.g. in
-# the glob `*.[ch]` or the brace expansion `{a,b}`), which VS Code's shell grammar treats as
-# strings, except those of a `${...}` in one, and the `]` of `[ ... ]`. Like the highlighters above,
-# this relies on the main highlighter's cache (and the parameter highlighter's, for `${...}`).
+# Colour brackets by nesting depth. Ignore brackets in strings, comments and plain arguments,
+# except `${...}` expansions and the `]` of `[ ... ]`. Uses the main highlighter's cache and
+# the parameter highlighter's cache for `${...}`.
 _zsh_highlight_highlighter_rainbow_predicate() { _zsh_highlight_highlighter_main_predicate }
 
 _zsh_highlight_highlighter_rainbow_paint() {
@@ -2448,8 +2443,8 @@ _zsh_highlight_output_prompt() {
   done
 }
 
-# Gives the selection a background, keeping the syntax colours of the text in it, as VS Code and Vim
-# do. Zsh's own selection highlighting (zle_highlight's region) can't do this: zle draws each
+# Give the selection a background while preserving its syntax colours. The built-in selection
+# highlighting (zle_highlight's region) cannot do this: zle draws each
 # character in the style of the last highlight covering it, rather than combining them, so a
 # background-only highlight would also turn the selected text plain. Hence zsh's default for it is
 # to invert the colours instead. This highlighter runs last, and redraws each selected character in

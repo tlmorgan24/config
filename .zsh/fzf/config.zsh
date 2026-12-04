@@ -1,12 +1,10 @@
 # Configure fzf.
 #
-# Without a `--height`, fzf uses the whole window, on the terminal's alternate screen (like vim and
-# less), so resizing it works in any terminal, and closing it leaves the screen as it was. With one,
-# it draws below the prompt instead, where a resize leaves the terminal to rewrap or crop its old
-# frame, which fzf can't then find to clean up.
+# Without a `--height`, fzf uses the whole window on the alternate screen. Resizing works, and
+# closing it restores the previous screen. With a height, it draws below the prompt instead, where a
+# resize leaves the terminal to rewrap or crop its old frame, which fzf can't then find to clean up.
 #
-# Alt+z toggles wrapping the preview's long lines (as alt+z toggles wrapping in VS Code), in every
-# tool with a preview. fzf can't scroll the preview sideways instead.
+# Alt+z toggles wrapping the preview's long lines. Sideways scrolling is not available.
 export FZF_DEFAULT_OPTS="\
 --bind=alt-z:toggle-preview-wrap
 --border=sharp

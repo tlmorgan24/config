@@ -36,7 +36,7 @@ test('unclosed and unknown fences remain isolated; contractions are prose', () =
   }
 });
 
-test('shell adapter uses exactly the VS Code shell scanner, including comments and quotes', () => {
+test('shell language aliases preserve comment and quote parsing', () => {
   for (const text of ['echo "([界hello])"', 'echo (before # ([hello])\nafter)', "echo '(hello)'", 'echo ${name:-$(whoami)}']) {
     const cursor = text.indexOf('hello') >= 0 ? text.indexOf('hello') + 2 : text.indexOf('whoami') + 2;
     assert.deepEqual(handle({ operation: 'expand', text, language: 'zsh', cursor }),

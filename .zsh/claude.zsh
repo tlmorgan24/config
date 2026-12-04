@@ -8,7 +8,7 @@
 # in the directory it was started in (which this shell then stays in). Starts in the words search
 # mode, as a short fuzzy query matches almost any long message somewhere. Press ctrl+s to cycle the
 # search mode (see _fzf_search_mode_opts), and ctrl+r to toggle between sessions in all directories
-# and only those started in the current directory (as in my ctrl+r).
+# and only those started in the current directory (as in my ctrl+r tool).
 claude-search() {
   local cache
   cache=$(claude-transcripts) || return

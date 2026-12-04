@@ -1,4 +1,4 @@
-"""Colour scheme and editing shortcuts to match those used for zsh."""
+"""Prompt colours, selection handling and editing shortcuts."""
 
 import os
 import shlex
@@ -147,7 +147,7 @@ def native_bracket_processor(processor):
 
 
 def word_offset(document, direction):
-    """Zsh's default WORDCHARS, with '/' removed as in line-editing.zsh."""
+    """Word characters used for cursor movement (aiming to match Zsh config)."""
     text, position = document.text, document.cursor_position
     origin = position
 
@@ -309,8 +309,8 @@ def editing_bindings(ip):
         original = buffer.text
 
         def edit():
-            # A .py suffix gives Vim Python highlighting. Like zsh, edit the selection when one is
-            # active and return the edited text to the prompt without executing it.
+            # A .py suffix enables Python highlighting. Edit the selection when active, then return
+            # the edited text to the prompt without executing it.
             with tempfile.NamedTemporaryFile(suffix=".py", mode="w+", encoding="utf-8") as file:
                 file.write(original[start:end])
                 file.flush()

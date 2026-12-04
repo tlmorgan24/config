@@ -1,7 +1,5 @@
-" Additions to Vim's zsh syntax highlighting (/usr/share/vim/vim91/syntax/zsh.vim), which runs
-" before this, so shell scripts (which all use the zsh syntax, see .vimrc) are coloured as my zsh
-" command line is (~/.zsh/highlighting/syntax-highlighting.zsh) and as VS Code colours shell
-" scripts. Colours are from the Catppuccin Mocha palette, assigned as per Catppuccin's style guide.
+" Customise shell syntax groups using the Catppuccin Mocha palette and style guide.
+" Shell scripts use zsh syntax rules, as configured in .vimrc.
 
 " Commands: blue (the guide's colour for functions)
 hi! link zshCommands Function
@@ -63,9 +61,8 @@ hi! link zshParameterDelim zshParameter
 " The inside of `${ }` (`$( )` and `$(( ))` are transparent, so take the colours of what's inside
 " them)
 hi! link zshSubst zshParameter
-" Positional parameters (`$1`, `${1}`, `${1:-default}`, `$@`): maroon, italic (the guide's colour
-" for parameters, styled as VS Code does them in all languages). Defined after Vim's $variables and
-" `${ }`, so they take priority.
+" Positional parameters (`$1`, `${1}`, `${1:-default}`, `$@`): maroon, italic.
+" Defined after $variables and `${ }`, so they take priority.
 syn match zshPositional '\$\%(\d\+\|@\)'
 syn cluster zshDerefs add=zshPositional
 syn region zshPositionalSubst matchgroup=zshPositionalSubst start='\${\ze\s*\d' skip='\\}' end='}'

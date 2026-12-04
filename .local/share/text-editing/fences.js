@@ -1,7 +1,7 @@
 const { languageID } = require('./languages');
 
 // Fence ranges isolate code from surrounding prose. Unknown labels use prose rules, rather than
-// guessing a language; recognised labels use the exact same pair scanner as a standalone file.
+// guessing a language; recognised labels select a language parser.
 function fenced(text) {
   const result = [];
   const lines = [...text.matchAll(/^.*(?:\n|$)/gm)].filter(m => m[0]);

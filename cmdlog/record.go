@@ -28,8 +28,7 @@ var typed atomic.Int64
 // terminal
 const flushDelay = 20 * time.Millisecond
 
-// How often to check which process is in the foreground, to keep VS Code's terminal title up to
-// date (the same as VS Code itself checks)
+// How often to check the foreground process and update the terminal title.
 const titleInterval = 200 * time.Millisecond
 
 // record runs the shell under a pty, sitting between it and the terminal:

@@ -24,9 +24,8 @@
           }
         },
         {
-          // Operators, in all languages: sky (as in Catppuccin's style guide, and Vim's Catppuccin
-          // theme), instead of theme's teal. These are all the theme's teal scopes that are
-          // operators (teal is otherwise the guide's colour for enum members).
+          // Make operators use sky, as per Catppuccin's style guide, instead of the VS Code theme's
+          // teal.
           "scope": [
             // The scopes from here to punctuation.separator.key-value are the theme's "Punctuation"
             // group.
@@ -51,8 +50,7 @@
           }
         },
 
-        // Shell scripts: to match my Zsh command-line highlighting
-        // (~/.zsh/highlighting/syntax-highlighting.zsh) and Vim
+        // Shell syntax colours
         {
           "scope": [  // `&&` and `&` (`||` and `|` are keyword.operators already)
             "punctuation.separator.statement.and.shell",

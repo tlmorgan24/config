@@ -1,4 +1,4 @@
-# Ctrl+Up/Down (see kitty.conf): jump to the previous/next shell prompt, as Ghostty and VS Code do.
+# Ctrl+Up/Down (see kitty.conf): jump to the previous/next shell prompt.
 # In a full-screen program (on the alternate screen, which has no shell prompts), pass the key on
 # instead, e.g. for Claude Code to jump between my prompts (see its prompt-jump mod).
 #

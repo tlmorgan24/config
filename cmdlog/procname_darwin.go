@@ -6,9 +6,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// foregroundName is the name of the process in the foreground of the shell's pty (the shell itself,
-// or the command it's running), found the same way VS Code names its terminals. "" if it can't be
-// found.
+// foregroundName returns the foreground process name for the shell's pty, or an empty string
+// if it cannot be found.
 func foregroundName(ptmx *os.File) string {
 	// Use SyscallConn rather than Fd, as Fd would switch the pty to blocking mode.
 	conn, err := ptmx.SyscallConn()
