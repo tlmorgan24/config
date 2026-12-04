@@ -226,12 +226,12 @@
   },
   // Expand selection to enclosing punctuation contents, or undo the last expansion.
   {
-    "key": "shift+space",
+    "key": "ctrl+alt+up",
     "command": "wrapSelect.expand",
     "when": "editorTextFocus"
   },
   {
-    "key": "alt+shift+space",
+    "key": "ctrl+alt+down",
     "command": "wrapSelect.shrink",
     "when": "editorTextFocus"
   },

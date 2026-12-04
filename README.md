@@ -55,7 +55,8 @@ In the table, I specify whether the keybinding is already used by the terminal (
 
 | **Shortcut** | **Keybinding used** | **Other popular bindings** | **Ghostty** | **Kitty** | **VS Code Terminal** | **VS Code** | **Vim** | **Zsh** | **Claude Code** |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Type a printable ASCII character | N/A | N/A | N/A | N/A | N/A | (1) If text is selected, erase that text (2) Insert the character. Default | Insert character in INSERT mode, command in NORMAL/VISUAL mode. Default | Same as VS Code. Default (2), custom (1) | Same as Zsh |
+| Type a printable ASCII character other than "wrapping punctuation" | N/A | N/A | N/A | N/A | N/A | (1) If text is selected, erase that text (2) Insert the character. Default | Insert character in INSERT mode, command in NORMAL/VISUAL mode. Default | Same as VS Code. Default (2), custom (1) | Same as Zsh |
+| Type an opening "wrapping punctuation" mark (`(`, `[`, `{`, `'`, `"`, or backtick). | | | | | | If text is selected, wrap that text (e.g. with `foo` selected, typing `[` yields `[foo]`); else, insert the character as normal. Default | | | |
 | ← | `\e[D` | `^B` | Default | Default | Default | (1) If nothing selected, move back one character (2) Else, cancel selection. Default | Move in NORMAL/INSERT mode, expand selection in VISUAL mode. Default | Same as VS Code. Default (1), custom (2) | Same as Zsh |
 | →  | `\e[C` | `^F` | Default | Default | Default | (1) If nothing selected, move forward one character (2) Else, cancel selection. Default | Move in NORMAL/INSERT mode, expand selection in VISUAL mode. Default | Same as VS Code. Default (1), custom (2) | Same as Zsh |
 | Alt + ← | `\eb` | | Default | Custom | Default | Move back one word, cancelling selection if there is one. Default | Move in NORMAL/INSERT mode, expand selection in VISUAL mode. Custom | Same as VS Code. Default movement, custom cancelling | Same as Zsh |
@@ -84,6 +85,8 @@ In the table, I specify whether the keybinding is already used by the terminal (
 | Alt + Shift + ↓ | `\e[1;4B` | | | | | Expand selection to location that would be reached by Alt + ↓. Custom | | | |
 | Cmd + Shift + ↑ | `\e[1;10A` |  | Custom | Default | Custom | Expand selection to start of file. Default | Expand selection to start of file in VISUAL mode (automatically enter VISUAL mode if currently in NORMAL/INSERT). Custom | Expand selection to start of command. Custom | Same as Zsh, except forced to make the cursor end up at the far end of the selection rather than going to the start (a mod can't otherwise make ⌫ delete a selection reaching the start) |
 | Cmd + Shift + ↓ | `\e[1;10B` |  | Custom | Default | Custom | Expand selection to end of file. Default | Expand selection to end of file in VISUAL mode (automatically enter VISUAL mode if currently in NORMAL/INSERT). Custom | Expand selection to end of command. Custom | Same as Zsh |
+| Ctrl + Alt + ↑ | | | | | | Expand selection to contents of enclosing "wrapping punctuation". This includes `()`, `[]`, `{}`, `''`, `""`, backticks, or (for XML-style languages) markup element. Custom | | | |
+| Ctrl + Alt + ↓ | | | | | | Shrink back to the selection before the last Ctrl + Alt + ↑ expansion. Custom | | | |
 | Cmd + Shift + c | `\e[99;9u` |  | Custom | Custom | Custom | | Copy visual mode selection to clipboard (not to Vim register, which is done with `y`). Custom | Copy program's selection to the clipboard. Custom | Same as Zsh, except if nothing selected in the prompt box, copies what is selected with the mouse instead |
 | Cmd + x | `\e[120;9u` |  | Custom | Default | Custom | Cut the selection (i.e. delete it and copy it to the clipboard). Default | As for copy, but also erase selected text and enter insert mode. Custom | Same as VS Code. Custom | Same as Zsh |
 | Cmd + v | | | | | | If text is selected, delete it; then paste from the clipboard. Default | Paste from clipboard in INSERT mode. Default | Same as VS Code. Custom deletion of selection, otherwise default | Same as Zsh |
@@ -355,9 +358,6 @@ Most of these are default, some are custom (or the keybinding was customised) an
 * ctrl+tab - switch between most-recently focused files.
 * ctrl+left/right - switch between most recent cursor locations (including across files). Add shift to select (if within same file).
 * ctrl+↑/↓ - move to diff patch above/below cursor (does not interfere with terminal's "jump to prompt", as only applies when editor has focus). Add shift to select.
-
-* Insert a 'wrapping' type of punctuation while have text selected - wraps the selected text. E.g. pressing `[` while `hello` is selected changes it to `[hello]`.
-* shift+space - expand selection to contents of cursor's enclosing 'wrapping' punctuation. This includes `()`, `[]`, `{}`, `''`, `""`, backticks, or (for XML-style languages) markup element. Repeat to continue expanding outward; shrink back with option+shift+space.
 
 ### Intelligent copy/paste
 
