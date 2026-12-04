@@ -71,13 +71,16 @@ bash "$script_dir/.local/share/python/setup.sh" "$HOME/.local/share/python-env" 
 # Python commands declare their dependencies inline; uv prepares cached environments on first run.
 
 if [[ ! " $* " =~ " --skip-safari " ]]; then
-  # Enable Safari's Develop menu and "Allow JavaScript from Apple Events" (used by my scrollshot
-  # tool). Note this will quit Safari.
+  # Apply Safari's shortcuts and enable its Develop menu and "Allow JavaScript from Apple Events"
+  # (used by my scrollshot tool). Note this will quit Safari.
   #
   # Safari is sandboxed, so macOS only lets the terminal write its preferences if the terminal has
   # Full Disk Access (Settings -> Preferences -> Full Disk Access -> turn on the terminal you use).
   osascript -e 'tell application "Safari" to quit' 2>/dev/null || true
   if ! {
+    # Make cmd+d duplicate the tab and remove the Add Bookmark shortcut to avoid a conflict.
+    defaults write com.apple.Safari NSUserKeyEquivalents -dict-add \
+      'Duplicate Tab' '@d' 'Add Bookmark…' '' &&
     defaults write com.apple.Safari IncludeDevelopMenu -bool true &&
     defaults write com.apple.Safari WebKitDeveloperExtrasEnabledPreferenceKey -bool true &&
     defaults write com.apple.Safari \
@@ -86,7 +89,8 @@ if [[ ! " $* " =~ " --skip-safari " ]]; then
   } 2>/dev/null; then
     cat >&2 <<'EOF'
 warning: couldn't write Safari's preferences (the terminal probably lacks Full Disk Access).
-Enable them manually: Safari > Settings > Advanced > 'Show features for web developers', then
+Set shortcuts manually in System Settings > Keyboard > Keyboard Shortcuts > App Shortcuts.
+Enable developer settings in Safari > Settings > Advanced > 'Show features for web developers', then
 Settings > Developer > 'Allow JavaScript from Apple Events'.
 EOF
   fi
@@ -179,10 +183,10 @@ fi
 # Control, and a four-finger swipe down (turned on below) opens App Exposé.
 #
 # 32/33 are Mission Control/App Exposé, with shift variants 34/35; 79/81 switch Spaces left/right,
-# with shift variants 80/82. Their default keys are kept, so System Settings still shows them
-# (65535 = no character, key codes 126/125 = up/down and 123/124 = left/right, 8650752 = ctrl plus
-# the fn flag that arrow keys always carry; shift adds 131072). The values are written as XML, as
-# the shorter `{enabled = 0; ...}` form stores them as strings, which macOS ignores.
+# with shift variants 80/82. Their default keys are kept, so System Settings still shows them (65535
+# = no character, key codes 126/125 = up/down and 123/124 = left/right, 8650752 = ctrl plus the fn
+# flag that arrow keys always carry; shift adds 131072). The values are written as XML, as the
+# shorter `{enabled = 0; ...}` form stores them as strings, which macOS ignores.
 for hotkey in '32 126 8650752' '33 125 8650752' '34 126 8781824' '35 125 8781824' \
   '79 123 8650752' '80 123 8781824' '81 124 8650752' '82 124 8781824'; do
   read -r id key_code modifiers <<< "$hotkey"

@@ -676,11 +676,12 @@ Some of these are default, others are custom and applied by `./copy.sh` with `de
 * Four-finger swipe left/right to switch between full-screen spaces.
 * cmd+tab - switch between most-recently focused apps
 * cmd+- - zoom out
-* cmd+= - zoom in (VS Code, Ghostty, Kitty and Safari).
+* cmd+= - zoom in
 * cmd+0 - reset zoom
 * cmd+n - new window 
 * cmd+w - close tab (if window has multiple tabs) or close window (otherwise)
 * cmd+shift+w - close window (even if has multiple tabs)
+* cmd+d - duplicate Safari tab (I prefer this over the default "Add bookmark")
 * cmd+q - quit app
 * cmd+shift+3 - screenshot entire screen.
 * cmd+shift+4 - drag to select area to screenshot, or press space then click window to screenshot
