@@ -1,5 +1,9 @@
 // Can be opened in VS Code via Preferences: Open Settings (JSON).
 {
+  // Work around bug where telemetry connections from the Python Environments extension accumulate
+  // and stall the extension host.
+  "telemetry.telemetryLevel": "off",
+
   // Install with "Catppuccin for VS Code" extension:
   // https://marketplace.visualstudio.com/items?itemName=Catppuccin.catppuccin-vsc.
   //
