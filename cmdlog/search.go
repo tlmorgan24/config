@@ -64,12 +64,17 @@ func search(args []string) error {
 	defer db.Close()
 
 	query := `
-		SELECT c.id, c.started, c.status, c.command, c.dir
-		FROM commands c JOIN (SELECT max(id) AS id FROM commands WHERE ?1 = '' OR dir = ?1 GROUP BY command) latest ON c.id = latest.id
-		ORDER BY c.id DESC`
+		SELECT v.id, c.started, c.status, v.command, c.dir
+		FROM command_variants v JOIN commands c ON c.id = v.execution_id
+		WHERE v.id IN (SELECT id FROM (
+		 SELECT v.id, row_number() OVER (PARTITION BY v.command ORDER BY c.id DESC, v.id DESC) AS rank
+		 FROM command_variants v JOIN commands c ON c.id = v.execution_id WHERE ?1 = '' OR c.dir = ?1
+		) WHERE rank = 1)
+		ORDER BY c.id DESC, v.id`
 	if outputs {
-		query = `SELECT id, started, status, command, dir, output_plain FROM commands
-			WHERE (?1 = '' OR dir = ?1) AND output_expired = 0 AND output_plain != '' ORDER BY id DESC`
+		query = `SELECT v.id, c.started, c.status, v.command, c.dir, c.output_plain
+			FROM command_variants v JOIN commands c ON c.id = v.execution_id
+			WHERE (?1 = '' OR c.dir = ?1) AND c.output_expired = 0 AND c.output_plain != '' ORDER BY c.id DESC, v.id`
 	}
 	rows, err := db.Query(query, dir)
 	if err != nil {
@@ -94,6 +99,9 @@ func search(args []string) error {
 		if err := rows.Scan(fields...); err != nil {
 			return err
 		}
+		// Clipboard text is shell source in generated variants, but terminal control sequences
+		// must never be replayed into fzf's list. get still returns the exact stored bytes.
+		_, command, _ = cleanOutput([]byte(command), false)
 		if coloured, ok := h.highlight(commandDir, command); ok {
 			command = coloured
 		}
@@ -132,19 +140,55 @@ func show(args []string) error {
 	var status sql.NullInt64
 	var output sql.NullString
 	var interactive, truncated, expired bool
-	err = db.QueryRow(`SELECT started, ended, dir, command, status, output, interactive, truncated, output_expired FROM commands WHERE id = ?`, id).
-		Scan(&started, &ended, &dir, &command, &status, &output, &interactive, &truncated, &expired)
+	var executionID int64
+	var kind, note string
+	err = db.QueryRow(`SELECT c.started, c.ended, c.dir, v.command, c.status, c.output, c.interactive, c.truncated, c.output_expired, c.id, v.kind, v.note
+	 FROM command_variants v JOIN commands c ON c.id = v.execution_id WHERE v.id = ?`, id).
+		Scan(&started, &ended, &dir, &command, &status, &output, &interactive, &truncated, &expired, &executionID, &kind, &note)
 	if err != nil {
 		return err
 	}
 
 	h := startHighlighter()
-	if coloured, ok := h.highlight(dir, command); ok {
+	_, displayCommand, _ := cleanOutput([]byte(command), false)
+	if coloured, ok := h.highlight(dir, displayCommand); ok {
 		fmt.Println(coloured)
 	} else {
-		fmt.Printf("%s%s%s%s\n", bold, rosewater, command, reset)
+		fmt.Printf("%s%s%s%s\n", bold, rosewater, displayCommand, reset)
 	}
 	h.close()
+	label := "Original command"
+	if kind == "paste" {
+		label = "Generated from paste"
+	}
+	fmt.Printf("%s%s · variant %d · execution %d%s\n", dim, label, id, executionID, reset)
+	variants, err := db.Query(`SELECT id, kind, command FROM command_variants WHERE execution_id = ? AND id != ? ORDER BY id`, executionID, id)
+	if err != nil {
+		return err
+	}
+	for variants.Next() {
+		var otherID int64
+		var otherKind, otherCommand string
+		if err := variants.Scan(&otherID, &otherKind, &otherCommand); err != nil {
+			variants.Close()
+			return err
+		}
+		otherLabel := "Original command"
+		if otherKind == "paste" {
+			otherLabel = "Generated from paste"
+		}
+		// Sanitise metadata before displaying shell source containing arbitrary clipboard bytes.
+		_, safe, _ := cleanOutput([]byte(otherCommand), false)
+		fmt.Printf("%s%s (variant %d):%s\n%s\n", dim, otherLabel, otherID, reset, safe)
+	}
+	if err := variants.Err(); err != nil {
+		variants.Close()
+		return err
+	}
+	variants.Close()
+	if note != "" {
+		fmt.Printf("%s%s%s\n", dim, note, reset)
+	}
 
 	if home, err := os.UserHomeDir(); err == nil &&
 		(dir == home || strings.HasPrefix(dir, home+"/")) {
@@ -168,6 +212,37 @@ func show(args []string) error {
 	if interactive {
 		fmt.Printf("%s(interactive program: only output after it exited is kept)%s\n", dim, reset)
 	}
+	clips, err := db.Query(`SELECT kind, data, truncated, status FROM clipboard_events WHERE execution_id = ? ORDER BY id`, executionID)
+	if err != nil {
+		return err
+	}
+	for clips.Next() {
+		var kind string
+		var data []byte
+		var clipped bool
+		var status int
+		if err := clips.Scan(&kind, &data, &clipped, &status); err != nil {
+			clips.Close()
+			return err
+		}
+		label := "Pasted input"
+		if kind == "copy" {
+			label = "Copied output"
+		}
+		if clipped {
+			label += " (truncated)"
+		}
+		if status != 0 {
+			label += fmt.Sprintf(" (exit %d)", status)
+		}
+		_, safe, _ := cleanOutput(data, false)
+		fmt.Printf("%s%s:%s\n%s\n\n", dim, label, reset, safe)
+	}
+	if err := clips.Err(); err != nil {
+		clips.Close()
+		return err
+	}
+	clips.Close()
 	if truncated {
 		fmt.Printf("%s(output too long: only the end is kept)%s\n", dim, reset)
 	}
@@ -181,7 +256,7 @@ func show(args []string) error {
 	return nil
 }
 
-// get prints a command exactly as it was typed (to put back on the command line).
+// get prints the selected variant exactly as stored (to put back on the command line).
 func get(args []string) error {
 	db, id, err := openForID(args)
 	if err != nil {
@@ -190,7 +265,7 @@ func get(args []string) error {
 	defer db.Close()
 
 	var command string
-	if err := db.QueryRow(`SELECT command FROM commands WHERE id = ?`, id).Scan(&command); err != nil {
+	if err := db.QueryRow(`SELECT command FROM command_variants WHERE id = ?`, id).Scan(&command); err != nil {
 		return err
 	}
 	fmt.Print(command)
@@ -199,11 +274,11 @@ func get(args []string) error {
 
 func openForID(args []string) (*sql.DB, int64, error) {
 	if len(args) != 1 {
-		return nil, 0, errors.New("expected a single command id")
+		return nil, 0, errors.New("expected a single variant id")
 	}
 	id, err := strconv.ParseInt(args[0], 10, 64)
 	if err != nil {
-		return nil, 0, fmt.Errorf("invalid command id %q", args[0])
+		return nil, 0, fmt.Errorf("invalid variant id %q", args[0])
 	}
 	db, err := openDB()
 	return db, id, err
@@ -219,7 +294,7 @@ func copyOutput(args []string) error {
 	defer db.Close()
 	var output sql.NullString
 	var expired bool
-	if err := db.QueryRow(`SELECT output_plain, output_expired FROM commands WHERE id = ?`, id).Scan(&output, &expired); err != nil {
+	if err := db.QueryRow(`SELECT c.output_plain, c.output_expired FROM commands c JOIN command_variants v ON v.execution_id = c.id WHERE v.id = ?`, id).Scan(&output, &expired); err != nil {
 		return err
 	}
 	if expired {

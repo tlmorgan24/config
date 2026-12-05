@@ -10,6 +10,11 @@
 //	cmdlog show <id>        print a command's details and output (for fzf's preview)
 //	cmdlog get <id>         print a command exactly as it was typed
 //	cmdlog copy-output <id> copy an execution's plain output to the macOS clipboard
+//	cmdlog clipboard copy|paste <directory> [args...]
+//	                       internal helper for the shell's clipboard wrappers
+//
+// search, show, get and copy-output use command_variants.id. Each variant links to one
+// commands.id execution, which owns its timestamp, directory, status and output.
 //
 // search and show colour commands as zsh does if `$CMDLOG_HIGHLIGHT` is set (see highlight.go).
 //
@@ -62,6 +67,8 @@ func main() {
 		err = get(os.Args[2:])
 	case "copy-output":
 		err = copyOutput(os.Args[2:])
+	case "clipboard":
+		err = clipboard(os.Args[2:])
 	default:
 		usage()
 	}
@@ -72,7 +79,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: cmdlog record <shell> | search [--here] [--output] | show <id> | get <id> | copy-output <id>")
+	fmt.Fprintln(os.Stderr, "usage: cmdlog record <shell> | search [--here] [--output] | show <variant-id> | get <variant-id> | copy-output <variant-id>")
 	os.Exit(2)
 }
 
@@ -120,6 +127,10 @@ func openDB() (*sql.DB, error) {
 		return nil, err
 	}
 	if err := migrateRetention(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := migrateClipboard(db); err != nil {
 		db.Close()
 		return nil, err
 	}

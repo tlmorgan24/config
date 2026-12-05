@@ -10,6 +10,7 @@ import (
 // the recorder where each command's output starts and ends:
 //
 //	ESC ] 7777 ; <secret> ; start ; <dir> ; <command> BEL
+//	ESC ] 7777 ; <secret> ; start ; <dir> ; <command> ; <clipboard directory> BEL
 //	ESC ] 7777 ; <secret> ; end ; <exit status> BEL
 //	ESC ] 7777 ; <secret> ; prompt BEL
 //
@@ -115,7 +116,7 @@ func (p *markerParser) parse(body []byte) (*marker, bool) {
 	}
 	m := &marker{kind: fields[1]}
 	switch {
-	case m.kind == "start" && len(fields) == 4:
+	case m.kind == "start" && (len(fields) == 4 || len(fields) == 5):
 	case m.kind == "end" && len(fields) == 3:
 	case m.kind == "prompt" && len(fields) == 2:
 	default:

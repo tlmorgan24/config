@@ -10,6 +10,27 @@ if [[ -n "$CMDLOG_SECRET" ]]; then
 fi
 
 if [[ -n "$_cmdlog_secret" ]]; then
+  if [[ -n "$CMDLOG_CLIPBOARD_ROOT" ]]; then
+    typeset -g _cmdlog_clipboard_root="$CMDLOG_CLIPBOARD_ROOT"
+    unset CMDLOG_CLIPBOARD_ROOT
+  fi
+
+  # c/v remain aliases for these functions. The helper forwards bytes directly, including NULs
+  # and trailing newlines; command substitutions must never hold clipboard content here.
+  function pbcopy {
+    if [[ -n "$_cmdlog_clipboard_dir" ]] && (( $+commands[cmdlog] )); then
+      command cmdlog clipboard copy "$_cmdlog_clipboard_dir" "$@"
+    else
+      command pbcopy "$@"
+    fi
+  }
+  function pbpaste {
+    if [[ -n "$_cmdlog_clipboard_dir" ]] && (( $+commands[cmdlog] )); then
+      command cmdlog clipboard paste "$_cmdlog_clipboard_dir" "$@"
+    else
+      command pbpaste "$@"
+    fi
+  }
   # zsh prints PROMPT_EOL_MARK and padding before precmd to preserve output without a final newline.
   # End output capture before that housekeeping, whose carriage returns would otherwise erase the
   # last line in the preview. `%{...%}` keeps the invisible marker out of zsh's prompt width
@@ -34,11 +55,17 @@ if [[ -n "$_cmdlog_secret" ]]; then
 
   # Runs just before each command, with `$1` as the command exactly as typed.
   _cmdlog_preexec() {
-    local REPLY dir
+    local REPLY dir clipboard_field=''
+    typeset -g _cmdlog_clipboard_dir=''
+    if [[ -n "$_cmdlog_clipboard_root" ]] && (( $+commands[cmdlog] )); then
+      _cmdlog_clipboard_dir=$(command mktemp -d "$_cmdlog_clipboard_root/command.XXXXXXXX")
+      _cmdlog_encode "$_cmdlog_clipboard_dir"
+      clipboard_field=";$REPLY"
+    fi
     _cmdlog_encode "$PWD"
     dir=$REPLY
     _cmdlog_encode "$1"
-    print -rn -- $'\e]7777;'"$_cmdlog_secret;start;$dir;$REPLY"$'\a'
+    print -rn -- $'\e]7777;'"$_cmdlog_secret;start;$dir;$REPLY$clipboard_field"$'\a'
     _cmdlog_running=1
   }
 
@@ -51,6 +78,7 @@ if [[ -n "$_cmdlog_secret" ]]; then
       print -rn -- $'\e]7777;'"$_cmdlog_secret;end;$cmd_status"$'\a'
       _cmdlog_running=0
     fi
+    _cmdlog_clipboard_dir=''
     # Leave `$?` as it was for the other precmd hooks (e.g. starship's, which shows the status).
     return $cmd_status
   }
@@ -66,6 +94,8 @@ fi
 # <ctrl+r>` can find cmd2 to follow cmd1. The search starts empty, rather than with what's already
 # typed (unlike fzf's ctrl+r). alt+f searches individual executions' retained output instead, and
 # alt+c copies the selected execution's plain output without closing the picker.
+# Paste variants have their own selectable IDs; their shared execution and origin are shown in
+# the preview. Enter inserts the selected variant, while alt+c uses its execution's shared output.
 if (( $+commands[cmdlog] )); then
   cmdlog-history-widget() {
     # Whether the list starts with its commands coloured like the command line (the preview always

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -63,9 +64,14 @@ func record(args []string) error {
 		return fallback(err)
 	}
 	session, secret := randomHex(8), randomHex(16)
+	clipboardRoot, err := os.MkdirTemp("", "cmdlog-clipboard-")
+	if err != nil {
+		return fallback(err)
+	}
+	defer os.RemoveAll(clipboardRoot)
 
 	cmd := exec.Command(shell)
-	cmd.Env = append(os.Environ(), "CMDLOG_SESSION="+session, "CMDLOG_SECRET="+secret)
+	cmd.Env = append(os.Environ(), "CMDLOG_SESSION="+session, "CMDLOG_SECRET="+secret, "CMDLOG_CLIPBOARD_ROOT="+clipboardRoot)
 	ptmx, err := pty.Start(cmd)
 	if err != nil {
 		return fallback(err)
@@ -179,6 +185,9 @@ loop:
 						w.finish(running, nil)
 					}
 					running = w.start(ev.marker.fields[0], ev.marker.fields[1])
+					if len(ev.marker.fields) == 3 && filepath.Dir(ev.marker.fields[2]) == clipboardRoot {
+						running.clipboardDir = ev.marker.fields[2]
+					}
 				case "prompt":
 					if running != nil {
 						running.outputEnded = true
@@ -229,6 +238,7 @@ loop:
 		w.finish(running, nil)
 	}
 	w.close()
+	_ = os.RemoveAll(clipboardRoot)
 	restore()
 
 	code := 0
@@ -265,11 +275,12 @@ func randomHex(n int) string {
 
 // command is a command that has started, whose output is being captured.
 type command struct {
-	id        int64 // Row id, only touched by the writer goroutine
-	started   time.Time
-	typedAt   int64 // Value of `typed` when the command started
-	output    []byte
-	truncated bool
+	clipboardDir string
+	id           int64 // Row id, only touched by the writer goroutine
+	started      time.Time
+	typedAt      int64 // Value of `typed` when the command started
+	output       []byte
+	truncated    bool
 	// zsh has started drawing the prompt; wait for precmd's end marker to save the status.
 	outputEnded bool
 }
@@ -350,11 +361,63 @@ func (w *writer) finish(c *command, status *int) {
 			return
 		}
 		colored, plain, interactive := cleanOutput(raw, keysPressed)
+		events, overflow := readClipboard(c.clipboardDir)
+		if c.clipboardDir != "" {
+			defer os.RemoveAll(c.clipboardDir)
+		}
+		colored, plain = withCopiedOutput(colored, plain, events)
+		// Copies share the terminal capture limit and retention budget.
+		if len(plain) > maxCapture {
+			plain = plain[len(plain)-maxCapture:]
+			truncated = true
+		}
+		if len(colored) > maxCapture {
+			colored = colored[len(colored)-maxCapture:]
+			truncated = true
+		}
+		var source string
+		tx, err := w.db.Begin()
+		if err != nil {
+			logger.Printf("saving execution: %v", err)
+			return
+		}
+		defer tx.Rollback()
+		if err := tx.QueryRow(`SELECT command FROM commands WHERE id = ?`, c.id).Scan(&source); err != nil {
+			return
+		}
+		expanded, note := expandedPaste(source, events)
+		if overflow {
+			expanded, note = "", "Paste variant unavailable: too many clipboard operations."
+		}
+		clipboardBytes := len(expanded)
+		for _, event := range events {
+			_, err := tx.Exec(`INSERT INTO clipboard_events(execution_id, kind, data, truncated, status) VALUES (?, ?, ?, ?, ?)`,
+				c.id, event.Kind, event.Data, event.Truncated, event.Status)
+			if err != nil {
+				logger.Printf("saving clipboard: %v", err)
+				return
+			}
+			clipboardBytes += len(event.Data)
+		}
+		if expanded != "" {
+			_, err := tx.Exec(`INSERT INTO command_variants(execution_id, kind, command) VALUES (?, 'paste', ?)`, c.id, expanded)
+			if err != nil {
+				logger.Printf("saving paste variant: %v", err)
+				return
+			}
+			note = "A generated paste variant is available."
+		}
+		if note != "" {
+			if _, err := tx.Exec(`UPDATE command_variants SET note = ? WHERE execution_id = ? AND kind = 'original'`, note, c.id); err != nil {
+				logger.Printf("saving variant note: %v", err)
+				return
+			}
+		}
 		var st sql.NullInt64
 		if status != nil {
 			st = sql.NullInt64{Int64: int64(*status), Valid: true}
 		}
-		_, err := w.db.Exec(
+		_, err = tx.Exec(
 			`UPDATE commands SET ended = ?, status = ?, output = ?, output_plain = ?, interactive = ?, truncated = ?, output_bytes = ?, output_expired = 0 WHERE id = ?`,
 			unixSeconds(ended),
 			st,
@@ -362,14 +425,19 @@ func (w *writer) finish(c *command, status *int) {
 			plain,
 			interactive,
 			truncated,
-			len(colored)+len(plain),
+			len(colored)+len(plain)+clipboardBytes,
 			c.id,
 		)
 		if err != nil {
 			logger.Printf("saving output: %v", err)
+			return
 		}
-		if err := enforceRetention(w.db); err != nil {
+		if _, err := tx.Exec(retentionSQL); err != nil {
 			logger.Printf("expiring output: %v", err)
+			return
+		}
+		if err := tx.Commit(); err != nil {
+			logger.Printf("saving execution: %v", err)
 		}
 	})
 }
