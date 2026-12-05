@@ -431,7 +431,8 @@
   },
 
   // Follow the visible gutter changes, or the current comparison when inside a diff editor. The
-  // terminal retains ctrl+up/down for prompt navigation above.
+  // terminal retains ctrl+up/down for prompt navigation above. Explorer bindings below
+  // take precedence to open modified files while keeping focus in the file tree.
   // Bind the comparison commands directly for toolbar shortcut hints and toolbar focus. The
   // narrower wrappers below take precedence inside either text pane, preserving side mapping.
   {
@@ -469,6 +470,16 @@
       "command": "workbench.action.compareEditor.nextChange"
     },
     "when": "editorTextFocus && isInDiffEditor"
+  },
+  {
+    "key": "ctrl+up",
+    "command": "editorNavigation.previousModifiedFile",
+    "when": "filesExplorerFocus && !inputFocus"
+  },
+  {
+    "key": "ctrl+down",
+    "command": "editorNavigation.nextModifiedFile",
+    "when": "filesExplorerFocus && !inputFocus"
   },
   {
     "key": "ctrl+shift+up",

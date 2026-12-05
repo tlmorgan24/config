@@ -368,7 +368,7 @@ Most of these are default, some are custom (or the keybinding was customised) an
 
 * ctrl+tab - switch between most-recently focused files.
 * ctrl+left/right - switch between most recent cursor locations (including across files). Add shift to select (if within same file).
-* ctrl+up/down - move to diff patch above/below cursor (does not interfere with terminal's "jump to prompt", as only applies when editor has focus). Add shift to select.
+* ctrl+up/down - in the editor, move to the diff patch above/below the cursor; add shift to select. In the file explorer, open the previous/next Git-changed file (staged, unstaged or untracked).
 
 ### Intelligent copy/paste
 
