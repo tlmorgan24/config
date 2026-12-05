@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -11,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class RainbowTests(unittest.TestCase):
-    def vim(self, filetype, lines, actions='', enabled=True):
+    def vim(self, filetype, lines, actions='', enabled=True, setup=''):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
             script = fr'''
@@ -20,13 +21,15 @@ set runtimepath^={ROOT}/.vim
 set runtimepath+={ROOT}/.vim/after
 source {ROOT}/.vimrc
 filetype plugin indent on
+{setup}
 {f'source {ROOT}/.vim/plugin/rainbow-brackets.vim' if enabled else ''}
 call setline(1, {json.dumps(lines)})
 setfiletype {filetype}
 syntax sync fromstart
 {actions}
 let result = {{'props': [], 'syntax': [], 'matches': getmatches(), 'errors': v:errors,
-      \ 'pairs': get(b:, 'rainbow_pairs', {{}}), 'style': hlget('MatchParen')}}
+      \ 'pairs': get(b:, 'rainbow_pairs', {{}}), 'style': hlget('MatchParen'),
+      \ 'disabled': get(b:, 'rainbow_disabled', ''), 'active_syntax': &syntax}}
 for row in range(1, line('$'))
   call add(result.props, prop_list(row))
   let groups = []
@@ -65,6 +68,66 @@ qa!
         self.assertEqual(self.depths(result), {})
         self.assertEqual(self.depths(result, 1), {})
         self.assertEqual(''.join(lines[2][col - 1] for col in self.depths(result, 2)), '{([])}')
+
+    def test_jsonc_comments_after_values_do_not_stall_syntax(self):
+        comments = ['  // A comment with brackets ([{}]).', ''] * 24
+        lines = ['{', '  "first": true,'] + comments + [
+            '  "second": "value",', '  "third": "last"',
+        ] + comments + ['}']
+        result = self.vim('jsonc', lines)
+        self.assertEqual(list(self.depths(result).values()), [0])
+        self.assertEqual(self.depths(result, 2), {})
+        self.assertIn('jsonString', result['syntax'][len(comments) + 3])
+        self.assertEqual(list(self.depths(result, len(lines) - 1).values()), [0])
+
+    def test_jsonc_trailing_comma_and_string_before_comments(self):
+        for comments in [['  // Comment', ''], ['  /* Comment */']]:
+            result = self.vim('jsonc', ['[', '  "value",'] + comments + [']'])
+            self.assertIn('jsonTrailingCommaError', result['syntax'][1])
+            self.assertIn('jsonString', result['syntax'][1])
+            result = self.vim('jsonc', ['[', '  "value"'] + comments + [']'])
+            self.assertIn('jsonString', result['syntax'][1])
+
+    def test_watchdog_interrupts_an_unrelated_expensive_syntax_rule(self):
+        # Deliberately reintroduce ambiguous whitespace under an unrelated syntax group. This
+        # must be stopped by the guard, independently of the JSONC expression corrections.
+        lines = [','] + ['  // Comment', ''] * 30 + ['next']
+        start = time.monotonic()
+        result = self.vim('python', lines, r'''
+syntax clear
+syntax match GuardBomb /,\ze\(\_s*\/\/.*\_s*\)*[}\]]/
+doautocmd configrainbow Syntax
+call assert_match('interrupted', get(b:, 'rainbow_disabled', ''))
+call assert_equal('', &syntax)
+call assert_equal({}, b:rainbow_pairs)
+call assert_equal([], getmatches())
+" Further edits and forced updates must not restart expensive highlighting.
+call setline(1, ', ')
+doautocmd TextChanged
+doautocmd configrainbow Syntax
+colorscheme catppuccin_mocha
+call assert_equal('', &syntax)
+''')
+        self.assertLess(time.monotonic() - start, 2.5)
+        self.assertIn('500 ms', result['disabled'])
+        self.assertEqual(result['pairs'], {})
+        self.assertTrue(all(not props for props in result['props']))
+
+    def test_fast_scans_cancel_the_watchdog(self):
+        result = self.vim('python', ['outer([1])'], '''
+sleep 650m
+call setline(1, 'other([2])')
+doautocmd TextChanged
+sleep 650m
+''')
+        self.assertEqual(result['disabled'], '')
+        self.assertEqual(list(self.depths(result).values()), [0, 1, 1, 0])
+
+    def test_unavailable_watchdog_prevents_unguarded_scanning(self):
+        result = self.vim('python', ['outer([1])'], setup="let $PATH = ''")
+        self.assertIn('unavailable', result['disabled'])
+        self.assertEqual(result['active_syntax'], '')
+        self.assertEqual(result['pairs'], {})
 
     def test_shell_substitutions_arithmetic_and_syntax_preserved(self):
         lines = ['function f() {', '  echo "${name:-$(whoami)}" "(literal)"',

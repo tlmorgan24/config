@@ -2,6 +2,9 @@ set termguicolors
 " Prevent matchparen search to avoid conflicts with rainbow-brackets plugin
 let g:loaded_matchparen = 1
 syntax on  " Syntax highlighting
+" Stop ordinary screen highlighting promptly when a syntax expression is too expensive.
+" Direct syntax queries bypass this timeout, so the bracket plugin uses an external watchdog.
+set redrawtime=200
 colorscheme catppuccin_mocha
 hi Comment gui=italic cterm=italic  " Italic comments
 

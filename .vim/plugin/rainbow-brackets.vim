@@ -6,6 +6,60 @@ endif
 let g:loaded_config_rainbow = 1
 let s:colours = ['#fab387', '#f9e2af', '#a6e3a1', '#74c7ec', '#cba6f7', '#b4befe']
 let s:terminal_colours = [216, 223, 150, 117, 183, 147]
+let s:watchdog_script = expand('<sfile>:p:h:h') . '/syntax-watchdog.py'
+let s:scan_budget = 0.5
+
+" Vim's redraw timeout does not cover direct synstack() calls. A separate, mostly sleeping
+" process can interrupt a stuck expression even while Vim cannot run its own timers.
+function! s:ArmWatchdog() abort
+  if !exists('s:watchdog') || job_status(s:watchdog) !=# 'run'
+    let python = exepath('python3')
+    if !has('job') || empty(python)
+      throw 'ConfigSyntaxWatchdog: Python or Vim job support is unavailable'
+    endif
+    try
+      let s:watchdog = job_start([python, s:watchdog_script,
+            \ string(getpid()), string(s:scan_budget)],
+            \ {'out_mode': 'nl', 'err_io': 'null', 'stoponexit': 'kill'})
+    catch /^Vim.*:E/
+      throw 'ConfigSyntaxWatchdog: could not start the watchdog: ' . v:exception
+    endtry
+  endif
+  if job_status(s:watchdog) !=# 'run'
+    throw 'ConfigSyntaxWatchdog: could not start the watchdog'
+  endif
+  let channel = job_getchannel(s:watchdog)
+  call ch_sendraw(channel, "arm\n")
+  if ch_read(channel, {'timeout': 1000}) !=# 'armed'
+    call job_stop(s:watchdog, 'kill')
+    throw 'ConfigSyntaxWatchdog: watchdog did not acknowledge the guard'
+  endif
+endfunction
+
+function! s:DisarmWatchdog() abort
+  if exists('s:watchdog') && job_status(s:watchdog) ==# 'run'
+    let channel = job_getchannel(s:watchdog)
+    call ch_sendraw(channel, "cancel\n")
+    if ch_read(channel, {'timeout': 200}) !=# 'cancelled'
+      call job_stop(s:watchdog, 'kill')
+      throw 'ConfigSyntaxWatchdog: watchdog did not acknowledge cancellation'
+    endif
+  endif
+endfunction
+
+function! s:Disable(reason) abort
+  let b:rainbow_disabled = a:reason
+  let b:rainbow_pairs = {}
+  unlet! b:rainbow_cache b:rainbow_tick
+  " Keep this buffer disabled after further edits and colour-scheme changes. Retrying on every
+  " keystroke would repeatedly burn the same CPU budget on the same expensive expression.
+  setlocal syntax=
+  for i in range(6)
+    call prop_remove({'type': 'RainbowBracket' . i, 'all': 1}, 1, line('$'))
+  endfor
+  call s:ClearPair()
+  echomsg 'Syntax highlighting disabled for this buffer: ' . a:reason
+endfunction
 
 function! s:Colours() abort
   for i in range(6)
@@ -162,6 +216,9 @@ function! s:Pair() abort
 endfunction
 
 function! s:Update(force) abort
+  if exists('b:rainbow_disabled')
+    return
+  endif
   " The command-line editor has its own zsh text properties, including rainbow colours. Leave
   " those in place; the syntax-aware pair map is still useful for its cursor highlight.
   if &buftype !=# '' || &syntax ==# ''
@@ -177,7 +234,21 @@ function! s:Update(force) abort
     unlet! b:rainbow_cache
   endif
   if a:force || get(b:, 'rainbow_tick', -1) != b:changedtick
-    call s:Scan()
+    try
+      try
+        call s:ArmWatchdog()
+        call s:Scan()
+      finally
+        call s:DisarmWatchdog()
+      endtry
+    catch /^Vim:Interrupt$/
+      call s:Disable('syntax scan interrupted (500 ms watchdog limit)')
+      return
+    catch /^ConfigSyntaxWatchdog:/
+      " Never run an unguarded scan if the watchdog cannot be started or contacted.
+      call s:Disable(v:exception)
+      return
+    endtry
   endif
   call s:Pair()
 endfunction
