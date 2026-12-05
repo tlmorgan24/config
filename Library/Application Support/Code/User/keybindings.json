@@ -545,6 +545,18 @@
     "when": "editorTextFocus"
   },
 
+  // macOS sends Fn+Left/Right as Home/End. Step through this file's Git history on disk.
+  {
+    "key": "home",
+    "command": "editorNavigation.previousFileRevision",
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly"
+  },
+  {
+    "key": "end",
+    "command": "editorNavigation.nextFileRevision",
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly"
+  },
+
   // Toggle normal/diff view of current file at current cursor location
   {
     "key": "cmd+d",

@@ -369,6 +369,7 @@ Most of these are default, some are custom (or the keybinding was customised) an
 * ctrl+tab - switch between most-recently focused files.
 * ctrl+left/right - switch between most recent cursor locations (including across files). Add shift to select (if within same file).
 * ctrl+up/down - in the editor, move to the diff patch above/below the cursor; add shift to select. In the file explorer, open the previous/next Git-changed file (staged, unstaged or untracked).
+* fn+left/right - replace the current working file with its previous/next Git revision. With local changes, the first left removes those changes; returning all the way right restores them. Editing an older revision discards the forward history, including the original local changes. Staging is left untouched. macOS sends these shortcuts as Home/End, so physical Home/End keys have the same behaviour.
 
 ### Intelligent copy/paste
 

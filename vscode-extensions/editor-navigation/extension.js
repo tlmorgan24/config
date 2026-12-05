@@ -3,6 +3,7 @@ const { CursorHistory } = require("./history");
 
 function activate(context) {
   require("./modified-files").register(vscode, context);
+  require("./file-history").register(vscode, context);
   const history = new CursorHistory();
   let navigating = false;
   let pending = Promise.resolve();

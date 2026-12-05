@@ -1,9 +1,9 @@
 {
   "name": "editor-navigation",
   "displayName": "Editor Navigation",
-  "description": "Selection-aware cursor history and navigation between visible changes",
+  "description": "Cursor navigation, visible changes and working file Git history",
   "publisher": "tlmorgan24",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "engines": { "vscode": "^1.80.0" },
   "main": "./extension.js",
   "activationEvents": ["onStartupFinished"],
@@ -17,7 +17,9 @@
       { "command": "editorNavigation.change", "title": "Go to Previous or Next Change" },
       { "command": "editorNavigation.changeSelect", "title": "Select to Previous or Next Change" },
       { "command": "editorNavigation.previousModifiedFile", "title": "Open Previous Modified File in Explorer" },
-      { "command": "editorNavigation.nextModifiedFile", "title": "Open Next Modified File in Explorer" }
+      { "command": "editorNavigation.nextModifiedFile", "title": "Open Next Modified File in Explorer" },
+      { "command": "editorNavigation.previousFileRevision", "title": "Restore Previous File Revision", "category": "Git" },
+      { "command": "editorNavigation.nextFileRevision", "title": "Restore Next File Revision", "category": "Git" }
     ]
   }
 }
