@@ -34,17 +34,25 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
   }
   function setGutter(enabled) {
     const operation = gutterPending.then(async () => {
-      if (!enabled) await sidebar.release('blame');
-      if (enabled === gutterActive) return;
-      if (enabled) await sidebar.acquire('blame', !!activeState()?.restoreSidebar);
+      if (enabled === gutterActive) {
+        if (!enabled) await sidebar.release('blame');
+        return;
+      }
       if (enabled) {
         savedWidth = gutter().inspect('lineDecorationsWidth').globalValue;
         await saveRecovery({ value: savedWidth });
-        await gutter().update('lineDecorationsWidth', gutterWidth, vscode.ConfigurationTarget.Global);
+        // Send both layout requests together, without waiting for a sidebar-only
+        // layout in which code temporarily fills the annotation space.
+        await Promise.all([
+          gutter().update('lineDecorationsWidth', gutterWidth, vscode.ConfigurationTarget.Global),
+          sidebar.acquire('blame', !!activeState()?.restoreSidebar),
+        ]);
       } else {
-        if (gutter().get('lineDecorationsWidth') === gutterWidth) {
-          await gutter().update('lineDecorationsWidth', savedWidth, vscode.ConfigurationTarget.Global);
-        }
+        await Promise.all([
+          gutter().get('lineDecorationsWidth') === gutterWidth
+            ? gutter().update('lineDecorationsWidth', savedWidth, vscode.ConfigurationTarget.Global) : undefined,
+          sidebar.release('blame'),
+        ]);
         await saveRecovery(undefined);
       }
       gutterActive = enabled;
@@ -53,12 +61,16 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     return operation;
   }
   const decorations = new Set();
+  // Keep the layout rules attached after annotations are cleared. Container
+  // queries switch them off when Monaco actually restores the narrow gutter.
+  const layouts = new Map();
   const xml = text => text.replace(/[&<>"']/g, char =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]);
   const key = document => document.uri.toString();
   const activeState = () => {
     const editor = vscode.window.activeTextEditor;
-    return editor && states.get(key(editor.document));
+    const state = editor && states.get(key(editor.document));
+    return state?.lines ? state : undefined;
   };
   function syncPresentation() {
     const enabled = !!activeState();
@@ -94,6 +106,9 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     for (const decoration of state.decorations.values()) groups.set(decoration, []);
     const now = Date.now();
     const range = ageRange(state.lines, now);
+    const kind = vscode.window.activeColorTheme.kind;
+    const dark = kind === vscode.ColorThemeKind.Dark || kind === vscode.ColorThemeKind.HighContrast;
+    const colours = dark ? [...ageColours].reverse() : ageColours;
     const config = vscode.workspace.getConfiguration('editor', editor.document.uri);
     const fontSize = config.get('fontSize', 14);
     const family = config.get('fontFamily', 'monospace');
@@ -102,25 +117,42 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     const lineHeight = configuredHeight === 0 ? Math.round(fontSize * 1.5)
       : configuredHeight < 8 ? Math.round(configuredHeight * fontSize) : configuredHeight;
     // The workbench fixes lineNumbersMinChars at three, so reserve space using
-    // lineDecorationsWidth instead. Scope gutter shifts to editors with these
-    // glyphs; CSS nesting expands & to this decoration's generated class.
+    // lineDecorationsWidth instead. A separate whole-line decoration keeps the
+    // layout rules present when annotation glyphs are removed on exit.
     const background = `linear-gradient(to right, var(--vscode-sideBar-background, var(--vscode-editor-background)) calc(${annotationWidth}ch - 1px), var(--vscode-panel-border, #808080) calc(${annotationWidth}ch - 1px), var(--vscode-panel-border, #808080) ${annotationWidth}ch, transparent ${annotationWidth}ch)`;
-    const iconSize = [
-      `100% 100%; width: ${annotationWidth}ch !important; font-family: ${family}; font-size: ${fontSize}px;`,
-      `.monaco-editor:has(&) .line-numbers, .monaco-editor:has(&) .sticky-line-number-inner, .monaco-editor:has(&) .sticky-line-number > .codicon, .monaco-editor:has(&) .cldr { transform: translateX(${annotationWidth}ch); }`,
-      '.monaco-editor:has(&) .sticky-line-number > .codicon, .monaco-editor:has(&) .cldr { width: 16px !important; }',
+    const iconSize = `100% 100%; width: ${annotationWidth}ch !important; font-family: ${family}; font-size: ${fontSize}px; visibility: hidden; @container (min-width: ${annotationWidth}ch) { & { visibility: visible; } }`;
+    const layoutStyle = [
+      'transparent;',
+      // Monaco can render the content offset and margin width in separate frames.
+      // Anchor the content to the margin so both share one source of geometry.
+      '.monaco-editor:has(&) { anchor-scope: --diff-blame-margin; }',
+      '.monaco-editor:has(&) .margin { anchor-name: --diff-blame-margin; }',
+      '.monaco-editor:has(&) > .overflow-guard > .monaco-scrollable-element { left: anchor(--diff-blame-margin right) !important; }',
+      `.monaco-editor:has(&) .margin, .monaco-editor:has(&) .sticky-widget-line-numbers { container-type: inline-size; font-family: ${family}; font-size: ${fontSize}px; }`,
+      `@container (min-width: ${annotationWidth}ch) {`,
+      `.monaco-editor:has(&) .line-numbers, .monaco-editor:has(&) .sticky-line-number-inner { transform: translateX(${annotationWidth}ch); }`,
+      '.monaco-editor:has(&) .sticky-line-number > .codicon, .monaco-editor:has(&) .cldr { width: 16px !important; left: auto !important; right: 0; }',
       // Paint the full margin height, including wrapped rows and the space below EOF.
       // CSS theme variables follow theme changes without baking colours into SVGs.
-      `.monaco-editor:has(&) .margin, .monaco-editor:has(&) .sticky-widget-line-numbers, .monaco-editor:has(&) .sticky-line-number { font-family: ${family}; font-size: ${fontSize}px; background-image: ${background}; }`,
+      `.monaco-editor:has(&) .margin::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-image: ${background}; }`,
+      `.monaco-editor:has(&) .sticky-line-number { background-image: ${background}; }`,
       '.monaco-editor:has(&) .glyph-margin { background: transparent; }',
+      '}',
     ].join(' ');
+    let layout = layouts.get(key(editor.document));
+    if (layout?.style !== layoutStyle) {
+      layout?.decoration.dispose();
+      layout = { style: layoutStyle, decoration: vscode.window.createTextEditorDecorationType({ isWholeLine: true, backgroundColor: layoutStyle }) };
+      layouts.set(key(editor.document), layout);
+    }
+    editor.setDecorations(layout.decoration, [new vscode.Range(0, 0, editor.document.lineCount - 1, 0)]);
     state.lines.forEach((line, index) => {
       if (!line || index >= editor.document.lineCount) return;
       const formatted = formatLine(line, state.lines[index - 1], now, range);
       const hover = new vscode.MarkdownString();
       hover.appendText(`${line.commit.slice(0, 8)}  ${line.author || ''}\n\n${/^0+$/.test(line.commit) ? 'Uncommitted' : line.summary || ''}`);
       // Keep SVG text at the configured font size rather than stretching glyphs.
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect x="0" width="3" height="100%" fill="${ageColours[formatted.age]}"/><text x="1ch" y="${(lineHeight - fontSize) / 2 + fontSize * 0.8}" font-family="${fontFamily}" font-size="${fontSize}" fill="${commitColours[formatted.colour]}" xml:space="preserve">${xml(formatted.label)}</text></svg>`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect x="0" width="3" height="100%" fill="${colours[formatted.age]}"/><text x="1ch" y="${(lineHeight - fontSize) / 2 + fontSize * 0.8}" font-family="${fontFamily}" font-size="${fontSize}" fill="${commitColours[formatted.colour]}" xml:space="preserve">${xml(formatted.label)}</text></svg>`;
       const decorationKey = iconSize + svg;
       let decoration = state.decorations.get(decorationKey);
       if (!decoration) {
@@ -154,7 +186,7 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
       const data = await blame(document.uri.fsPath, document.getText());
       if (states.get(key(document)) !== state || document.version !== version || state.request !== request) return;
       Object.assign(state, data, { version });
-      if (activeState()) vscode.window.visibleTextEditors.filter(e => key(e.document) === key(document)).forEach(e => paint(e, state));
+      await syncPresentation();
     } catch (error) {
       if (states.get(key(document)) === state && state.request === request && document.version === version) {
         clear(document);
@@ -163,13 +195,21 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     }
   }
   context.subscriptions.push(
-    { dispose() { for (const state of states.values()) clearTimeout(state.timer); decorations.forEach(d => d.dispose()); void setGutter(false); } },
+    { dispose() { for (const state of states.values()) clearTimeout(state.timer); decorations.forEach(d => d.dispose()); void setGutter(false).finally(() => layouts.forEach(layout => layout.decoration.dispose())); } },
     vscode.workspace.registerTextDocumentContentProvider('blame-revision', {
       provideTextDocumentContent: uri => documents.get(uri.toString()) || '',
     }),
     vscode.commands.registerCommand('diffAtCursor.toggleBlame', () => queueToggle(false)),
     vscode.commands.registerCommand('diffAtCursor.toggleBlameWithSidebar', () => queueToggle(true)),
     vscode.window.onDidChangeActiveTextEditor(() => { void syncPresentation(); }),
+    vscode.window.onDidChangeActiveColorTheme(() => {
+      if (activeState()) {
+        for (const editor of vscode.window.visibleTextEditors) {
+          const state = states.get(key(editor.document));
+          if (state?.lines) paint(editor, state);
+        }
+      }
+    }),
     vscode.workspace.onDidChangeTextDocument(event => {
       if (!states.has(key(event.document))) return;
       decorations.forEach(d => vscode.window.visibleTextEditors.filter(e => e.document === event.document)
@@ -179,6 +219,8 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
       state.timer = setTimeout(() => void refresh(event.document), 150);
     }),
     vscode.workspace.onDidCloseTextDocument(document => {
+      layouts.get(key(document))?.decoration.dispose();
+      layouts.delete(key(document));
       documents.delete(key(document));
       returns.delete(key(document));
       if (![...returns.values()].some(back => back.uri.toString() === key(document))) clear(document);
@@ -202,11 +244,9 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
         const state = { ...(previous?.version === editor.document.version ? previous : {}), restoreSidebar: sidebarVisible };
         states.set(key(editor.document), state);
         try {
-          // Begin Git work while VS Code applies its layout changes.
-          const loading = state.lines ? Promise.resolve() : refresh(editor.document);
-          await syncPresentation();
-          await loading;
-          if (state.lines && activeState()) paint(editor, state);
+          // Keep the existing layout until annotations are ready to paint.
+          if (!state.lines) await refresh(editor.document);
+          else await syncPresentation();
         } catch (error) { await clear(editor.document); throw error; }
       }
     });

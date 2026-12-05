@@ -11,10 +11,32 @@ exports.run = async () => {
  await config.update('stickyScroll.enabled', true, true);
  const git = await vscode.extensions.getExtension('vscode.git').activate();
  await git.getAPI(1).openRepository(vscode.Uri.file(root + '/fixture')); 
- const editor = await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/file.js'));
+ let editor = await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/file.js'));
+ const until = Date.now() + 90000;
+ await vscode.commands.executeCommand('workbench.action.closeSidebar');
+ fs.writeFileSync(root + '/movement-ready', 'ready');
+ for (let round = 0; round < 10; round++) {
+  if (round === 6) await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/single.js'));
+  if (round === 8) await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/empty.js'));
+  fs.writeFileSync(root + '/movement-ready-' + round, 'ready');
+  while (!fs.existsSync(root + '/movement-start-' + round) && Date.now() < until) await new Promise(r => setTimeout(r, 20));
+  await vscode.commands.executeCommand('diffAtCursor.toggleBlame');
+  await controller.settled();
+  fs.writeFileSync(root + '/movement-done-' + round, 'ready');
+  while (!fs.existsSync(root + '/movement-inspected-' + round) && Date.now() < until) await new Promise(r => setTimeout(r, 20));
+ }
+ while (!fs.existsSync(root + '/movement-inspected') && Date.now() < until) await new Promise(r => setTimeout(r, 20));
+ editor = await vscode.window.showTextDocument(editor.document);
+ for (const key of ['b', 'd']) {
+  await vscode.commands.executeCommand('workbench.files.action.focusFilesExplorer');
+  fs.writeFileSync(root + '/keyboard-ready-' + key, 'ready');
+  while (!fs.existsSync(root + '/keyboard-done-' + key) && Date.now() < until) await new Promise(r => setTimeout(r, 20));
+ }
+ editor = await vscode.window.showTextDocument(editor.document);
+ await vscode.commands.executeCommand('workbench.action.focusSideBar');
+ await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
  await vscode.commands.executeCommand('diffAtCursor.toggleBlameWithSidebar');
  fs.writeFileSync(root + '/ready', 'ready');
- const until = Date.now() + 90000;
  while (!fs.existsSync(root + '/scroll') && Date.now() < until) await new Promise(r => setTimeout(r, 100));
  editor.revealRange(new vscode.Range(20, 0, 20, 0), vscode.TextEditorRevealType.AtTop);
  await new Promise(r => setTimeout(r, 700));

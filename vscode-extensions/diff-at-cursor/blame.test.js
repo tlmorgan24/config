@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function harness(uncommitted = false, load, sidebarVisible = false) {
+function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate) {
   const events = {}, rendered = [], widths = [], types = [];
   let width = 12;
   const commands = new Map(), calls = [];
@@ -25,10 +25,12 @@ function harness(uncommitted = false, load, sidebarVisible = false) {
   };
   const window = {
     activeTextEditor: source, visibleTextEditors: [source],
+    activeColorTheme: { kind: 2 },
     tabGroups: { activeTabGroup: { activeTab: { input: { uri: source.document.uri } } } },
     createTextEditorDecorationType: options => { types.push(options); return { dispose() {} }; },
     onDidChangeVisibleTextEditors: handler => { events.visible = handler; return disposable; },
     onDidChangeActiveTextEditor: handler => { events.active = handler; return disposable; },
+    onDidChangeActiveColorTheme: handler => { events.theme = handler; return disposable; },
     showErrorMessage: message => { throw new Error(message); },
     async showTextDocument(target, options) {
       assert.equal(target, source.document.uri);
@@ -41,6 +43,7 @@ function harness(uncommitted = false, load, sidebarVisible = false) {
   };
   const vscode = {
     window, Range, TabInputTextDiff, ConfigurationTarget: { Global: 1 },
+    ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
     Uri: { parse: uri, from: ({ scheme, path }) => uri(`${scheme}:${path}`) },
     MarkdownString: class { appendText() {} },
     workspace: {
@@ -49,7 +52,7 @@ function harness(uncommitted = false, load, sidebarVisible = false) {
         const snapshot = width;
         return { inspect: () => ({ globalValue: snapshot }),
           get: (name, fallback) => name === 'lineDecorationsWidth' ? snapshot : fallback,
-          update: async (name, value) => { width = value; widths.push(value); } };
+          update: async (name, value) => { widths.push(value); await layoutUpdate?.(); width = value; } };
       },
       registerTextDocumentContentProvider: () => disposable,
       onDidChangeTextDocument: handler => { events.change = handler; return disposable; },
@@ -113,9 +116,10 @@ test('blame reserves the gutter, renders the age bar first and restores the widt
   const h = harness(true);
   await h.enable();
   assert.deepEqual(h.widths, ['43ch']);
-  const rendering = h.types[0];
+  const rendering = h.types.find(type => type.gutterIconPath);
+  const layout = h.types.find(type => type.backgroundColor).backgroundColor;
   assert.equal(rendering.before, undefined, 'blame must not occupy inline code space');
-  assert.match(rendering.gutterIconSize, /:has\(&\) \.line-numbers.*translateX\(41ch\)/, 'native numbers move into the reserved gutter after annotations');
+  assert.match(layout, /:has\(&\) \.line-numbers.*translateX\(41ch\)/, 'native numbers move into the reserved gutter after annotations');
   const svg = decodeURIComponent(rendering.gutterIconPath.toString().split(',')[1]);
   assert.match(svg, /Uncommitted/);
   assert.doesNotMatch(svg, /Uncommitted changes/);
@@ -123,14 +127,15 @@ test('blame reserves the gutter, renders the age bar first and restores the widt
   assert.match(svg, /<rect x="0" width="3"/);
   assert.match(svg, /<text x="1ch"/);
   assert.match(rendering.gutterIconSize, /width: 41ch/);
-  assert.match(rendering.gutterIconSize, /\.sticky-line-number-inner/);
-  assert.match(rendering.gutterIconSize, /\.sticky-line-number > \.codicon/);
-  assert.match(rendering.gutterIconSize, /\.cldr \{ transform: translateX\(41ch\)/);
-  assert.match(rendering.gutterIconSize, /\.cldr \{ width: 16px !important/);
-  assert.match(rendering.gutterIconSize, /var\(--vscode-sideBar-background/);
-  assert.match(rendering.gutterIconSize, /var\(--vscode-panel-border/);
-  assert.match(rendering.gutterIconSize, /background-image: linear-gradient/);
-  assert.match(rendering.gutterIconSize, /\.sticky-widget-line-numbers/);
+  assert.match(layout, /\.sticky-line-number-inner/);
+  assert.match(layout, /\.sticky-line-number > \.codicon/);
+  assert.match(layout, /@container \(min-width: 41ch\)/);
+  assert.match(rendering.gutterIconSize, /visibility: hidden; @container/);
+  assert.match(layout, /\.cldr \{ width: 16px !important/);
+  assert.match(layout, /var\(--vscode-sideBar-background/);
+  assert.match(layout, /var\(--vscode-panel-border/);
+  assert.match(layout, /background-image: linear-gradient/);
+  assert.match(layout, /\.sticky-widget-line-numbers/);
   await h.enable();
   assert.deepEqual(h.widths, ['43ch', 12]);
 
@@ -208,4 +213,76 @@ test('restoring the sidebar leaves it open if it was manually reopened during bl
   h.openSidebar();
   await h.enable();
   assert.equal(h.sidebarVisible(), true);
+});
+
+test('age bars follow light, dark and high-contrast theme changes without resizing', async () => {
+  const h = harness(true);
+  await h.enable();
+  const colour = () => decodeURIComponent(h.types.at(-1).gutterIconPath.toString().split(',')[1])
+    .match(/<rect[^>]*fill="([^"]+)"/)[1];
+  assert.equal(colour(), '#ffe7d1');
+  for (const [kind, expected] of [[1, '#54230d'], [3, '#ffe7d1'], [4, '#54230d'], [2, '#ffe7d1']]) {
+    h.window.activeColorTheme = { kind };
+    h.events.theme();
+    assert.equal(colour(), expected);
+  }
+  assert.deepEqual(h.widths, ['43ch']);
+});
+
+test('slow Git leaves the sidebar and gutter untouched until annotations are ready', async () => {
+  let finish;
+  const loading = new Promise(resolve => { finish = resolve; });
+  const h = harness(false, () => loading, true);
+  const enabling = h.enable();
+  await new Promise(resolve => setImmediate(resolve));
+  // Layout events while Git is pending must also leave the existing layout alone.
+  h.events.visible([h.source]);
+  await h.controller.settled();
+  assert.equal(h.sidebarVisible(), true);
+  assert.deepEqual(h.widths, []);
+  assert.equal(h.rendered.length, 0);
+  finish({ root: '/repo', lines: [{ commit: 'a'.repeat(40), summary: 'Ready' }] });
+  await enabling;
+  assert.equal(h.sidebarVisible(), false);
+  assert.deepEqual(h.widths, ['43ch']);
+  assert.ok(h.rendered.some(entries => entries.length));
+});
+
+test('sidebar changes proceed alongside pending gutter updates in both directions', async () => {
+  let finish;
+  const h = harness(false, undefined, true, () => new Promise(resolve => { finish = resolve; }));
+  const enabling = h.enable();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.widths, ['43ch']);
+  assert.equal(h.sidebarVisible(), false);
+  assert.ok(h.rendered.some(entries => entries.length));
+  finish();
+  await enabling;
+  const disabling = h.enable();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.widths, ['43ch', 12]);
+  assert.equal(h.sidebarVisible(), true);
+  finish();
+  await disabling;
+});
+
+test('an edit during the initial Git request delays layout until fresh attribution arrives', async () => {
+  const loads = [];
+  const h = harness(false, () => new Promise(resolve => { loads.push(resolve); }), true);
+  const enabling = h.enable();
+  await new Promise(resolve => setImmediate(resolve));
+  h.source.document.version++;
+  h.events.change({ document: h.source.document });
+  const data = { root: '/repo', lines: [{ commit: 'a'.repeat(40), summary: 'Fresh' }] };
+  loads[0](data);
+  await enabling;
+  assert.equal(h.sidebarVisible(), true);
+  assert.deepEqual(h.widths, []);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(loads.length, 2);
+  loads[1](data);
+  await new Promise(resolve => setImmediate(resolve));
+  await h.controller.settled();
+  assert.equal(h.sidebarVisible(), false);
+  assert.deepEqual(h.widths, ['43ch']);
 });

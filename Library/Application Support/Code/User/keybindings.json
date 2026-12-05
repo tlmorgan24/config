@@ -557,27 +557,27 @@
     "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly"
   },
 
-  // Toggle normal/diff view of current file at current cursor location
+  // Toggle the open editor's diff from the editor or a sidebar tree.
   {
     "key": "cmd+d",
     "command": "diffAtCursor.toggle",
-    "when": "editorTextFocus && !sideBarVisible"
+    "when": "(editorTextFocus || (sideBarFocus && !inputFocus)) && !sideBarVisible"
   },
   {
     "key": "cmd+d",
     "command": "diffAtCursor.toggleWithSidebar",
-    "when": "editorTextFocus && sideBarVisible"
+    "when": "(editorTextFocus || (sideBarFocus && !inputFocus)) && sideBarVisible"
   },
 
-  // Toggle coloured blame annotations for the current file.
+  // Use the active editor rather than the sidebar's selected resource for blame.
   {
     "key": "cmd+b",
     "command": "diffAtCursor.toggleBlame",
-    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !sideBarVisible"
+    "when": "(editorTextFocus || (sideBarFocus && !inputFocus)) && activeEditor == workbench.editors.files.textFileEditor && !sideBarVisible"
   },
   {
     "key": "cmd+b",
     "command": "diffAtCursor.toggleBlameWithSidebar",
-    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && sideBarVisible"
+    "when": "(editorTextFocus || (sideBarFocus && !inputFocus)) && activeEditor == workbench.editors.files.textFileEditor && sideBarVisible"
   }
 ]

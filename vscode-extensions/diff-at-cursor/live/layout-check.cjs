@@ -6,6 +6,8 @@ const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'blame-layout-'));
 const source = path.resolve(__dirname, '..');
+fs.mkdirSync(root + '/profile-lifecycle/User', { recursive: true });
+fs.copyFileSync(path.resolve(source, '../../Library/Application Support/Code/User/keybindings.json'), root + '/profile-lifecycle/User/keybindings.json');
 for (const name of ['extension.js', 'hunk-actions.js', 'hunks.js', 'sidebar.js', 'blame.js', 'blame-data.js', 'blame-format.js']) fs.copyFileSync(path.join(source, name), path.join(root, name));
 const manifest = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
 manifest.name = 'blame-layout-check';
@@ -21,8 +23,11 @@ const git = args => execFileSync('git', args, { cwd: root + '/fixture', stdio: '
 git(['init']); git(['add', '.']); git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'Check blame wrapping and annotations']);
 fs.writeFileSync(root + '/fixture/file.js', fs.readFileSync(root + '/fixture/file.js', 'utf8').replace('return text;', 'return text.trim();'));
 fs.writeFileSync(root + '/fixture/other.js', 'const other = true;\n');
+fs.writeFileSync(root + '/fixture/single.js', 'const single = true;');
+fs.writeFileSync(root + '/fixture/empty.js', '');
 console.log('Layout screenshots and measurements: ' + root);
 const pause = ms => new Promise(r => setTimeout(r, ms));
+let child, ws;
 (async () => {
  for (const name of ['ready','inspected','restored','scroll','sticky-ready','switch','switched','return','returned']) fs.rmSync(root + '/' + name, {force:true});
  const server = require('node:net').createServer();
@@ -30,7 +35,7 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
  const port = server.address().port;
  await new Promise(resolve => server.close(resolve));
  const log = fs.openSync(root + '/output.log', 'w');
- const child = spawn(process.env.VSCODE_EXECUTABLE || '/Applications/Visual Studio Code.app/Contents/MacOS/Code', [
+ child = spawn(process.env.VSCODE_EXECUTABLE || '/Applications/Visual Studio Code.app/Contents/MacOS/Code', [
   '--user-data-dir=' + root + '/profile-lifecycle', '--extensions-dir=' + root + '/extensions',
   '--extensionDevelopmentPath=' + root, '--extensionTestsPath=' + root + '/run.js',
   '--remote-debugging-port=' + port, '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust', root + '/fixture',
@@ -38,11 +43,11 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
  let page;
  for (let i = 0; i < 200; i++) {
   try { page = (await fetch('http://127.0.0.1:' + port + '/json').then(r=>r.json())).find(p=>p.type==='page' && p.url.includes('workbench')); } catch {}
-  if (page && fs.existsSync(root + '/ready')) break;
+  if (page && fs.existsSync(root + '/movement-ready')) break;
   await pause(200);
  }
  assert.ok(page, 'test window must open');
- const ws = new WebSocket(page.webSocketDebuggerUrl);
+ ws = new WebSocket(page.webSocketDebuggerUrl);
  await new Promise(r => ws.onopen = r);
  let serial = 0; const pending = new Map();
  ws.onmessage = e => { const r = JSON.parse(e.data); if (pending.has(r.id)) { pending.get(r.id)(r); pending.delete(r.id); } };
@@ -52,9 +57,80 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
  if(!e)return null;
  const bounds=l=>({left:l.getBoundingClientRect().left,right:l.getBoundingClientRect().right});
  const sidebar=document.querySelector('.part.sidebar');
- return {sidebarVisible:!!sidebar && sidebar.getBoundingClientRect().width > 0 && getComputedStyle(sidebar).display !== 'none',background:getComputedStyle(e.querySelector('.margin')).backgroundImage,stickyBackground:e.querySelector('.sticky-line-number') ? getComputedStyle(e.querySelector('.sticky-line-number')).backgroundImage : '',sticky:[...e.querySelectorAll('.sticky-line-number-inner')].filter(l=>l.textContent.trim()).map(bounds),controls:[...e.querySelectorAll('.cldr')].map(l=>({...bounds(l),classes:l.className})),marginLeft:e.getBoundingClientRect().left,code:[...e.querySelectorAll('.view-line')].slice(0,3).map(bounds), numbers:[...e.querySelectorAll('.line-numbers')].slice(0,2).map(bounds),icons:[...e.querySelectorAll('.cgmr')].filter(l=>getComputedStyle(l).backgroundImage!=='none').map(bounds)};
+ return {sidebarVisible:!!sidebar && sidebar.getBoundingClientRect().width > 0 && getComputedStyle(sidebar).display !== 'none',background:getComputedStyle(e.querySelector('.margin'), '::before').backgroundImage,stickyBackground:e.querySelector('.sticky-line-number') ? getComputedStyle(e.querySelector('.sticky-line-number')).backgroundImage : '',sticky:[...e.querySelectorAll('.sticky-line-number-inner')].filter(l=>l.textContent.trim()).map(bounds),controls:[...e.querySelectorAll('.cldr')].map(l=>({...bounds(l),classes:l.className})),marginLeft:e.getBoundingClientRect().left,code:[...e.querySelectorAll('.view-line')].slice(0,3).map(bounds), numbers:[...e.querySelectorAll('.line-numbers')].slice(0,2).map(bounds),icons:[...e.querySelectorAll('.cgmr')].filter(l=>getComputedStyle(l).backgroundImage!=='none').map(bounds)};
  })()`;
  const measure = async () => (await send('Runtime.evaluate', { expression, returnByValue:true })).result.result.value;
+ // Let native Git and folding decorations settle before measuring toggles.
+ for (let i = 0; i < 100; i++) {
+  if ((await measure())?.controls.some(control => control.classes.includes('folding'))) break;
+  await pause(20);
+ }
+ await pause(200);
+ const movements = [];
+ for (let round = 0; round < 10; round++) {
+  for (let i = 0; i < 200 && !fs.existsSync(root + '/movement-ready-' + round); i++) await pause(20);
+  await pause(100);
+  await send('Runtime.evaluate', { expression: `(() => {
+   window.blameFrames = [];
+   window.blameRecording = true;
+   const sample = () => {
+    if (!window.blameRecording) return;
+    const e = [...document.querySelectorAll('.monaco-editor')].find(e => e.querySelector('.line-numbers'));
+    const left = selector => {
+     const node = e?.querySelector(selector);
+     return node ? Math.round(node.getBoundingClientRect().left * 100) / 100 : null;
+    };
+    window.blameFrames.push({code: left('.view-line'), numbers: left('.line-numbers'), control: left('.cldr.codicon-folding-expanded'), marginWidth: e?.querySelector('.margin').getBoundingClientRect().width, icons: [...e.querySelectorAll('.cgmr')].filter(icon => getComputedStyle(icon).visibility === 'visible').length});
+    // Read after painting; reads inside rAF can observe unfinished container layout.
+    requestAnimationFrame(() => setTimeout(sample, 0));
+   };
+   sample();
+  })()` });
+  await pause(100);
+  fs.writeFileSync(root + '/movement-start-' + round, 'yes');
+  for (let i = 0; i < 200 && !fs.existsSync(root + '/movement-done-' + round); i++) await pause(20);
+  assert.ok(fs.existsSync(root + '/movement-done-' + round), 'blame toggle must finish');
+  await pause(400);
+  const result = await send('Runtime.evaluate', { expression: 'window.blameRecording = false; window.blameFrames', returnByValue: true });
+  const frames = result.result.result.value;
+  const changes = frames.filter((frame, i) => !i || JSON.stringify(frame) !== JSON.stringify(frames[i - 1]));
+  movements.push({round, changes});
+  fs.writeFileSync(root + '/movement-inspected-' + round, 'yes');
+ }
+ fs.writeFileSync(root + '/movements.json', JSON.stringify(movements, null, 2));
+ console.log('Hidden-sidebar transitions: ' + JSON.stringify(movements));
+ for (const {round, changes} of movements) {
+  const positions = changes.map(({code, numbers, control}) => ({code, numbers, control}));
+  const steps = positions.filter((position, i) => !i || JSON.stringify(position) !== JSON.stringify(positions[i - 1]));
+  assert.equal(steps.length, 2, `toggle ${round}: code, line numbers and folding controls must move together exactly once`);
+  if (round % 2 === 0) assert.ok(changes.filter(frame => frame.code === changes[0].code).every(frame => frame.icons === 0), 'annotations must stay hidden until the gutter opens');
+ }
+ fs.writeFileSync(root + '/movement-inspected', 'yes');
+ const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.result.value;
+ const press = async key => {
+  const params = {key, code: 'Key' + key.toUpperCase(), modifiers: 4, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0)};
+  await send('Input.dispatchKeyEvent', {type: 'keyDown', ...params});
+  await send('Input.dispatchKeyEvent', {type: 'keyUp', ...params});
+ };
+ for (const key of ['b', 'd']) {
+  for (let i = 0; i < 200 && !fs.existsSync(root + '/keyboard-ready-' + key); i++) await pause(20);
+  assert.equal(await evaluate("document.querySelector('.part.sidebar')?.contains(document.activeElement)"), true, 'the sidebar must have keyboard focus');
+  const active = key === 'b'
+   ? "[...document.querySelectorAll('.cgmr')].some(icon => getComputedStyle(icon).visibility === 'visible' && getComputedStyle(icon).backgroundImage !== 'none')"
+   : "[...document.querySelectorAll('.monaco-diff-editor')].some(editor => editor.getBoundingClientRect().width > 0)";
+  for (const enabled of [true, false]) {
+   await press(key);
+   let matched = false;
+   for (let i = 0; i < 100; i++) {
+    if (await evaluate(active) === enabled && (await measure())?.sidebarVisible === !enabled) { matched = true; break; }
+    await pause(30);
+   }
+   assert.ok(matched, `Cmd+${key.toUpperCase()} must ${enabled ? 'open the requested view' : 'restore the editor and sidebar'}`);
+  }
+  fs.writeFileSync(root + '/keyboard-done-' + key, 'yes');
+ }
+ console.log('Cmd+B and Cmd+D work from the focused Explorer and restore the sidebar.');
+ for (let i = 0; i < 200 && !fs.existsSync(root + '/ready'); i++) await pause(20);
  let geometry;
  for(let i=0;i<100;i++) { geometry=await measure(); if(geometry?.icons.length && geometry.icons[0].right <= geometry.numbers[0]?.left && geometry.numbers[0].right < geometry.code[0].left && geometry.controls.some(c=>c.classes.includes('folding')) && geometry.controls.some(c=>c.classes.includes('dirty-diff'))) break; await pause(100); }
  fs.writeFileSync(root+'/geometry.json',JSON.stringify(geometry,null,2));
@@ -113,4 +189,4 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
  fs.writeFileSync(root+'/diff-done','yes');
  console.log('Live layout, file switching, blame/diff sidebar and restoration checks passed.');
  ws.close();
-})().catch(e=>{console.error(e);fs.writeFileSync(root+'/inspected','failed');process.exitCode=1;});
+})().catch(e=>{console.error(e);fs.writeFileSync(root+'/inspected','failed');ws?.close();child?.kill();process.exitCode=1;});

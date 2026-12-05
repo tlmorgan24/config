@@ -2,7 +2,7 @@
 const COLUMN_WIDTH = 40;
 const MESSAGE_WIDTH = COLUMN_WIDTH - 6;
 const commitColours = ['#89b4fa', '#a6e3a1', '#f9e2af', '#f5c2e7', '#94e2d5', '#fab387'];
-// GitHub's orange age scale: newest is darkest and oldest is palest.
+// Light-theme age scale: newest is darkest. Reverse it for dark themes.
 const ageColours = ['#54230d', '#70300f', '#8d3c11', '#a24510', '#b85010',
   '#eb670f', '#f68c41', '#fbaf74', '#ffcfaa', '#ffe7d1'];
 
