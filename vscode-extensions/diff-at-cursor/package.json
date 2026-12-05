@@ -1,12 +1,28 @@
 {
   "name": "diff-at-cursor",
   "publisher": "tlmorgan24",
-  "version": "0.0.1",
-  "engines": { "vscode": "^1.80.0" },
+  "version": "0.0.5",
+  "engines": { "vscode": "^1.149.0" },
   "main": "./extension.js",
+  "enabledApiProposals": ["contribDiffEditorGutterToolBarMenus"],
+  "scripts": { "test": "node --test *.test.js" },
   "contributes": {
     "commands": [
-      { "command": "diffAtCursor.toggle", "title": "Toggle Diff at Cursor" }
-    ]
+      { "command": "diffAtCursor.toggle", "title": "Toggle Diff at Cursor" },
+      { "command": "diffAtCursor.stageBlock", "title": "Stage Block", "category": "Git", "icon": "$(plus)" },
+      { "command": "diffAtCursor.stageSelection", "title": "Stage Selection", "category": "Git", "icon": "$(plus)" }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "diffAtCursor.stageBlock", "when": "false" },
+        { "command": "diffAtCursor.stageSelection", "when": "false" }
+      ],
+      "diffEditor/gutter/hunk": [
+        { "command": "diffAtCursor.stageBlock", "group": "primary@10", "when": "diffEditorOriginalUri in diffAtCursor.historicalUris && diffEditorModifiedUri in diffAtCursor.historicalUris" }
+      ],
+      "diffEditor/gutter/selection": [
+        { "command": "diffAtCursor.stageSelection", "group": "primary@10", "when": "diffEditorOriginalUri in diffAtCursor.historicalUris && diffEditorModifiedUri in diffAtCursor.historicalUris" }
+      ]
+    }
   }
 }

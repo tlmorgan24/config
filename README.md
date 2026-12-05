@@ -353,7 +353,7 @@ Most of these are default, some are custom (or the keybinding was customised) an
 * alt+cmd+c - copy relative path to current file, with reference to current line/selection if the editor is currently focused (e.g. `src/main.go`, `src/main.go:12` or `src/main.go:12-18`). With multiple cursors, copies one reference per line (separated by \n). If editor is focused, but still only want to copy only the file with no reference, do cmd+k then the same shortcut.
 * alt+cmd+shift+c - as above, but absolute instead of relative path.
 * alt+z: Toggle between views that wrap long lines vs let them run off the screen.
-* cmd+d: toggle normal/diff view of current file at current cursor location.
+* cmd+d: toggle normal/diff view of current file at current cursor location. From a historical diff (e.g. in the Source Control graph), the first press compares its left-hand revision with the editable working file. From a standalone file opened at an old commit, it compares that displayed revision with the editable working file. Further presses toggle between that comparison and the working file alone. Switching to another file resets the comparison to the default diff (working tree vs latest commit).
 
 ### Navigation and editing
 

@@ -1,0 +1,193 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+class Uri {
+  constructor(scheme, path, query = '') { Object.assign(this, { scheme, path, query }); }
+  with(changes) { return Object.assign(new Uri(this.scheme, this.path, this.query), changes); }
+  toString() { return `${this.scheme}:${this.path}?${this.query}`; }
+}
+class TabInputTextDiff {
+  constructor(original, modified) { Object.assign(this, { original, modified }); }
+}
+const file = (name = 'a') => new Uri('file', `/repo/${name}`);
+const revision = (ref, name = 'a') => new Uri('git', `/repo/${name}.git`,
+  JSON.stringify({ path: `/repo/${name}`, ref }));
+
+function harness() {
+  const listeners = [], calls = [];
+  let command, fail = false;
+  const subscribe = (handler) => { listeners.push(handler); return { dispose() {} }; };
+  const window = {
+    tabGroups: {
+      activeTabGroup: {}, onDidChangeTabs: subscribe, onDidChangeTabGroups: subscribe,
+    },
+    onDidChangeActiveTextEditor: subscribe,
+    async showTextDocument(uri) {
+      calls.push(['open', uri]);
+      if (fail) throw new Error('Cannot open file');
+      activate({ uri });
+      return window.activeTextEditor;
+    },
+  };
+  function activate(input, originalSide = false) {
+    window.tabGroups.activeTabGroup.activeTab = { input };
+    window.activeTextEditor = {
+      document: { uri: input.uri || (originalSide ? input.original : input.modified) },
+      selection: { line: 12 }, viewColumn: 2,
+      revealRange(selection) { this.revealed = selection; },
+    };
+    listeners.forEach((listener) => listener(window.activeTextEditor));
+  }
+  const vscode = {
+    window, TabInputTextDiff, TextEditorRevealType: { InCenter: 0 },
+    commands: {
+      registerCommand(id, handler) { command = handler; return { dispose() {} }; },
+      async executeCommand(id, ...args) {
+        calls.push([id, ...args]);
+        await Promise.resolve();
+        if (fail) throw new Error('Cannot open file');
+        if (id === 'vscode.diff') activate(new TabInputTextDiff(args[0], args[1]));
+        else if (id === 'git.openChange') activate(new TabInputTextDiff(revision('HEAD'), args[0]));
+      },
+    },
+  };
+  const sandbox = { exports: {}, require: (id) => {
+    if (id === './hunk-actions') return { register() {} };
+    assert.equal(id, 'vscode'); return vscode;
+  } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'extension.js'), 'utf8'), sandbox);
+  sandbox.exports.activate({ subscriptions: [] });
+  activate({ uri: file() });
+  return {
+    window, calls, activate, toggle: () => command(),
+    input: () => window.tabGroups.activeTabGroup.activeTab.input,
+    fail: (value) => { fail = value; },
+  };
+}
+
+test('historical diff becomes editable, then toggles while retaining v1 and the cursor', async () => {
+  const h = harness();
+  const v1 = revision('parent'), v2 = revision('commit');
+  h.activate(new TabInputTextDiff(v1, v2));
+  const selection = h.window.activeTextEditor.selection;
+  await h.toggle();
+  assert.equal(h.calls[0][0], 'vscode.diff');
+  assert.equal(h.input().original, v1);
+  assert.equal(h.input().modified.toString(), file().toString());
+  assert.equal(h.window.activeTextEditor.selection, selection);
+  assert.equal(h.window.activeTextEditor.revealed, selection);
+  assert.equal(h.calls[0][4].viewColumn, 2);
+  await h.toggle();
+  assert.equal(h.input().uri.toString(), file().toString());
+  await h.toggle();
+  assert.equal(h.input().original, v1);
+  assert.equal(h.input().modified.scheme, 'file');
+});
+
+test('the original pane and renamed files use the modified revision’s working path', async () => {
+  const h = harness();
+  const v1 = revision('parent', 'old'), v2 = revision('commit', 'new');
+  h.activate(new TabInputTextDiff(v1, v2), true);
+  await h.toggle();
+  assert.equal(h.input().original, v1);
+  assert.equal(h.input().modified.toString(), file('new').toString());
+});
+
+test('switching files clears the remembered revision, even when returning before toggling', async () => {
+  const h = harness();
+  h.activate(new TabInputTextDiff(revision('parent'), revision('commit')));
+  await h.toggle(); await h.toggle();
+  h.activate({ uri: file('b') });
+  h.activate({ uri: file() });
+  await h.toggle();
+  assert.equal(h.calls.at(-1)[0], 'git.openChange');
+});
+
+test('ordinary diffs retain their base and a newly chosen historical diff replaces it', async () => {
+  const h = harness();
+  await h.toggle();
+  assert.equal(h.calls[0][0], 'git.openChange');
+  const base = h.input().original;
+  await h.toggle(); await h.toggle();
+  assert.equal(h.input().original, base);
+  const chosen = revision('other-parent');
+  h.activate(new TabInputTextDiff(chosen, revision('other-commit')));
+  await h.toggle(); await h.toggle(); await h.toggle();
+  assert.equal(h.input().original, chosen);
+});
+
+test('queued presses follow the completed transition and recover after an opening failure', async () => {
+  const h = harness();
+  const v1 = revision('parent');
+  h.activate(new TabInputTextDiff(v1, revision('commit')));
+  h.fail(true);
+  await assert.rejects(h.toggle(), /Cannot open file/);
+  h.fail(false);
+  await Promise.all([h.toggle(), h.toggle(), h.toggle()]);
+  assert.equal(h.input().original, v1);
+  assert.equal(h.input().modified.scheme, 'file');
+});
+
+test('unfamiliar or malformed historical URIs do not open a guessed file', async () => {
+  const h = harness();
+  for (const uri of [new Uri('git', '/a', 'invalid'), new Uri('other', '/a')]) {
+    h.activate(new TabInputTextDiff(revision('parent'), uri));
+    await h.toggle();
+  }
+  assert.equal(h.calls.length, 0);
+});
+
+test('a standalone historical file opens an editable comparison and retains its revision and cursor', async () => {
+  const h = harness();
+  const original = revision('old-commit');
+  h.activate({ uri: original });
+  const selection = h.window.activeTextEditor.selection;
+  await h.toggle();
+  assert.equal(h.calls[0][0], 'vscode.diff');
+  assert.equal(h.input().original, original);
+  assert.equal(h.input().modified.toString(), file().toString());
+  assert.equal(h.calls[0][4].viewColumn, 2);
+  assert.equal(h.window.activeTextEditor.selection, selection);
+  await h.toggle();
+  assert.equal(h.input().uri.toString(), file().toString());
+  await h.toggle();
+  assert.equal(h.input().original, original);
+  assert.equal(h.window.activeTextEditor.selection, selection);
+  assert.equal(h.calls.some(([id]) => id === 'git.openChange'), false);
+});
+
+test('a newly opened standalone revision replaces the remembered comparison for the same file', async () => {
+  const h = harness();
+  h.activate(new TabInputTextDiff(revision('parent'), revision('commit')));
+  await h.toggle(); await h.toggle();
+  const chosen = revision('chosen-commit');
+  h.activate({ uri: chosen });
+  await h.toggle(); await h.toggle(); await h.toggle();
+  assert.equal(h.input().original, chosen);
+  h.activate({ uri: file('b') });
+  h.activate({ uri: file() });
+  await h.toggle();
+  assert.equal(h.calls.at(-1)[0], 'git.openChange');
+});
+
+test('standalone historical opening failures recover and queued presses follow the completed transition', async () => {
+  const h = harness();
+  const original = revision('old-commit');
+  h.activate({ uri: original });
+  h.fail(true);
+  await assert.rejects(h.toggle(), /Cannot open file/);
+  h.fail(false);
+  await Promise.all([h.toggle(), h.toggle(), h.toggle()]);
+  assert.equal(h.input().original, original);
+  assert.equal(h.input().modified.scheme, 'file');
+});
+
+test('a malformed standalone Git URI does not open a guessed file or the usual Git diff', async () => {
+  const h = harness();
+  h.activate({ uri: new Uri('git', '/display-name.git', 'invalid') });
+  await h.toggle();
+  assert.equal(h.calls.length, 0);
+});

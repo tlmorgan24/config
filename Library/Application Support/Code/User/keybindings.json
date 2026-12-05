@@ -432,6 +432,18 @@
 
   // Follow the visible gutter changes, or the current comparison when inside a diff editor. The
   // terminal retains ctrl+up/down for prompt navigation above.
+  // Bind the comparison commands directly for toolbar shortcut hints and toolbar focus. The
+  // narrower wrappers below take precedence inside either text pane, preserving side mapping.
+  {
+    "key": "ctrl+up",
+    "command": "workbench.action.compareEditor.previousChange",
+    "when": "textCompareEditorActive && !terminalFocus && (!inputFocus || editorTextFocus)"
+  },
+  {
+    "key": "ctrl+down",
+    "command": "workbench.action.compareEditor.nextChange",
+    "when": "textCompareEditorActive && !terminalFocus && (!inputFocus || editorTextFocus)"
+  },
   {
     "key": "ctrl+up",
     "command": "workbench.action.editor.previousChange",

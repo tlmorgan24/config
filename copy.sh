@@ -105,6 +105,10 @@ if command -v code >/dev/null; then
   for source_dir in "$script_dir/vscode-extensions"/*/; do
     [[ -d "$source_dir" ]] || continue
     package_name="$(basename "$source_dir")"
+    if [[ "$package_name" == diff-at-cursor ]]; then
+      # Native gutter buttons use a proposed menu API. Preserve other runtime arguments.
+      python3 "$source_dir/configure-runtime.py"
+    fi
     mkdir "$vsix_dir/extension"
     rsync -a --exclude='/node_modules/' "${test_excludes[@]}" \
       "$source_dir/" "$vsix_dir/extension/"
