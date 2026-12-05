@@ -4,10 +4,12 @@
 // Usage:
 //
 //	cmdlog record <shell>   run <shell> under a pty, recording its commands (started by .zshrc)
-//	cmdlog search [--here]  print history for fzf: id<TAB>time<TAB>status<TAB>command, newest first
-//	                        (--here: only commands run in the current directory)
+//	cmdlog search [--here] [--output]
+//	                       print history for fzf: id<TAB>time<TAB>status<TAB>command, newest first
+//	                       (--here: current directory; --output: executions with a fifth output field)
 //	cmdlog show <id>        print a command's details and output (for fzf's preview)
 //	cmdlog get <id>         print a command exactly as it was typed
+//	cmdlog copy-output <id> copy an execution's plain output to the macOS clipboard
 //
 // search and show colour commands as zsh does if `$CMDLOG_HIGHLIGHT` is set (see highlight.go).
 //
@@ -58,6 +60,8 @@ func main() {
 		err = show(os.Args[2:])
 	case "get":
 		err = get(os.Args[2:])
+	case "copy-output":
+		err = copyOutput(os.Args[2:])
 	default:
 		usage()
 	}
@@ -68,7 +72,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: cmdlog record <shell> | search [--here] | show <id> | get <id>")
+	fmt.Fprintln(os.Stderr, "usage: cmdlog record <shell> | search [--here] [--output] | show <id> | get <id> | copy-output <id>")
 	os.Exit(2)
 }
 
@@ -112,6 +116,10 @@ func openDB() (*sql.DB, error) {
 		return nil, err
 	}
 	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := migrateRetention(db); err != nil {
 		db.Close()
 		return nil, err
 	}

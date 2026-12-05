@@ -22,7 +22,7 @@ if [[ $1 == --actions ]]; then
   # Ordinary insensitive searches stay entirely in fzf. Reload cached rows only when external
   # filtering is needed, or once to restore them after leaving it.
   local reload=
-  if [[ $FZF_PROMPT == regex* || -e $FZF_SEARCH_STATE/case-sensitive ]]; then
+  if [[ $FZF_PROMPT == regex* || -e $FZF_SEARCH_STATE/case-sensitive || -e $CMDLOG_HISTORY_STATE/output ]]; then
     : > "$FZF_SEARCH_STATE/filtered"
     reload='reload(python3 "$FZF_SEARCH_HELPER" query)+'
   elif [[ -e $FZF_SEARCH_STATE/filtered ]]; then
@@ -30,6 +30,13 @@ if [[ $1 == --actions ]]; then
     reload='reload(python3 "$FZF_SEARCH_HELPER" query)+'
   fi
   print -r -- "${reload}transform-search(zsh -f ${(q)0})"
+  return
+fi
+
+# Output matches are filtered against hidden text by the collector. Keep the query visible but
+# do not match it a second time against the displayed command.
+if [[ -e $CMDLOG_HISTORY_STATE/output && $1 != --pattern ]]; then
+  print
   return
 fi
 

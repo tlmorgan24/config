@@ -19,7 +19,7 @@ import (
 )
 
 // The most output kept per command (the end is kept, as that's usually where errors are)
-const maxCapture = 4 << 20
+const maxCapture = 256 << 10
 
 // Total bytes typed into the terminal, to tell whether keys were pressed while a command ran
 var typed atomic.Int64
@@ -327,6 +327,9 @@ func (w *writer) start(dir, cmdline string) *command {
 			return
 		}
 		c.id, _ = res.LastInsertId()
+		if err := enforceRetention(w.db); err != nil {
+			logger.Printf("expiring history: %v", err)
+		}
 	})
 	return c
 }
@@ -352,17 +355,21 @@ func (w *writer) finish(c *command, status *int) {
 			st = sql.NullInt64{Int64: int64(*status), Valid: true}
 		}
 		_, err := w.db.Exec(
-			`UPDATE commands SET ended = ?, status = ?, output = ?, output_plain = ?, interactive = ?, truncated = ? WHERE id = ?`,
+			`UPDATE commands SET ended = ?, status = ?, output = ?, output_plain = ?, interactive = ?, truncated = ?, output_bytes = ?, output_expired = 0 WHERE id = ?`,
 			unixSeconds(ended),
 			st,
 			colored,
 			plain,
 			interactive,
 			truncated,
+			len(colored)+len(plain),
 			c.id,
 		)
 		if err != nil {
 			logger.Printf("saving output: %v", err)
+		}
+		if err := enforceRetention(w.db); err != nil {
+			logger.Printf("expiring output: %v", err)
 		}
 	})
 }

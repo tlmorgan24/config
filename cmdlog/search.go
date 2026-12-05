@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"syscall"
@@ -34,19 +35,26 @@ const (
 // `cmdlog get <id>` then gives back the command exactly as typed. With `--here`, only commands run
 // in the current directory are included. Commands are coloured as zsh colours them if
 // `$CMDLOG_HIGHLIGHT` is set (see highlight.go).
+// With --output, every execution with retained, non-empty output is included, with its plain
+// output in a fifth field. The collector searches that field and removes it from displayed rows.
 func search(args []string) error {
 	dir := "" // Empty means any directory.
-	switch {
-	case len(args) == 1 && args[0] == "--here":
-		// Getwd gives `$PWD` when it's valid, so this matches the directory zsh recorded (e.g.
-		// /tmp, not /private/tmp).
-		wd, err := os.Getwd()
-		if err != nil {
-			return err
+	outputs := false
+	for _, arg := range args {
+		switch arg {
+		case "--output":
+			outputs = true
+		case "--here":
+			// Getwd gives `$PWD` when it's valid, so this matches the directory zsh recorded (e.g.
+			// /tmp, not /private/tmp).
+			wd, err := os.Getwd()
+			if err != nil {
+				return err
+			}
+			dir = wd
+		default:
+			return errors.New("usage: cmdlog search [--here] [--output]")
 		}
-		dir = wd
-	case len(args) > 0:
-		return errors.New("usage: cmdlog search [--here]")
 	}
 
 	db, err := openDB()
@@ -55,10 +63,15 @@ func search(args []string) error {
 	}
 	defer db.Close()
 
-	rows, err := db.Query(`
+	query := `
 		SELECT c.id, c.started, c.status, c.command, c.dir
 		FROM commands c JOIN (SELECT max(id) AS id FROM commands WHERE ?1 = '' OR dir = ?1 GROUP BY command) latest ON c.id = latest.id
-		ORDER BY c.id DESC`, dir)
+		ORDER BY c.id DESC`
+	if outputs {
+		query = `SELECT id, started, status, command, dir, output_plain FROM commands
+			WHERE (?1 = '' OR dir = ?1) AND output_expired = 0 AND output_plain != '' ORDER BY id DESC`
+	}
+	rows, err := db.Query(query, dir)
 	if err != nil {
 		return err
 	}
@@ -73,7 +86,12 @@ func search(args []string) error {
 		var started float64
 		var status sql.NullInt64
 		var command, commandDir string
-		if err := rows.Scan(&id, &started, &status, &command, &commandDir); err != nil {
+		var output string
+		fields := []any{&id, &started, &status, &command, &commandDir}
+		if outputs {
+			fields = append(fields, &output)
+		}
+		if err := rows.Scan(fields...); err != nil {
 			return err
 		}
 		if coloured, ok := h.highlight(commandDir, command); ok {
@@ -82,7 +100,7 @@ func search(args []string) error {
 		command = strings.NewReplacer("\r\n", " ↵ ", "\n", " ↵ ", "\t", " ").Replace(command)
 		fmt.Fprintf(
 			out,
-			"%d\t%s%s%s\t%s\t%s\n",
+			"%d\t%s%s%s\t%s\t%s",
 			id,
 			dim,
 			formatTime(started, "2006-01-02 15:04"),
@@ -90,6 +108,11 @@ func search(args []string) error {
 			statusSymbol(status),
 			command,
 		)
+		if outputs {
+			// Keep one TSV row per execution. Matching treats line breaks and tabs as spaces.
+			fmt.Fprintf(out, "\t%s", strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(output))
+		}
+		fmt.Fprintln(out)
 	}
 	return rows.Err()
 }
@@ -108,9 +131,9 @@ func show(args []string) error {
 	var dir, command string
 	var status sql.NullInt64
 	var output sql.NullString
-	var interactive, truncated bool
-	err = db.QueryRow(`SELECT started, ended, dir, command, status, output, interactive, truncated FROM commands WHERE id = ?`, id).
-		Scan(&started, &ended, &dir, &command, &status, &output, &interactive, &truncated)
+	var interactive, truncated, expired bool
+	err = db.QueryRow(`SELECT started, ended, dir, command, status, output, interactive, truncated, output_expired FROM commands WHERE id = ?`, id).
+		Scan(&started, &ended, &dir, &command, &status, &output, &interactive, &truncated, &expired)
 	if err != nil {
 		return err
 	}
@@ -148,7 +171,9 @@ func show(args []string) error {
 	if truncated {
 		fmt.Printf("%s(output too long: only the end is kept)%s\n", dim, reset)
 	}
-	if output.String == "" {
+	if expired {
+		fmt.Printf("%s(output expired)%s\n", dim, reset)
+	} else if output.String == "" {
 		fmt.Printf("%s(no output)%s\n", dim, reset)
 	} else {
 		fmt.Println(output.String)
@@ -182,6 +207,30 @@ func openForID(args []string) (*sql.DB, int64, error) {
 	}
 	db, err := openDB()
 	return db, id, err
+}
+
+// copyOutput leaves the clipboard untouched on expired or empty output, and reports success only
+// after pbcopy exits successfully. No preview metadata or colour escapes enter the clipboard.
+func copyOutput(args []string) error {
+	db, id, err := openForID(args)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var output sql.NullString
+	var expired bool
+	if err := db.QueryRow(`SELECT output_plain, output_expired FROM commands WHERE id = ?`, id).Scan(&output, &expired); err != nil {
+		return err
+	}
+	if expired {
+		return errors.New("output expired")
+	}
+	if output.String == "" {
+		return errors.New("no output to copy")
+	}
+	cmd := exec.Command("pbcopy")
+	cmd.Stdin = strings.NewReader(output.String)
+	return cmd.Run()
 }
 
 func statusSymbol(status sql.NullInt64) string {

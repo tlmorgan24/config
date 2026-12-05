@@ -26,41 +26,80 @@ ANSI = re.compile(rb"\x1b\[[0-?]*[ -/]*[@-~]")
 HERE = Path(__file__).resolve().parent
 
 
-def match(rows, query, prompt, sensitive, nth, scheme):
+class MatchJob:
+    """Stop the previous external matcher as soon as a newer query arrives."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.cancelled = False
+        self.process = None
+
+    def cancel(self):
+        with self.lock:
+            self.cancelled = True
+            if self.process is not None and self.process.poll() is None:
+                self.process.kill()
+
+    def run(self, args, data=None, env=None):
+        with self.lock:
+            if self.cancelled:
+                return b""
+            self.process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                            stderr=subprocess.DEVNULL, env=env)
+            process = self.process
+        output, _ = process.communicate(data)
+        return output if process.returncode == 0 else b""
+
+
+def match(rows, query, prompt, sensitive, nth, scheme, job=None, plain=False):
+    job = job or MatchJob()
+    def emit(selected):
+        if plain:
+            # Never copy the entire matched output back into the UI or its result buffer.
+            return b"".join(b"\t".join(row.split(b"\t", 4)[:4]) + b"\n" for row in selected)
+        return b"".join(selected)
+
     if not rows:
         return b""
     if not query:
-        return b"".join(rows)
+        return emit(rows)
     env = dict(os.environ, FZF_QUERY=query, FZF_PROMPT=prompt,
                FZF_DEFAULT_OPTS="", FZF_DEFAULT_OPTS_FILE="")
     if prompt.startswith("regex"):
         # Search the same original TSV fields as fzf, without colour escapes.
         start = int(nth.rstrip(".")) - 1
-        texts = [b"\t".join(ANSI.sub(b"", row).rstrip(b"\n").split(b"\t")[start:])
+        texts = [b"\t".join((row if plain else ANSI.sub(b"", row)).rstrip(b"\n").split(b"\t")[start:])
                  for row in rows]
-        result = subprocess.run(
+        result = job.run(
             ["rg", "--no-config", "--color=never", "--line-number", "--no-heading",
              "--case-sensitive" if sensitive else "--ignore-case", "-e", query],
-            input=b"\n".join(texts) + b"\n", stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            data=b"\n".join(texts) + b"\n")
         # Invalid/incomplete regexes simply have no matches while being edited.
-        if result.returncode:
+        if not result:
             return b""
-        return b"".join(rows[int(line.split(b":", 1)[0]) - 1]
-                        for line in result.stdout.splitlines())
-    rewritten = subprocess.run(
-        ["zsh", "-f", str(HERE / "fzf-search-mode.zsh")], env=env,
-        stdout=subprocess.PIPE, check=True).stdout.decode().rstrip("\n")
+        return emit(rows[int(line.split(b":", 1)[0]) - 1]
+                    for line in result.splitlines())
+    rewritten = job.run(
+        ["zsh", "-f", str(HERE / "fzf-search-mode.zsh"), "--pattern"],
+        env=env).decode().rstrip("\n")
     # fzf `--filter` `--ansi` removes colour escapes from output. Return row indexes instead, then
     # emit the untouched rows so previews and coloured labels survive.
-    indexed = b"".join(str(index).encode() + b"\t" + row for index, row in enumerate(rows))
-    field = str(int(nth.rstrip(".")) + 1) + (".." if nth.endswith("..") else "")
-    indexes = subprocess.run(
-        ["fzf", "--ansi", f"--nth={field}", "--delimiter=\t", f"--scheme={scheme}",
+    if plain:
+        indexed = b"".join(str(index).encode() + b"\t" + row.split(b"\t", 4)[4]
+                           for index, row in enumerate(rows))
+        field = "2.."
+    else:
+        indexed = b"".join(str(index).encode() + b"\t" + row for index, row in enumerate(rows))
+        field = str(int(nth.rstrip(".")) + 1) + (".." if nth.endswith("..") else "")
+    if job.cancelled:
+        return b""
+    indexes = job.run(
+        ["fzf", "--no-ansi" if plain else "--ansi", f"--nth={field}", "--delimiter=\t", f"--scheme={scheme}",
          "--accept-nth=1",
          "--tiebreak=index",
          "+i" if sensitive else "-i", f"--filter={rewritten}"],
-        input=indexed, stdout=subprocess.PIPE, env=env).stdout
-    return b"".join(rows[int(index)] for index in indexes.splitlines())
+        data=indexed, env=env)
+    return emit(rows[int(index)] for index in indexes.splitlines())
 
 
 class Cache:
@@ -74,6 +113,8 @@ class Cache:
         self.sent = -1
         self.source_lock = threading.Lock()
         self.closed = False
+        self.external_nth = None
+        self.job = None
 
     def _stop(self):
         if self.process is not None:
@@ -84,11 +125,14 @@ class Cache:
             self.process.wait()
 
     def stop(self):
+        with self.lock:
+            if self.job:
+                self.job.cancel()
         with self.source_lock:
             self.closed = True
             self._stop()
 
-    def source(self, command):
+    def source(self, command, external_nth=None):
         with self.source_lock:
             if self.closed:
                 return
@@ -96,7 +140,10 @@ class Cache:
             process = subprocess.Popen(
                 ["zsh", "-fc", command], stdout=subprocess.PIPE, start_new_session=True)
             with self.lock:
+                if self.job:
+                    self.job.cancel()
                 self.process = process
+                self.external_nth = external_nth
                 self.rows = []
                 self.loading = True
                 self.revision += 1
@@ -122,7 +169,7 @@ class Cache:
     def request(self, request):
         action = request["action"]
         if action == "set-source":
-            self.source(request["command"])
+            self.source(request["command"], request.get("external_nth"))
             return b""
         if action == "poll":
             with self.lock:
@@ -133,17 +180,24 @@ class Cache:
             return b""
         with self.lock:
             rows, revision = self.rows[:], self.revision
-        if not request["sensitive"] and not request["prompt"].startswith("regex"):
+            external_nth = self.external_nth
+            if self.job:
+                self.job.cancel()
+            self.job = job = MatchJob()
+        if not external_nth and not request["sensitive"] and not request["prompt"].startswith("regex"):
             result = b"".join(rows)  # Let the UI match, rank and highlight natively.
         else:
             result = match(rows, request["query"], request["prompt"], request["sensitive"],
-                           self.nth, self.scheme)
+                           external_nth or self.nth, self.scheme, job, plain=bool(external_nth))
         with self.lock:
-            self.sent = revision
+            if self.job is job and not job.cancelled:
+                self.sent = revision
+            else:
+                return b""
         return result
 
 
-def client(action, command=None):
+def client(action, command=None, external_nth=None):
     state = Path(os.environ["FZF_SEARCH_STATE"])
     if action == "toggle-case":
         flag = state / "case-sensitive"
@@ -152,7 +206,8 @@ def client(action, command=None):
         else:
             flag.touch()
         return
-    request = dict(action=action, command=command, query=os.environ.get("FZF_QUERY", ""),
+    request = dict(action=action, command=command, external_nth=external_nth,
+                   query=os.environ.get("FZF_QUERY", ""),
                    prompt=os.environ.get("FZF_PROMPT", "fuzzy> "),
                    sensitive=(state / "case-sensitive").exists())
     with socket.socket(socket.AF_UNIX) as connection:
@@ -196,7 +251,7 @@ if __name__ == "__main__":
     try:
         if sys.argv[1] == "run":
             sys.exit(run(*sys.argv[2:5], sys.argv[5:]))
-        client(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
+        client(sys.argv[1], *sys.argv[2:4])
     except BrokenPipeError:
         # A newer query has replaced this reload.
         sys.stdout = open(os.devnull, "w")

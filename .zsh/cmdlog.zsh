@@ -61,31 +61,34 @@ if [[ -n "$_cmdlog_secret" ]]; then
 fi
 
 # ctrl+r: search the recorded history (replacing fzf's own ctrl+r, set up in ~/.zsh/fzf/config.zsh).
-# Shows each distinct command once (its most recent run), and previews its directory, time, exit
+# Initially shows each distinct command once (its most recent run), and previews its directory, time, exit
 # status and output. Press enter to insert the command at the cursor (not run it), so e.g. `cmd1 &&
 # <ctrl+r>` can find cmd2 to follow cmd1. The search starts empty, rather than with what's already
-# typed (unlike fzf's ctrl+r).
+# typed (unlike fzf's ctrl+r). alt+f searches individual executions' retained output instead, and
+# alt+c copies the selected execution's plain output without closing the picker.
 if (( $+commands[cmdlog] )); then
   cmdlog-history-widget() {
     # Whether the list starts with its commands coloured like the command line (the preview always
-    # is). Off, as colouring takes ~2ms per command, and the history only grows (~13 distinct
-    # commands a day, so ~10s for a year's worth), and this would be paid every time the list is
-    # (re)loaded. alt+t toggles it.
+    # is). Off, as colouring takes ~2ms per command: up to ~20s for 10,000 executions, paid every
+    # time the list is (re)loaded. alt+t toggles it.
     local colour_rows=0
     # Pressing alt+r toggles between all commands and only those run in the current directory
-    # (like atuin), and alt+t toggles colouring the list's commands. Both reload the list. The
+    # (like atuin), alt+t toggles colouring the list's commands, and alt+f switches the search
+    # target. All reload the list. The
     # header shows which directory is shown, and the help colours enabled toggles green (see
     # _fzf_help). In `$CMDLOG_HISTORY_STATE`, `here` exists while it's this directory, and `colour`
-    # while colouring. (fzf runs this in a new shell, in this directory. The header is set with the
+    # while colouring, and `output` while searching output. (fzf runs this in a new shell, in this
+    # directory. The header is set with the
     # `:` form, as the last action, so a directory name containing brackets can't break it. Setting
     # CMDLOG_HIGHLIGHT to nothing stops cmdlog colouring.)
     local toggle=(
-      '[[ $FZF_KEY == alt-r ]] && flag=here || flag=colour'
+      'case $FZF_KEY in alt-r) flag=here;; alt-f) flag=output;; *) flag=colour;; esac'
       '[[ -e $CMDLOG_HISTORY_STATE/$flag ]] && rm $CMDLOG_HISTORY_STATE/$flag || touch $CMDLOG_HISTORY_STATE/$flag'
-      'args= header="all directories" env='
+      'args= header="all directories" env= field='
       '[[ -e $CMDLOG_HISTORY_STATE/here ]] && args=--here header="${PWD/#$HOME/~}"'
       '[[ -e $CMDLOG_HISTORY_STATE/colour ]] || env="CMDLOG_HIGHLIGHT= "'
-      'echo "execute-silent(python3 \"\$FZF_SEARCH_HELPER\" set-source \"${env}cmdlog search $args\")+reload(python3 \"\$FZF_SEARCH_HELPER\" query)+change-header:$header"'
+      'if [[ -e $CMDLOG_HISTORY_STATE/output ]]; then args+=" --output"; field=5..; header+=" · searching output"; else header+=" · searching commands"; fi'
+      'echo "execute-silent(python3 \"\$FZF_SEARCH_HELPER\" set-source \"${env}cmdlog search $args\" $field)+trigger(change)+reload(python3 \"\$FZF_SEARCH_HELPER\" query)+change-header:$header"'
     )
     local FZF_OPTS=(  # fzf options specific to this widget, in addition to FZF_DEFAULT_OPTS
       --delimiter=$'\t'  # cmdlog search gives `id<TAB>time<TAB>status<TAB>command`.
@@ -98,20 +101,23 @@ if (( $+commands[cmdlog] )); then
       --layout=default  # Newest commands nearest the command line
       --preview='cmdlog show {1}'
       --preview-window=up,50%,sharp,wrap
-      --header='all directories'
-      --bind="alt-r,alt-t:transform:${(j:; :)toggle}"
+      --header='all directories · searching commands'
+      --bind="alt-r,alt-t,alt-f:transform:${(j:; :)toggle}"
+      --bind='alt-c:transform:if [[ -z {1} ]]; then echo "change-preview-label:No output selected"; elif message=$(cmdlog copy-output {1} 2>&1); then echo "change-preview-label:Output copied"; else echo "change-preview-label:Could not copy output — $message"; fi'
+      --bind='focus:change-preview-label()'
     )
     local hints=(
       'export FZF_HELP_ACTIVE_KEYS='
       '[[ -e $CMDLOG_HISTORY_STATE/here ]] || FZF_HELP_ACTIVE_KEYS+="|⌥r|"'
       '[[ -e $CMDLOG_HISTORY_STATE/colour ]] && FZF_HELP_ACTIVE_KEYS+="|⌥t|"'
+      '[[ -e $CMDLOG_HISTORY_STATE/output ]] && FZF_HELP_ACTIVE_KEYS+="|⌥f|"'
     )
     local reply REPLY
     _fzf_help -c "${(j:; :)hints}" ⌥r 'all directories' ⌥s 'search mode' ⌥i insensitive \
-      ⌥t highlight \
+      ⌥f 'search output' ⌥c 'copy output' ⌥t highlight \
       ⇧↑/↓ 'scroll output' \
       ⌥z 'wrap output' enter insert esc quit
-    FZF_OPTS+=($reply --bind="alt-r,alt-t:+transform-border-label:$REPLY")
+    FZF_OPTS+=($reply --bind="alt-r,alt-t,alt-f:+transform-border-label:$REPLY")
     _fzf_search_mode_opts
     FZF_OPTS+=($reply)
     # cmdlog colours the commands (in the list and the preview) as they're coloured on the command

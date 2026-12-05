@@ -620,6 +620,20 @@ func TestParseKey(t *testing.T) {
 	}
 }
 
+func TestPreviewResizeUsesAltArrows(t *testing.T) {
+	u := &ui{p: &plan{}, rows: make([]row, 30), width: 100, height: 40, listRows: 15}
+	before := u.listHeight()
+	if !u.navigate("alt-up") || u.listHeight() != before-3 {
+		t.Fatalf("alt-up: list height %d, previously %d", u.listHeight(), before)
+	}
+	if !u.navigate("alt-down") || u.listHeight() != before {
+		t.Fatalf("alt-down: list height %d, originally %d", u.listHeight(), before)
+	}
+	if u.navigate("cmd-up") || u.navigate("cmd-down") {
+		t.Fatal("command arrows still resize the preview")
+	}
+}
+
 func TestFit(t *testing.T) {
 	base := "<base>"
 	tests := []struct {

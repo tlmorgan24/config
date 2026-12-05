@@ -93,9 +93,9 @@ var (
 	previewHelp = []struct{ key, desc string }{
 		{"⇧↑/↓", "scroll"},
 		{"⌥z", "wrap"},
-		{"⌘↑/↓", "resize"},
+		{"⌥↑/↓", "resize"},
 	}
-	hiddenPreviewHelp = []struct{ key, desc string }{{"⌘↑", "show"}}
+	hiddenPreviewHelp = []struct{ key, desc string }{{"⌥↑", "show"}}
 )
 
 type ui struct {
@@ -291,12 +291,12 @@ func (u *ui) navigate(key string) bool {
 		u.scroll = max(u.scroll-u.previewHeight(), 0)
 	case "ctrl-f":
 		u.scroll += u.previewHeight()
-	// As sent by Ghostty and VS Code (see their config), moving the separator up/down
-	case "cmd-up", "cmd-down":
+	// Move the separator up/down.
+	case "alt-up", "alt-down":
 		// Step from the list's height as drawn, so each key acts straight away, even if the height
 		// was limited.
 		step := 3
-		if key == "cmd-up" {
+		if key == "alt-up" {
 			step = -step
 		}
 		u.listRows = max(u.listHeight()+step, 1)

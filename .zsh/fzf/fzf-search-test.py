@@ -10,8 +10,10 @@ import pty
 import re
 import socket
 import signal
+import sqlite3
 import struct
 import subprocess
+import sys
 import tempfile
 import termios
 import threading
@@ -62,6 +64,30 @@ class Matching(unittest.TestCase):
                 self.assertEqual(calls.read_text(), "run\n")
             finally:
                 cache.stop()
+
+    def test_obsolete_matcher_is_cancelled(self):
+        job = search.MatchJob()
+        finished = threading.Event()
+        def run():
+            job.run(["sleep", "30"])
+            finished.set()
+        worker = threading.Thread(target=run, daemon=True)
+        worker.start()
+        deadline = time.monotonic() + 3
+        while job.process is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertIsNotNone(job.process)
+        job.cancel()
+        self.assertTrue(finished.wait(2), "obsolete matcher kept running")
+        self.assertEqual(job.run(["printf", "obsolete"]), b"")
+
+    def test_output_matches_do_not_expose_hidden_text(self):
+        rows = [b"1\tdate\t0\tbuild\tFatal Error\n", b"2\tdate\t0\tbuild\tSuccess\n"]
+        for mode in ("fuzzy", "words", "phrase", "regex"):
+            with self.subTest(mode=mode):
+                self.assertEqual(search.match(rows, "Error", mode, False, "5..", "history", plain=True), b"1\tdate\t0\tbuild\n")
+        self.assertEqual(search.match(rows, "", "fuzzy", False, "5..", "history", plain=True),
+                         b"1\tdate\t0\tbuild\n2\tdate\t0\tbuild\n")
 
 
 class Interactive(unittest.TestCase):
@@ -335,7 +361,7 @@ class Browse(Interactive):
             deadline = time.monotonic() + 5
             while time.monotonic() < deadline:
                 state = self.request()
-                if state.get("current", {}).get("text", "").split("\t")[0] == str(child):
+                if (state.get("current") or {}).get("text", "").split("\t")[0] == str(child):
                     break
                 time.sleep(0.04)
             else:
@@ -381,12 +407,18 @@ class History(Interactive):
         binary.write_text('''#!/bin/sh
 case "$1" in
   search)
+    case " $* " in
+      *' --output '*)
+        printf 'old\\tdate\\t0\\tbuild\\tFatal Error old output\\nnew\\tdate\\t0\\tbuild\\tSuccess\\n'
+        exit ;;
+    esac
     if [ "$2" = --here ]; then
       printf 'here\\tdate\\t0\\tGit Here\\n'
     else
       printf 'all\\tdate\\t0\\tGit Push\\nother\\tdate\\t0\\talpha\\n'
     fi ;;
   get) printf 'command-%s' "$2" ;;
+  copy-output) printf '%s' "$2" > "$HOME/copied-id" ;;
 esac
 ''')
         binary.chmod(0o755)
@@ -431,6 +463,42 @@ print -r -- "$LBUFFER"
         os.write(self.master, b"\x7f")
         self.wait_for(1)
 
+    def test_output_target_preserves_query_modes_copy_and_selected_run(self):
+        self.wait_for(2)
+        self.request("change-query(error)")
+        self.wait_for(0)
+        os.write(self.master, b"\x1bf")
+        state = self.wait_for(1)
+        self.assertIn("build", state["current"]["text"])
+        self.assertNotIn("Fatal", state["current"]["text"])
+        os.write(self.master, b"\x1bi")
+        self.wait_for(0)
+        os.write(self.master, b"\x1bi")
+        self.wait_for(1)
+        for mode in ["words", "phrase", "regex"]:
+            os.write(self.master, b"\x1bs")
+            self.wait_for(1, mode + "> ")
+        self.request("change-query(^Fatal Error old output$)")
+        self.wait_for(1)
+        os.write(self.master, b"\x1bc")
+        deadline = time.monotonic() + 5
+        copied = self.home / "copied-id"
+        while not copied.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(copied.read_text(), "old")
+        self.wait_for(1)
+        os.write(self.master, b"\x1bf")
+        self.wait_for(0)
+        os.write(self.master, b"\x1bf")
+        self.wait_for(1)
+        os.write(self.master, b"\x1br")
+        self.wait_for(1)
+        os.write(self.master, b"\x1bt")
+        self.wait_for(1)
+        self.request("accept")
+        output, _ = self.process.communicate(timeout=5)
+        self.assertEqual(output.decode().strip(), "command-old")
+
 
 class Claude(Interactive):
     extra_functions = ["claude-search"]
@@ -468,5 +536,81 @@ claude-search
         self.assertEqual(output.decode().strip(), "--resume session-here")
 
 
+def benchmark_history():
+    """Exercise the real source and matcher at both retention limits, without personal history."""
+    with tempfile.TemporaryDirectory(prefix="cmdlog-capacity-", dir="/tmp") as tmp:
+        binary = Path(tmp) / "cmdlog"
+        subprocess.run(["go", "build", "-o", str(binary), "."], cwd=ROOT / "cmdlog", check=True)
+        previous = os.environ.copy()
+        os.environ.update(CMDLOG_DIR=tmp, CMDLOG_HIGHLIGHT="")
+        try:
+            subprocess.run([str(binary), "search"], check=True, stdout=subprocess.DEVNULL)
+            with sqlite3.connect(Path(tmp) / "history.db") as db:
+                # 10,000 executions and 100 MiB across both versions; each output is ~5 KiB.
+                size = (100 << 20) // 20000
+                text = ("build src/module.go:42 testing package example 界\n" * 200).encode()
+                text = text[:size - 32].decode(errors="ignore")
+                rows = []
+                for i in range(10000):
+                    output = text + f"\nresult-{i:05d} complete"
+                    rows.append((i, f"build {i}", output, output, len(output.encode()) * 2))
+                db.executemany("INSERT INTO commands(session,started,dir,command,output,output_plain,output_bytes) VALUES ('bench',?,'/tmp',?,?,?,?)", rows)
+                used = db.execute("SELECT sum(output_bytes) FROM commands").fetchone()[0]
+            del rows
+            cache = search.Cache("4..", "history")
+            start = time.monotonic()
+            cache.source(str(binary) + " search --output", "5..")
+            try:
+                while cache.loading:
+                    time.sleep(0.01)
+                assert len(cache.rows) == 10000
+                print(f"10,000 executions; {used / (1 << 20):.2f} MiB stored; load {time.monotonic() - start:.3f}s", flush=True)
+                for mode, query in [("fuzzy", "r09999"), ("words", "result-09999 complete"),
+                                    ("phrase", "result-09999 complete"),
+                                    ("regex", "result-09999 complete$")]:
+                    times = []
+                    for sensitive in (False, True):
+                        start = time.monotonic()
+                        result = cache.request(dict(action="query", query=query, prompt=mode,
+                                                    sensitive=sensitive))
+                        times.append(time.monotonic() - start)
+                        assert b"build 9999" in result
+                        assert b"result-09999" not in result
+                    print(f"{mode}: insensitive {times[0]:.3f}s; sensitive {times[1]:.3f}s", flush=True)
+                for mode in ("fuzzy", "words", "phrase", "regex"):
+                    start = time.monotonic()
+                    result = cache.request(dict(action="query", query="zzzzMissingNeedle", prompt=mode, sensitive=False))
+                    assert result == b""
+                    print(f"{mode} no match: {time.monotonic() - start:.3f}s", flush=True)
+                # Also cover the opposite distribution: the full budget in 200 maximum-sized
+                # outputs, with the other 9,800 execution records retaining no output.
+                with sqlite3.connect(Path(tmp) / "history.db") as db:
+                    db.execute("UPDATE commands SET output=NULL, output_plain=NULL, output_bytes=0")
+                    for i in range(200):
+                        suffix = f" result-{i:05d} complete"
+                        output = ("build log record 0123456789\n" * 11000)[:(256 << 10) - len(suffix)] + suffix
+                        db.execute("UPDATE commands SET output=?, output_plain=?, output_bytes=? WHERE id=?", (output, output, len(output)*2, i+1))
+                start = time.monotonic()
+                cache.source(str(binary) + " search --output", "5..")
+                while cache.loading:
+                    time.sleep(0.01)
+                assert len(cache.rows) == 200
+                print(f"200 maximum-sized outputs; 100 MiB stored; load {time.monotonic() - start:.3f}s", flush=True)
+                for mode, query in [("fuzzy", "r00199"), ("words", "result-00199 complete"),
+                                    ("phrase", "result-00199 complete"), ("regex", "result-00199 complete$")]:
+                    start = time.monotonic()
+                    result = cache.request(dict(action="query", query=query, prompt=mode, sensitive=False))
+                    assert b"build 199\n" in result
+                    print(f"{mode}: {time.monotonic() - start:.3f}s", flush=True)
+            finally:
+                cache.stop()
+        finally:
+            os.environ.clear()
+            os.environ.update(previous)
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:] == ["--benchmark-history"]:
+        benchmark_history()
+    else:
+        unittest.main()
