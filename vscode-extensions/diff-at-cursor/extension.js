@@ -2,6 +2,10 @@ const vscode = require('vscode');
 
 exports.activate = (context) => {
   require('./hunk-actions').register(context);
+  const sidebar = require('./sidebar').create(vscode);
+  const blame = require('./blame').register(context, sidebar);
+  exports.deactivate = async () => { await blame.dispose(); await sidebar.dispose(); };
+  let transitioning = false;
   let comparison;
   let pending = Promise.resolve();
 
@@ -20,6 +24,9 @@ exports.activate = (context) => {
   }
 
   function resetOnFileChange() {
+    if (!transitioning && !(vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff)) {
+      void sidebar.release('diff');
+    }
     const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
     const uri = input instanceof vscode.TabInputTextDiff ? input.modified : input?.uri;
     if (uri && workingUri(uri)?.toString() !== comparison?.working.toString()) {
@@ -30,6 +37,12 @@ exports.activate = (context) => {
   async function toggle() {
     const editor = vscode.window.activeTextEditor;
     if (!editor) return;
+    try {
+      if (await blame.toggleDiff(editor)) return;
+    } catch (error) {
+      vscode.window.showErrorMessage(`Cannot open blame diff: ${error.message}`);
+      return;
+    }
     resetOnFileChange();
 
     const selection = editor.selection;
@@ -72,10 +85,29 @@ exports.activate = (context) => {
     vscode.window.onDidChangeActiveTextEditor(resetOnFileChange),
     vscode.window.tabGroups.onDidChangeTabs(resetOnFileChange),
     vscode.window.tabGroups.onDidChangeTabGroups(resetOnFileChange),
-    vscode.commands.registerCommand('diffAtCursor.toggle', () => {
-      const result = pending.then(toggle);
-      pending = result.catch(() => {});
-      return result;
-    })
+    vscode.commands.registerCommand('diffAtCursor.toggle', () => queueToggle(false)),
+    vscode.commands.registerCommand('diffAtCursor.toggleWithSidebar', () => queueToggle(true))
   );
+  function queueToggle(sidebarVisible) {
+    const result = pending.then(async () => {
+      transitioning = true;
+      try {
+        const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+        // A diff opened from Source Control has not hidden the sidebar. Leaving
+        // that diff must preserve its layout without hiding and reopening it.
+        if (!(input instanceof vscode.TabInputTextDiff)) {
+          await sidebar.acquire('diff', sidebarVisible);
+        }
+        await toggle();
+      } finally {
+        transitioning = false;
+        if (!(vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff)) {
+          await sidebar.release('diff');
+        }
+      }
+    });
+    pending = result.catch(() => {});
+    return result;
+  }
+  return { settled: blame.settled };
 };

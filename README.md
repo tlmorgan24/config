@@ -353,7 +353,6 @@ Most of these are default, some are custom (or the keybinding was customised) an
 * alt+cmd+c - copy relative path to current file, with reference to current line/selection if the editor is currently focused (e.g. `src/main.go`, `src/main.go:12` or `src/main.go:12-18`). With multiple cursors, copies one reference per line (separated by \n). If editor is focused, but still only want to copy only the file with no reference, do cmd+k then the same shortcut.
 * alt+cmd+shift+c - as above, but absolute instead of relative path.
 * alt+z: Toggle between views that wrap long lines vs let them run off the screen.
-* cmd+d: toggle normal/diff view of current file at current cursor location. From a historical diff (e.g. in the Source Control graph), the first press compares its left-hand revision with the editable working file. From a standalone file opened at an old commit, it compares that displayed revision with the editable working file. Further presses toggle between that comparison and the working file alone. Switching to another file resets the comparison to the default diff (working tree vs latest commit).
 
 ### Navigation and editing
 
@@ -368,8 +367,13 @@ Most of these are default, some are custom (or the keybinding was customised) an
 
 * ctrl+tab - switch between most-recently focused files.
 * ctrl+left/right - switch between most recent cursor locations (including across files). Add shift to select (if within same file).
-* ctrl+up/down - in the editor, move to the diff patch above/below the cursor; add shift to select. In the file explorer, open the previous/next Git-changed file (staged, unstaged or untracked).
+
+### Git
+
+* cmd+d: toggle git diff view of current file at current cursor location, hiding the sidebar while the diff is open (to save horizontal space) and restoring it afterwards if it was previously visible. From a historical diff (e.g. in the Source Control graph), the first press compares its left-hand revision with the editable working file. From a standalone file opened at an old commit, it compares that displayed revision with the editable working file. Further presses toggle between that comparison and the working file alone. Switching to another file resets the comparison to the default diff (working tree vs latest commit).
+* ctrl+up/down - in the editor, move to the diff patch above/below the cursor (works in both normal and git diff views); add shift to select. In the file explorer, open the previous/next Git-changed file (staged, unstaged or untracked).
 * fn+left/right - replace the current working file with its previous/next Git revision. With local changes, the first left removes those changes; returning all the way right restores them. Editing an older revision discards the forward history, including the original local changes. Staging is left untouched. macOS sends these shortcuts as Home/End, so physical Home/End keys have the same behaviour.
+* cmd+b: toggle git blame view of current file, with the sidebar following the same visibility rules as cmd+d. From here, cmd+d toggles a diff of the current line's commit against its parent, rather than the usual cmd+d behaviour.
 
 ### Intelligent copy/paste
 

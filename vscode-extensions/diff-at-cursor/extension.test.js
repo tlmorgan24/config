@@ -16,9 +16,10 @@ const file = (name = 'a') => new Uri('file', `/repo/${name}`);
 const revision = (ref, name = 'a') => new Uri('git', `/repo/${name}.git`,
   JSON.stringify({ path: `/repo/${name}`, ref }));
 
-function harness() {
+function harness(sidebarVisible = false) {
   const listeners = [], calls = [];
-  let command, fail = false;
+  const commands = new Map();
+  let fail = false;
   const subscribe = (handler) => { listeners.push(handler); return { dispose() {} }; };
   const window = {
     tabGroups: {
@@ -44,9 +45,12 @@ function harness() {
   const vscode = {
     window, TabInputTextDiff, TextEditorRevealType: { InCenter: 0 },
     commands: {
-      registerCommand(id, handler) { command = handler; return { dispose() {} }; },
+      registerCommand(id, handler) { commands.set(id, handler); return { dispose() {} }; },
       async executeCommand(id, ...args) {
         calls.push([id, ...args]);
+        if (id === 'workbench.action.closeSidebar') { sidebarVisible = false; return; }
+        if (id === 'workbench.action.focusSideBar') { sidebarVisible = true; return; }
+        if (id === 'workbench.action.focusActiveEditorGroup') return;
         await Promise.resolve();
         if (fail) throw new Error('Cannot open file');
         if (id === 'vscode.diff') activate(new TabInputTextDiff(args[0], args[1]));
@@ -55,6 +59,8 @@ function harness() {
     },
   };
   const sandbox = { exports: {}, require: (id) => {
+    if (id === './sidebar') return require('./sidebar');
+    if (id === './blame') return { register: () => ({ toggleDiff: async () => false }) };
     if (id === './hunk-actions') return { register() {} };
     assert.equal(id, 'vscode'); return vscode;
   } };
@@ -62,7 +68,8 @@ function harness() {
   sandbox.exports.activate({ subscriptions: [] });
   activate({ uri: file() });
   return {
-    window, calls, activate, toggle: () => command(),
+    window, calls, activate, toggle: () => commands.get(sidebarVisible ? 'diffAtCursor.toggleWithSidebar' : 'diffAtCursor.toggle')(),
+    sidebarVisible: () => sidebarVisible,
     input: () => window.tabGroups.activeTabGroup.activeTab.input,
     fail: (value) => { fail = value; },
   };
@@ -190,4 +197,36 @@ test('a malformed standalone Git URI does not open a guessed file or the usual G
   h.activate({ uri: new Uri('git', '/display-name.git', 'invalid') });
   await h.toggle();
   assert.equal(h.calls.length, 0);
+});
+
+
+for (const visible of [false, true]) {
+  test(`diff restores an initially ${visible ? 'visible' : 'hidden'} sidebar`, async () => {
+    const h = harness(visible);
+    await h.toggle();
+    assert.equal(h.sidebarVisible(), false);
+    await h.toggle();
+    assert.equal(h.sidebarVisible(), visible);
+  });
+}
+
+
+test('leaving a Source Control diff keeps the sidebar open and returning hides it', async () => {
+  const h = harness(true);
+  const original = revision('HEAD');
+  h.activate(new TabInputTextDiff(original, file()));
+  assert.equal(h.sidebarVisible(), true);
+  await h.toggle();
+  assert.equal(h.input().uri.toString(), file().toString());
+  assert.equal(h.sidebarVisible(), true);
+  assert.equal(h.calls.some(([id]) => id === 'workbench.action.closeSidebar'), false,
+    'leaving a Source Control diff must not briefly hide the sidebar');
+  assert.equal(h.calls.some(([id]) => id === 'workbench.action.focusSideBar'), false,
+    'an untouched sidebar must not be reopened');
+  await h.toggle();
+  assert.equal(h.input().original, original);
+  assert.equal(h.sidebarVisible(), false);
+  assert.equal(h.calls.filter(([id]) => id === 'workbench.action.closeSidebar').length, 1);
+  await h.toggle();
+  assert.equal(h.sidebarVisible(), true);
 });

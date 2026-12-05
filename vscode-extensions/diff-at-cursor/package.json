@@ -1,19 +1,41 @@
 {
   "name": "diff-at-cursor",
   "publisher": "tlmorgan24",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "engines": { "vscode": "^1.149.0" },
   "main": "./extension.js",
   "enabledApiProposals": ["contribDiffEditorGutterToolBarMenus"],
-  "scripts": { "test": "node --test *.test.js" },
+  "scripts": { "test": "node --test *.test.js", "test:layout": "node live/layout-check.cjs" },
   "contributes": {
+    "configuration": {
+      "title": "Diff at Cursor",
+      "properties": {
+        "editor.lineDecorationsWidth": {
+          "type": ["number", "string"],
+          "default": 10,
+          "description": "Width of the editor decoration gutter. Temporarily widened while file blame is active."
+        },
+        "editor.lineNumbersMinChars": {
+          "type": "number",
+          "default": 3,
+          "description": "Legacy blame setting retained to restore preferences saved by earlier versions."
+        }
+      }
+    },
     "commands": [
+      { "command": "diffAtCursor.toggleBlame", "title": "Toggle File Blame", "category": "Git" },
+      { "command": "diffAtCursor.toggleBlameWithSidebar", "title": "Toggle File Blame", "category": "Git" },
       { "command": "diffAtCursor.toggle", "title": "Toggle Diff at Cursor" },
+      { "command": "diffAtCursor.toggleWithSidebar", "title": "Toggle Diff at Cursor" },
       { "command": "diffAtCursor.stageBlock", "title": "Stage Block", "category": "Git", "icon": "$(plus)" },
       { "command": "diffAtCursor.stageSelection", "title": "Stage Selection", "category": "Git", "icon": "$(plus)" }
     ],
     "menus": {
       "commandPalette": [
+        { "command": "diffAtCursor.toggle", "when": "!sideBarVisible" },
+        { "command": "diffAtCursor.toggleWithSidebar", "when": "sideBarVisible" },
+        { "command": "diffAtCursor.toggleBlame", "when": "!sideBarVisible" },
+        { "command": "diffAtCursor.toggleBlameWithSidebar", "when": "sideBarVisible" },
         { "command": "diffAtCursor.stageBlock", "when": "false" },
         { "command": "diffAtCursor.stageSelection", "when": "false" }
       ],

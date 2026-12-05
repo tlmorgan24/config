@@ -1,7 +1,7 @@
-// Can be opened in VS Code via Preferences: Open Keyboard Shortcuts (JSON).
-// Punctuation here uses VS Code's US virtual-key names, not necessarily the character typed on
-// another layout. Use the Keyboard Shortcuts editor's displayed shortcut for the current layout.
-// In particular, ctrl+shift+- below removes a binding with explicit shift, not a ctrl+_ binding.
+// Can be opened in VS Code via Preferences: Open Keyboard Shortcuts (JSON). Punctuation here uses
+// VS Code's US virtual-key names, not necessarily the character typed on another layout. Use the
+// Keyboard Shortcuts editor's displayed shortcut for the current layout. In particular,
+// ctrl+shift+- below removes a binding with explicit shift, not a ctrl+_ binding.
 [
   {
     "key": "alt+up",
@@ -431,10 +431,10 @@
   },
 
   // Follow the visible gutter changes, or the current comparison when inside a diff editor. The
-  // terminal retains ctrl+up/down for prompt navigation above. Explorer bindings below
-  // take precedence to open modified files while keeping focus in the file tree.
-  // Bind the comparison commands directly for toolbar shortcut hints and toolbar focus. The
-  // narrower wrappers below take precedence inside either text pane, preserving side mapping.
+  // terminal retains ctrl+up/down for prompt navigation above. Explorer bindings below take
+  // precedence to open modified files while keeping focus in the file tree. Bind the comparison
+  // commands directly for toolbar shortcut hints and toolbar focus. The narrower wrappers below
+  // take precedence inside either text pane, preserving side mapping.
   {
     "key": "ctrl+up",
     "command": "workbench.action.compareEditor.previousChange",
@@ -561,6 +561,23 @@
   {
     "key": "cmd+d",
     "command": "diffAtCursor.toggle",
-    "when": "editorTextFocus"
+    "when": "editorTextFocus && !sideBarVisible"
+  },
+  {
+    "key": "cmd+d",
+    "command": "diffAtCursor.toggleWithSidebar",
+    "when": "editorTextFocus && sideBarVisible"
+  },
+
+  // Toggle coloured blame annotations for the current file.
+  {
+    "key": "cmd+b",
+    "command": "diffAtCursor.toggleBlame",
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !sideBarVisible"
+  },
+  {
+    "key": "cmd+b",
+    "command": "diffAtCursor.toggleBlameWithSidebar",
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && sideBarVisible"
   }
 ]
