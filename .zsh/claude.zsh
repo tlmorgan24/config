@@ -8,7 +8,8 @@
 # in the directory it was started in (which this shell then stays in). Starts in the words search
 # mode, as a short fuzzy query matches almost any long message somewhere. Press alt+s to cycle the
 # search mode (see _fzf_search_mode_opts), and alt+r to toggle between sessions in all directories
-# and only those started in the current directory (as in my ctrl+r tool).
+# and only those started in the current directory (as in my ctrl+r tool). Other results from the
+# focused session share a softer highlight; the cursor still chooses the message to preview.
 claude-search() {
   local cache
   cache=$(claude-transcripts) || return
@@ -31,12 +32,33 @@ claude-search() {
     '[[ $list == here ]] && touch $CLAUDE_SEARCH_STATE/here || rm $CLAUDE_SEARCH_STATE/here'
     'echo "execute-silent(python3 \"\$FZF_SEARCH_HELPER\" set-source \"cat \$CLAUDE_SEARCH_STATE/$list.tsv\")+reload(python3 \"\$FZF_SEARCH_HELPER\" query)+change-header:$header"'
   )
+  # Use native selection colours for the focused session. fzf applies the whole action chain
+  # before redrawing or checking focus, so visiting matching rows and returning to the cursor
+  # neither shows intermediate movements nor changes the preview. Only transcript paths cross
+  # the temporary file, rather than potentially very long messages. Rebuild on result as well as
+  # focus: filtering can change the group even when the focused message stays the same.
+  local highlight='
+    CLAUDE_SEARCH_SESSION={1} awk '\''
+      BEGIN { printf "clear-multi" }
+      $0 == ENVIRON["CLAUDE_SEARCH_SESSION"] { printf "+pos(%d)+select", NR }
+      END {
+        if (ENVIRON["FZF_POS"] > 0) printf "+pos(%d)", ENVIRON["FZF_POS"]
+        print ""
+      }
+    '\'' {*f1}
+  '
   local FZF_OPTS=(  # fzf options specific to this function, in addition to FZF_DEFAULT_OPTS
     --delimiter=$'\t'  # fzf is provided `transcript<TAB>line number<TAB>label and message` fields.
     --with-nth=3..  # Only use the label and message for display/search.
     --accept-nth=1  # Only output the transcript.
     --scheme=history  # Rank equally good matches by their order, i.e. newest session first.
     --ansi  # Preserve the label's colour.
+    --multi --marker='' --highlight-line
+    --color='selected-bg:#292939,selected-fg:#cdd6f4,selected-hl:#cba6f7'
+    --bind="focus,result:transform:$highlight"
+    # Selection is visual only. Enter must still return just the focused transcript.
+    --bind='tab:ignore,btab:ignore,right-click:ignore,shift-left-click:ignore,shift-right-click:ignore'
+    --bind='enter,double-click:clear-multi+accept'
     --preview='bat --color=always --style=plain --language=markdown --highlight-line={2} {1}'
     # Stack the preview below the list, as both have long lines. Scroll it to put the message's
     # heading at the top.

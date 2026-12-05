@@ -509,7 +509,9 @@ class Claude(Interactive):
             transcript.parent.mkdir(parents=True)
             transcript.write_text(
                 f"# Session\n\n2026-11-18 12:00 · {directory} · session-{name}\n\n"
-                f"## Me · 12:00\n\nGit {name}\n")
+                f"## Me · 12:00\n\nGit {name}\n"
+                f"\n## Claude\n\nShared {name}\n"
+                "\n## Me · 12:01\n\nShared common\n")
         return '''
 claude-transcripts() { print -r -- "$HOME/transcripts" }
 claude() { print -r -- "$*" }
@@ -517,7 +519,7 @@ claude-search
 '''
 
     def test_cycle_case_help_and_reload(self):
-        self.wait_for(2, "words> ")
+        self.wait_for(6, "words> ")
         self.request("change-query(git)")
         self.wait_for(2)
         os.write(self.master, b"\x1bi")
@@ -534,6 +536,85 @@ claude-search
         self.request("accept")
         output, _ = self.process.communicate(timeout=5)
         self.assertEqual(output.decode().strip(), "--resume session-here")
+
+    def wait_for_session_highlight(self, count, selected_count, position=None):
+        self.wait_for(count)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            state = self.request()
+            selected = state["selected"]
+            current = state["current"]
+            at_position = position is None or state["position"] == position - 1
+            same_session = not current or all(
+                row["text"].split("\t")[0] == current["text"].split("\t")[0] for row in selected)
+            if at_position and len(selected) == selected_count and same_session:
+                return state
+            time.sleep(0.02)
+        self.fail(f"Unexpected session highlight: {state}")
+
+    def test_session_highlight_follows_cursor_and_accepts_one_transcript(self):
+        state = self.wait_for_session_highlight(6, 3)
+        position, original = next((index, row["text"]) for index, row in enumerate(state["matches"], 1)
+                                  if Path(row["text"].split("\t")[0]).parent.name == "here")
+        resume_position = position
+        for position in range(1, 7):
+            self.request(f"pos({position})")
+            state = self.wait_for_session_highlight(6, 3, position)
+        # Native selection keys must not alter the highlight or move the cursor.
+        for key in ("tab", "btab", "right-click", "shift-left-click", "shift-right-click"):
+            self.request(f"trigger({key})")
+            state = self.wait_for_session_highlight(6, 3, 6)
+        # Resume a session in an existing directory once, despite three highlighted results.
+        self.request(f"pos({resume_position})")
+        state = self.wait_for_session_highlight(6, 3, resume_position)
+        self.assertEqual(state["current"]["text"], original)
+        expected = "session-" + Path(original.split("\t")[0]).parent.name
+        os.write(self.master, b"\r")
+        output, _ = self.process.communicate(timeout=5)
+        self.assertEqual(output.decode().strip(), "--resume " + expected)
+
+    def test_session_highlight_updates_after_filtering_and_scope_changes(self):
+        self.wait_for_session_highlight(6, 3)
+        self.request("change-query(Shared)")
+        self.wait_for_session_highlight(4, 2)
+        self.request("change-query(Shared !elsewhere !common)")
+        self.wait_for_session_highlight(1, 1)
+        self.request("change-query(missing)")
+        self.wait_for_session_highlight(0, 0)
+        self.request("change-query()")
+        self.wait_for_session_highlight(6, 3)
+        os.write(self.master, b"\x1br")
+        self.wait_for_session_highlight(3, 3)
+        os.write(self.master, b"\x1br")
+        self.wait_for_session_highlight(6, 3)
+        os.write(self.master, b"\x1bs\x1bs")  # Words -> phrase -> regex.
+        self.wait_for(6, "regex> ")
+        self.request("change-query(Shared)")
+        self.wait_for_session_highlight(4, 2)
+        self.request("change-query(shared)")
+        self.wait_for_session_highlight(4, 2)
+        os.write(self.master, b"\x1bi")
+        self.wait_for_session_highlight(0, 0)
+        os.write(self.master, b"\x1bi")
+        self.wait_for_session_highlight(4, 2)
+
+    def test_session_highlight_keeps_preview_on_focused_message(self):
+        self.wait_for_session_highlight(6, 3)
+        self.request(r'change-preview(printf "%s\n" {n} >> "$HOME/previews")+show-preview')
+        previews = self.home / "previews"
+        for position in (1, 6, 2, 5):
+            self.request(f"pos({position})")
+            self.wait_for_session_highlight(6, 3, position)
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                lines = previews.read_text().splitlines() if previews.exists() else []
+                if lines and lines[-1] == str(position - 1):
+                    break
+                time.sleep(0.02)
+            else:
+                self.fail(f"Preview did not follow the cursor: {lines}")
+            # Visiting rows to colour the group must not launch their previews.
+            self.assertTrue(set(lines) <= {"0", "5", "1", "4"}, lines)
 
 
 def benchmark_history():
