@@ -148,7 +148,7 @@ if [ -d /Applications/Maccy.app ]; then
   # Choosing an item pastes it, not just copies it.
   defaults write org.p0deje.Maccy pasteByDefault -bool true
   defaults write org.p0deje.Maccy removeFormattingByDefault -bool true
-  defaults write org.p0deje.Maccy searchMode -string fuzzy
+  defaults write org.p0deje.Maccy searchMode -string mixed
   defaults write org.p0deje.Maccy openPreviewAutomatically -bool true
   defaults write org.p0deje.Maccy previewDelay -int 500  # Milliseconds
   defaults write org.p0deje.Maccy showRecentCopyInMenuBar -bool false
