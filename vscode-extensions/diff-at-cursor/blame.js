@@ -1,12 +1,13 @@
 const vscode = require('vscode');
 const { blame, revisionPair } = require('./blame-data');
-const { COLUMN_WIDTH, commitColours, ageColours, formatLine, ageRange } = require('./blame-format');
+const { COLUMN_WIDTH, commitColours, uncommittedColour, uncommittedMessage, ageColours, formatLine, ageRange } = require('./blame-format');
 
 exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
   const states = new Map(), documents = new Map(), returns = new Map();
   let serial = 0;
   const cache = new Map();
   let togglePending = Promise.resolve();
+  let preloadTimer, disposed = false;
   // Reserve actual gutter space so every visual row starts at the code margin.
   const gutter = () => vscode.workspace.getConfiguration('editor');
   const annotationWidth = COLUMN_WIDTH + 1; // Leave one cell between the bar and text.
@@ -82,38 +83,59 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     }
     return setGutter(enabled);
   }
+  const retainedState = document => states.get(key(document)) || cache.get(key(document));
+  function disposeState(state) {
+    clearTimeout(state.timer);
+    for (const decoration of state.decorations?.values() || []) {
+      decoration.dispose();
+      decorations.delete(decoration);
+    }
+  }
+  function retain(document, state) {
+    cache.delete(key(document));
+    cache.set(key(document), state);
+    while (cache.size > 8) {
+      const oldest = cache.keys().next().value;
+      disposeState(cache.get(oldest));
+      cache.delete(oldest);
+      layouts.get(oldest)?.decoration.dispose();
+      layouts.delete(oldest);
+    }
+  }
   function clear(document) {
     const state = states.get(key(document));
     if (!state) return;
     clearTimeout(state.timer);
-    if (state.lines) {
-      cache.set(key(document), { lines: state.lines, root: state.root, version: state.version });
-      if (cache.size > 8) cache.delete(cache.keys().next().value);
-    }
-    for (const decoration of state?.decorations?.values() || []) {
-      decoration.dispose();
-      decorations.delete(decoration);
-    }
+    state.timer = undefined;
     states.delete(key(document));
+    retain(document, state);
     for (const editor of vscode.window.visibleTextEditors) {
-      if (key(editor.document) === key(document)) decorations.forEach(d => editor.setDecorations(d, []));
+      if (key(editor.document) === key(document)) state.decorations?.forEach(d => editor.setDecorations(d, []));
     }
     return syncPresentation();
   }
-  function paint(editor, state) {
+  function paint(editor, state, apply = true) {
+    const config = vscode.workspace.getConfiguration('editor', editor.document.uri);
+    const fontSize = config.get('fontSize', 14);
+    const family = config.get('fontFamily', 'monospace');
+    const configuredHeight = config.get('lineHeight', 0);
+    const kind = vscode.window.activeColorTheme.kind;
+    const signature = JSON.stringify([fontSize, family, configuredHeight, kind, Math.floor(Date.now() / 60000)]);
+    if (state.prepared?.lines === state.lines && state.prepared.signature === signature) {
+      if (apply) {
+        editor.setDecorations(state.prepared.layout, state.prepared.ranges);
+        state.prepared.groups.forEach((entries, decoration) => editor.setDecorations(decoration, entries));
+      }
+      return;
+    }
     const groups = new Map();
     state.decorations ||= new Map();
     for (const decoration of state.decorations.values()) groups.set(decoration, []);
     const now = Date.now();
     const range = ageRange(state.lines, now);
-    const kind = vscode.window.activeColorTheme.kind;
     const dark = kind === vscode.ColorThemeKind.Dark || kind === vscode.ColorThemeKind.HighContrast;
     const colours = dark ? [...ageColours].reverse() : ageColours;
-    const config = vscode.workspace.getConfiguration('editor', editor.document.uri);
-    const fontSize = config.get('fontSize', 14);
-    const family = config.get('fontFamily', 'monospace');
     const fontFamily = xml(family);
-    const configuredHeight = config.get('lineHeight', 0);
     const lineHeight = configuredHeight === 0 ? Math.round(fontSize * 1.5)
       : configuredHeight < 8 ? Math.round(configuredHeight * fontSize) : configuredHeight;
     // The workbench fixes lineNumbersMinChars at three, so reserve space using
@@ -145,21 +167,53 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
       layout = { style: layoutStyle, decoration: vscode.window.createTextEditorDecorationType({ isWholeLine: true, backgroundColor: layoutStyle }) };
       layouts.set(key(editor.document), layout);
     }
-    editor.setDecorations(layout.decoration, [new vscode.Range(0, 0, editor.document.lineCount - 1, 0)]);
-    state.lines.forEach((line, index) => {
-      if (!line || index >= editor.document.lineCount) return;
-      const formatted = formatLine(line, state.lines[index - 1], now, range);
-      const hover = new vscode.MarkdownString();
-      hover.appendText(`${line.commit.slice(0, 8)}  ${line.author || ''}\n\n${/^0+$/.test(line.commit) ? 'Uncommitted' : line.summary || ''}`);
-      // Keep SVG text at the configured font size rather than stretching glyphs.
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect x="0" width="3" height="100%" fill="${colours[formatted.age]}"/><text x="1ch" y="${(lineHeight - fontSize) / 2 + fontSize * 0.8}" font-family="${fontFamily}" font-size="${fontSize}" fill="${commitColours[formatted.colour]}" xml:space="preserve">${xml(formatted.label)}</text></svg>`;
-      const decorationKey = iconSize + svg;
+    const ranges = [new vscode.Range(0, 0, editor.document.lineCount - 1, 0)];
+    if (apply) editor.setDecorations(layout.decoration, ranges);
+    // Whole-line gutter decorations follow Monaco's wrapped view rows.
+    const formattedLines = state.lines.map((line, index) => line && index < editor.document.lineCount
+      ? formatLine(line, state.lines[index - 1], now, range) : undefined);
+    const ages = new Set(formattedLines.filter(Boolean).map(line => line.age));
+    const bars = colours.map((colour, age) => {
+      if (!ages.has(age)) return undefined;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect x="0" width="3" height="100%" fill="${colour}"/></svg>`;
+      const decorationKey = `bar:${iconSize}${svg}`;
       let decoration = state.decorations.get(decorationKey);
       if (!decoration) {
         decoration = vscode.window.createTextEditorDecorationType({
+          isWholeLine: true,
           gutterIconPath: vscode.Uri.parse(`data:image/svg+xml,${encodeURIComponent(svg)}`),
           gutterIconSize: iconSize,
         });
+        state.decorations.set(decorationKey, decoration);
+        decorations.add(decoration);
+        groups.set(decoration, []);
+      }
+      return decoration;
+    });
+    state.lines.forEach((line, index) => {
+      if (!line || index >= editor.document.lineCount) return;
+      const formatted = formattedLines[index];
+      if (formatted.age !== null) {
+        groups.get(bars[formatted.age]).push({ range: new vscode.Range(index, 0, index, 0) });
+      }
+      const hover = new vscode.MarkdownString();
+      hover.appendText(formatted.colour === null ? uncommittedMessage
+        : `${line.commit.slice(0, 8)}  ${line.author || ''}\n\n${line.summary || ''}`);
+      // Keep SVG text at the configured font size rather than stretching glyphs.
+      const ageBar = formatted.age === null ? ''
+        : `<rect x="0" width="3" height="100%" fill="${colours[formatted.age]}"/>`;
+      const colour = formatted.colour === null ? uncommittedColour : commitColours[formatted.colour];
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">${ageBar}<text x="1ch" y="${(lineHeight - fontSize) / 2 + fontSize * 0.8}" font-family="${fontFamily}" font-size="${fontSize}" fill="${colour}" xml:space="preserve">${xml(formatted.label)}</text></svg>`;
+      const decorationKey = iconSize + svg;
+      let decoration = state.decorations.get(decorationKey);
+      if (!decoration) {
+        const icon = {
+          gutterIconPath: vscode.Uri.parse(`data:image/svg+xml,${encodeURIComponent(svg)}`),
+          gutterIconSize: iconSize,
+        };
+        // Theme-specific label styles take precedence over the plain bar when
+        // VS Code combines both decorations on the first visual row.
+        decoration = vscode.window.createTextEditorDecorationType({ ...icon, light: icon, dark: icon });
         state.decorations.set(decorationKey, decoration);
         decorations.add(decoration);
         groups.set(decoration, []);
@@ -169,39 +223,77 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
         hoverMessage: hover,
       });
     });
-    groups.forEach((entries, decoration) => editor.setDecorations(decoration, entries));
+    if (apply) groups.forEach((entries, decoration) => editor.setDecorations(decoration, entries));
     for (const [svg, decoration] of state.decorations) {
       if (groups.get(decoration)?.length) continue;
       decoration.dispose();
       decorations.delete(decoration);
       state.decorations.delete(svg);
+      groups.delete(decoration);
     }
+    state.prepared = { lines: state.lines, signature, layout: layout.decoration, ranges, groups };
   }
   async function refresh(document) {
-    const state = states.get(key(document));
-    if (!state) return;
+    const state = retainedState(document);
+    if (!state || disposed) return;
     const version = document.version;
+    if (state.pending?.version === version && state.pending.generation === state.generation) return state.pending.promise;
     const request = state.request = (state.request || 0) + 1;
-    try {
-      const data = await blame(document.uri.fsPath, document.getText());
-      if (states.get(key(document)) !== state || document.version !== version || state.request !== request) return;
-      Object.assign(state, data, { version });
-      await syncPresentation();
-    } catch (error) {
-      if (states.get(key(document)) === state && state.request === request && document.version === version) {
-        clear(document);
-        vscode.window.showErrorMessage(`Cannot show blame: ${error.message}`);
+    const pending = { version, generation: state.generation };
+    pending.promise = (async () => {
+      try {
+        const data = await blame(document.uri.fsPath, document.getText());
+        if (disposed || retainedState(document) !== state || document.version !== version || state.request !== request) return;
+        Object.assign(state, data, { version });
+        const editor = vscode.window.visibleTextEditors.find(editor => key(editor.document) === key(document));
+        if (editor) paint(editor, state, false);
+        if (states.get(key(document)) === state) await syncPresentation();
+      } catch (error) {
+        if (!disposed && retainedState(document) === state && state.request === request && document.version === version) {
+          const enabled = states.get(key(document)) === state;
+          if (enabled) await clear(document);
+          cache.delete(key(document));
+          disposeState(state);
+          if (enabled) vscode.window.showErrorMessage(`Cannot show blame: ${error.message}`);
+        }
+      } finally {
+        if (state.pending === pending) state.pending = undefined;
       }
-    }
+    })();
+    state.pending = pending;
+    return pending.promise;
+  }
+  function schedulePreload() {
+    clearTimeout(preloadTimer);
+    const editor = vscode.window.activeTextEditor;
+    if (disposed || !editor || editor.document.uri.scheme !== 'file') return;
+    // Wait for tab switching to settle before doing background Git and SVG work.
+    preloadTimer = setTimeout(() => {
+      if (disposed || vscode.window.activeTextEditor !== editor) return;
+      const document = editor.document;
+      let state = retainedState(document);
+      if (!state) {
+        state = {};
+        retain(document, state);
+      }
+      if (state.timer) return;
+      if (state.version !== document.version) void refresh(document);
+      else paint(editor, state, false);
+    }, 150);
   }
   context.subscriptions.push(
-    { dispose() { for (const state of states.values()) clearTimeout(state.timer); decorations.forEach(d => d.dispose()); void setGutter(false).finally(() => layouts.forEach(layout => layout.decoration.dispose())); } },
+    { dispose() {
+      disposed = true;
+      clearTimeout(preloadTimer);
+      for (const state of [...states.values(), ...cache.values()]) disposeState(state);
+      void setGutter(false).finally(() => layouts.forEach(layout => layout.decoration.dispose()));
+    } },
     vscode.workspace.registerTextDocumentContentProvider('blame-revision', {
       provideTextDocumentContent: uri => documents.get(uri.toString()) || '',
     }),
     vscode.commands.registerCommand('diffAtCursor.toggleBlame', () => queueToggle(false)),
     vscode.commands.registerCommand('diffAtCursor.toggleBlameWithSidebar', () => queueToggle(true)),
-    vscode.window.onDidChangeActiveTextEditor(() => { void syncPresentation(); }),
+    vscode.window.onDidChangeActiveTextEditor(() => { void syncPresentation(); schedulePreload(); }),
     vscode.window.onDidChangeActiveColorTheme(() => {
       if (activeState()) {
         for (const editor of vscode.window.visibleTextEditors) {
@@ -211,19 +303,29 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
       }
     }),
     vscode.workspace.onDidChangeTextDocument(event => {
-      if (!states.has(key(event.document))) return;
-      decorations.forEach(d => vscode.window.visibleTextEditors.filter(e => e.document === event.document)
-        .forEach(e => e.setDecorations(d, [])));
-      const state = states.get(key(event.document));
+      const state = retainedState(event.document);
+      if (!state) return;
+      state.prepared = undefined;
+      if (states.has(key(event.document))) {
+        state.decorations?.forEach(d => vscode.window.visibleTextEditors.filter(e => e.document === event.document)
+          .forEach(e => e.setDecorations(d, [])));
+      }
       clearTimeout(state.timer);
-      state.timer = setTimeout(() => void refresh(event.document), 150);
+      if (states.has(key(event.document)) || vscode.window.activeTextEditor?.document === event.document) {
+        state.timer = setTimeout(() => { state.timer = undefined; void refresh(event.document); }, 150);
+      }
     }),
     vscode.workspace.onDidCloseTextDocument(document => {
+      if (vscode.window.activeTextEditor?.document === document) clearTimeout(preloadTimer);
+      const retained = retainedState(document);
+      if (retained) retained.prepared = undefined;
       layouts.get(key(document))?.decoration.dispose();
       layouts.delete(key(document));
       documents.delete(key(document));
       returns.delete(key(document));
       if (![...returns.values()].some(back => back.uri.toString() === key(document))) clear(document);
+      const cached = cache.get(key(document));
+      if (cached) disposeState(cached);
       cache.delete(key(document));
     }),
     vscode.window.onDidChangeVisibleTextEditors(editors => {
@@ -238,14 +340,19 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     const editor = vscode.window.activeTextEditor;
     const operation = togglePending.then(async () => {
       if (!editor || editor.document.uri.scheme !== 'file') return;
+      clearTimeout(preloadTimer);
       if (states.has(key(editor.document))) await clear(editor.document);
       else {
         const previous = cache.get(key(editor.document));
-        const state = { ...(previous?.version === editor.document.version ? previous : {}), restoreSidebar: sidebarVisible };
+        const state = previous || {};
+        state.restoreSidebar = sidebarVisible;
+        cache.delete(key(editor.document));
         states.set(key(editor.document), state);
+        clearTimeout(state.timer);
+        state.timer = undefined;
         try {
           // Keep the existing layout until annotations are ready to paint.
-          if (!state.lines) await refresh(editor.document);
+          if (!state.lines || state.version !== editor.document.version) await refresh(editor.document);
           else await syncPresentation();
         } catch (error) { await clear(editor.document); throw error; }
       }
@@ -264,8 +371,12 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
         const next = repository.state.HEAD?.commit;
         if (next === head) return;
         head = next;
-        cache.clear();
-        states.forEach(state => { state.version = -1; });
+        for (const state of [...states.values(), ...cache.values()]) {
+          state.version = -1;
+          state.generation = (state.generation || 0) + 1;
+          state.request = (state.request || 0) + 1;
+        }
+        schedulePreload();
         const editor = vscode.window.activeTextEditor;
         if (editor && activeState()) void refresh(editor.document);
       }));
@@ -273,6 +384,8 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     api.repositories.forEach(watch);
     context.subscriptions.push(api.onDidOpenRepository(watch));
   }).catch(() => {});
+
+  schedulePreload();
 
   return {
     dispose: () => setGutter(false),

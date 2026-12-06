@@ -6,7 +6,8 @@ const vm = require('node:vm');
 
 function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate) {
   const events = {}, rendered = [], widths = [], types = [];
-  let width = 12;
+  let width = 12, formats = 0;
+  const subscriptions = [];
   const commands = new Map(), calls = [];
   const disposable = { dispose() {} };
   const uri = value => ({ scheme: value.startsWith('file:') ? 'file' : 'blame-revision',
@@ -20,14 +21,14 @@ function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate
     selection: { active: { line: 100 }, anchor: { line: 99 } },
     visibleRanges: [{ start: { line: 80 }, end: { line: 120 } }],
     scrollTop: 1607, scrollLeft: 35, viewColumn: 2, preview: true,
-    setDecorations(type, entries) { rendered.push(entries); },
+    setDecorations(type, entries) { assert.ok(!type.disposed, 'disposed decorations must never be reapplied'); rendered.push(entries); },
     revealRange() { throw new Error('Returning must preserve native view state without revealing a range'); },
   };
   const window = {
     activeTextEditor: source, visibleTextEditors: [source],
     activeColorTheme: { kind: 2 },
     tabGroups: { activeTabGroup: { activeTab: { input: { uri: source.document.uri } } } },
-    createTextEditorDecorationType: options => { types.push(options); return { dispose() {} }; },
+    createTextEditorDecorationType: options => { types.push(options); return { dispose() { this.disposed = true; } }; },
     onDidChangeVisibleTextEditors: handler => { events.visible = handler; return disposable; },
     onDidChangeActiveTextEditor: handler => { events.active = handler; return disposable; },
     onDidChangeActiveColorTheme: handler => { events.theme = handler; return disposable; },
@@ -41,7 +42,12 @@ function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate
       return source;
     },
   };
+  const repository = { state: { HEAD: { commit: 'initial' },
+    onDidChange: handler => { events.head = handler; return disposable; } } };
   const vscode = {
+    extensions: { getExtension: () => ({ activate: async () => ({ getAPI: () => ({
+      repositories: [repository], onDidOpenRepository: () => disposable,
+    }) }) }) },
     window, Range, TabInputTextDiff, ConfigurationTarget: { Global: 1 },
     ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
     Uri: { parse: uri, from: ({ scheme, path }) => uri(`${scheme}:${path}`) },
@@ -85,11 +91,17 @@ function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate
       blame: load || (async () => ({ root: '/repo', lines })),
       revisionPair: async () => ({ before: 'old', after: 'new' }),
     };
+    if (id === './blame-format') {
+      const format = require(id);
+      return { ...format, formatLine(...args) { formats++; return format.formatLine(...args); } };
+    }
     return require(id);
   } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'blame.js'), 'utf8'), sandbox);
-  const controller = sandbox.exports.register({ subscriptions: [] });
-  return { source, window, calls, events, rendered, widths, types, controller, enable: () => commands.get(sidebarVisible ? 'diffAtCursor.toggleBlameWithSidebar' : 'diffAtCursor.toggleBlame')(),
+  const controller = sandbox.exports.register({ subscriptions });
+  return { source, window, calls, events, rendered, widths, types, controller, formats: () => formats,
+    dispose: () => subscriptions.forEach(subscription => subscription.dispose()),
+    head: commit => { repository.state.HEAD = { commit }; events.head(); }, enable: () => commands.get(sidebarVisible ? 'diffAtCursor.toggleBlameWithSidebar' : 'diffAtCursor.toggleBlame')(),
     sidebarVisible: () => sidebarVisible, openSidebar: () => { sidebarVisible = true; },
     toggle: () => controller.toggleDiff(window.activeTextEditor) };
 }
@@ -113,16 +125,15 @@ for (const uncommitted of [false, true]) {
 
 
 test('blame reserves the gutter, renders the age bar first and restores the width', async () => {
-  const h = harness(true);
+  const h = harness();
   await h.enable();
   assert.deepEqual(h.widths, ['43ch']);
-  const rendering = h.types.find(type => type.gutterIconPath);
+  const rendering = h.types.find(type => type.gutterIconPath && !type.isWholeLine);
   const layout = h.types.find(type => type.backgroundColor).backgroundColor;
   assert.equal(rendering.before, undefined, 'blame must not occupy inline code space');
   assert.match(layout, /:has\(&\) \.line-numbers.*translateX\(41ch\)/, 'native numbers move into the reserved gutter after annotations');
   const svg = decodeURIComponent(rendering.gutterIconPath.toString().split(',')[1]);
-  assert.match(svg, /Uncommitted/);
-  assert.doesNotMatch(svg, /Uncommitted changes/);
+  assert.match(svg, /Change/);
   assert.ok(svg.indexOf('<rect') < svg.indexOf('<text'));
   assert.match(svg, /<rect x="0" width="3"/);
   assert.match(svg, /<text x="1ch"/);
@@ -216,7 +227,7 @@ test('restoring the sidebar leaves it open if it was manually reopened during bl
 });
 
 test('age bars follow light, dark and high-contrast theme changes without resizing', async () => {
-  const h = harness(true);
+  const h = harness();
   await h.enable();
   const colour = () => decodeURIComponent(h.types.at(-1).gutterIconPath.toString().split(',')[1])
     .match(/<rect[^>]*fill="([^"]+)"/)[1];
@@ -285,4 +296,150 @@ test('an edit during the initial Git request delays layout until fresh attributi
   await h.controller.settled();
   assert.equal(h.sidebarVisible(), false);
   assert.deepEqual(h.widths, ['43ch']);
+});
+
+
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const attribution = summary => ({ root: '/repo', lines: [{ commit: 'a'.repeat(40), summary }] });
+
+test('background preload prepares the first toggle without changing the visible editor', async () => {
+  const h = harness();
+  await pause(200);
+  assert.equal(h.formats(), 200);
+  assert.ok(h.types.some(type => type.gutterIconPath));
+  assert.equal(h.rendered.length, 0);
+  assert.equal(h.widths.length, 0);
+  assert.equal(h.calls.length, 0);
+  assert.equal(await h.toggle(), false, 'preloading must not enable historical diff behaviour');
+  const types = h.types.length;
+  await h.enable();
+  assert.equal(h.formats(), 200, 'the first toggle must reuse prepared labels and hover information');
+  assert.equal(h.types.length, types);
+  const entries = h.rendered.filter(entries => entries.length);
+  await h.enable();
+  assert.ok(h.rendered.at(-1).length === 0);
+  const before = h.rendered.length;
+  await h.enable();
+  assert.equal(h.types.length, types, 'showing blame again must reuse decoration types');
+  assert.equal(h.formats(), 200);
+  assert.deepEqual(h.rendered.slice(before), entries, 'showing blame again reuses prepared ranges');
+});
+
+test('a toggle during background loading shares the request and waits before changing layout', async () => {
+  let loads = 0, finish;
+  const h = harness(false, () => { loads++; return new Promise(resolve => { finish = resolve; }); }, true);
+  await pause(200);
+  assert.equal(loads, 1);
+  const enabling = h.enable();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(loads, 1);
+  assert.equal(h.rendered.length, 0);
+  assert.equal(h.widths.length, 0);
+  assert.equal(h.sidebarVisible(), true);
+  finish(attribution('Preloaded'));
+  await enabling;
+  assert.equal(loads, 1);
+  assert.equal(h.formats(), 1);
+  assert.deepEqual(h.widths, ['43ch']);
+});
+
+test('hidden edits refresh prepared blame and never display stale annotations on the next toggle', async () => {
+  let loads = 0;
+  const h = harness(false, async () => attribution(`Revision ${++loads}`));
+  await pause(200);
+  h.source.document.version++;
+  h.events.change({ document: h.source.document });
+  await pause(200);
+  assert.equal(loads, 2);
+  assert.equal(h.widths.length, 0);
+  assert.equal(h.rendered.length, 0);
+  const formats = h.formats();
+  await h.enable();
+  assert.equal(h.formats(), formats);
+  assert.equal(loads, 2);
+  assert.match(decodeURIComponent(h.types.at(-1).gutterIconPath.toString()), /Revision\s2/);
+  await h.enable();
+  await h.enable();
+});
+
+test('background Git errors stay silent and explicit toggles retry', async () => {
+  let loads = 0;
+  const h = harness(false, async () => {
+    if (++loads === 1) throw new Error('Not a repository');
+    return attribution('Retry');
+  });
+  await pause(200);
+  assert.equal(loads, 1);
+  assert.equal(h.widths.length, 0);
+  await h.enable();
+  assert.equal(loads, 2);
+  assert.deepEqual(h.widths, ['43ch']);
+});
+
+for (const action of ['close', 'dispose']) {
+  test(`${action} during preload prevents late results from preparing or displaying decorations`, async () => {
+    let finish;
+    const h = harness(false, () => new Promise(resolve => { finish = resolve; }));
+    await pause(200);
+    if (action === 'close') h.events.close(h.source.document);
+    else h.dispose();
+    finish(attribution('Too late'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.types.length, 0);
+    assert.equal(h.rendered.length, 0);
+    assert.equal(h.widths.length, 0);
+  });
+}
+
+test('switching tabs before the preload delay avoids loading the abandoned file', async () => {
+  let loads = 0;
+  const h = harness(false, async () => { loads++; return attribution('Current'); });
+  const other = { ...h.source, document: { ...h.source.document,
+    uri: { scheme: 'file', fsPath: '/repo/other.js', toString: () => 'file:/repo/other.js' } } };
+  h.window.activeTextEditor = other;
+  h.window.visibleTextEditors = [other];
+  h.events.active(other);
+  await pause(200);
+  assert.equal(loads, 1);
+  assert.equal(h.widths.length, 0);
+  await h.enable();
+  assert.equal(loads, 1);
+});
+
+
+test('repository changes invalidate a pending preload even when the document version is unchanged', async () => {
+  const loads = [];
+  const h = harness(false, () => new Promise(resolve => { loads.push(resolve); }));
+  await pause(200);
+  h.head('next');
+  await pause(200);
+  assert.equal(loads.length, 2);
+  loads[0](attribution('Obsolete'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.types.length, 0);
+  loads[1](attribution('Current'));
+  await new Promise(resolve => setImmediate(resolve));
+  const formats = h.formats();
+  await h.enable();
+  assert.equal(loads.length, 2);
+  assert.equal(h.formats(), formats);
+  assert.match(decodeURIComponent(h.types.at(-1).gutterIconPath.toString()), /Current/);
+});
+
+
+test('uncommitted decorations use a dedicated colour and omit age bars in every theme', async () => {
+  const { uncommittedColour } = require('./blame-format');
+  const h = harness(true);
+  await h.enable();
+  for (const kind of [1, 2, 3, 4]) {
+    h.window.activeColorTheme = { kind };
+    h.events.theme();
+    const icons = h.types.filter(type => type.gutterIconPath).map(type =>
+      decodeURIComponent(type.gutterIconPath.toString()).replace(/\u00a0/g, ' '));
+    assert.ok(icons.some(svg => svg.includes('-- uncommitted --')));
+    for (const svg of icons) {
+      assert.doesNotMatch(svg, /<rect|>now/);
+      assert.ok(svg.includes(`fill="${uncommittedColour}"`));
+    }
+  }
 });

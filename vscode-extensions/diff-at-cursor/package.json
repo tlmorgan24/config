@@ -4,6 +4,7 @@
   "version": "0.0.6",
   "engines": { "vscode": "^1.149.0" },
   "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
   "enabledApiProposals": ["contribDiffEditorGutterToolBarMenus"],
   "scripts": { "test": "node --test *.test.js", "test:layout": "node live/layout-check.cjs" },
   "contributes": {

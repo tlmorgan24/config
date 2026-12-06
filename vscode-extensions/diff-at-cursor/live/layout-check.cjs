@@ -148,6 +148,36 @@ let child, ws;
   assert.ok(control.right <= geometry.code[0].left, 'native gutter controls must end before code');
  }
  assert.equal(geometry.code[0].left, geometry.code[1].left, 'wrapped code must keep its margin');
+ const wrappedBars = async () => {
+ const result = await send('Runtime.evaluate', { expression: `(() => {
+  const editor = [...document.querySelectorAll('.monaco-editor')].find(e => e.querySelector('.line-numbers'));
+  const number = n => [...editor.querySelectorAll('.line-numbers')].find(node => node.textContent.trim() === String(n));
+  const second = number(2), third = number(3);
+  const height = second.getBoundingClientRect().height;
+  const icons = [...editor.querySelectorAll('.cgmr')].map(node => ({
+   top: node.getBoundingClientRect().top,
+   svg: decodeURIComponent(getComputedStyle(node).backgroundImage.replace(/%(?![0-9a-f]{2})/gi, '%25')),
+  }));
+  const rows = [];
+  for (let top = second.getBoundingClientRect().top; top < third.getBoundingClientRect().top - 1; top += height) {
+   rows.push(icons.filter(icon => Math.abs(icon.top - top) < 1).map(icon => icon.svg));
+  }
+  return { rows, uncommitted: icons.filter(icon => Math.abs(icon.top - third.getBoundingClientRect().top) < 1).map(icon => icon.svg) };
+ })()`, returnByValue: true });
+ assert.ok(!result.result.exceptionDetails, JSON.stringify(result.result.exceptionDetails));
+ return result.result.result.value;
+ };
+ const coverage = await wrappedBars();
+ fs.writeFileSync(root + '/wrapped-bars.json', JSON.stringify(coverage, null, 2));
+ assert.ok(coverage.rows.length > 2, 'the committed fixture line must wrap over several rows');
+ assert.ok(coverage.rows[0].some(svg => svg.includes('<text')), 'the first visual row must retain its label icon');
+ for (const [index, icons] of coverage.rows.entries()) {
+  assert.ok(icons.some(svg => svg.includes('<rect')), `wrapped row ${index} must retain its age bar`);
+  if (index > 0) assert.ok(icons.every(svg => !svg.includes('<text')), 'wrapped continuation rows must not repeat the label');
+ }
+ assert.ok(coverage.uncommitted.length, 'the fixture must exercise an uncommitted line');
+ assert.ok(coverage.uncommitted.every(svg => !svg.includes('<rect')), 'uncommitted lines must have no age bar');
+ console.log('Age bars cover all ' + coverage.rows.length + ' wrapped rows without repeating labels.');
  fs.writeFileSync(root+'/scroll','yes');
  for(let i=0;i<100&&!fs.existsSync(root+'/sticky-ready');i++)await pause(50);
  let sticky;

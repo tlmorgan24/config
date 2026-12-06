@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { COLUMN_WIDTH, ageColours, formatLine, relativeDate, ageRange } = require('./blame-format');
+const { COLUMN_WIDTH, commitColours, uncommittedColour, ageColours, formatLine, relativeDate, ageRange } = require('./blame-format');
 const now = Date.UTC(2026, 11, 5);
 const entry = (commit = 'abcdef'.repeat(7), summary = 'Fix the editor', days = 21) => ({
   commit, summary, author: 'Hidden Author', 'committer-time': now / 1000 - days * 86400,
@@ -33,19 +33,29 @@ test('only contiguous commits suppress labels, retaining colour and age bars', (
 });
 
 test('relative dates stay within three characters through 99 years', () => {
-  for (const [days, expected] of [[0, 'now'], [3, '3d'], [21, '3w'], [90, '3m'], [1095, '3y']]) {
+  for (const [days, expected] of [[0, 'now'], [1 / 24 - 0.000001, 'now'], [1 / 24, '1h'], [2 / 24, '2h'], [23.99 / 24, '23h'], [1, '1d'], [3, '3d'], [21, '3w'], [90, '3m'], [1095, '3y']]) {
     assert.equal(relativeDate(days), expected);
   }
   for (let days = 0; days < 36500; days++) assert.ok(relativeDate(days).length <= 3);
 });
 
-test('wide messages truncate safely and uncommitted lines show now', () => {
+test('wide messages truncate safely and uncommitted lines have no time or age bar', () => {
   const wide = plain(formatLine(entry(undefined, '界'.repeat(50)), undefined, now).label);
   assert.ok(wide.includes('…'));
   assert.ok(wide.length < COLUMN_WIDTH);
-  const dirty = plain(formatLine(entry('0'.repeat(40)), undefined, now).label);
-  assert.ok(dirty.startsWith('now Uncommitted '));
-  assert.equal(dirty.slice(0, 3), 'now');
+  const line = entry('0'.repeat(40));
+  const formatted = formatLine(line, undefined, now);
+  const dirty = plain(formatted.label);
+  assert.equal(dirty.trim(), '-- uncommitted --');
+  assert.equal(dirty.slice(0, 4), '    ');
+  assert.equal(dirty.length, COLUMN_WIDTH);
+  assert.equal(formatted.age, null);
+  assert.equal(formatted.colour, null);
+  assert.ok(!commitColours.includes(uncommittedColour));
+  const continuation = formatLine(line, line, now);
+  assert.equal(plain(continuation.label), ' '.repeat(COLUMN_WIDTH));
+  assert.equal(continuation.age, null);
+  assert.equal(continuation.colour, null);
 });
 
 
@@ -58,7 +68,7 @@ test('age colours span the file history rather than absolute dates', () => {
     assert.equal(ageColours[formatLine(lines[9], undefined, now, range).age], '#ffe7d1');
     const dirty = entry('0'.repeat(40));
     assert.deepEqual(ageRange([...lines, dirty], now), range);
-    assert.equal(formatLine(dirty, undefined, now, range).age, 0);
+    assert.equal(formatLine(dirty, undefined, now, range).age, null);
   }
   const line = entry();
   assert.equal(formatLine(line, undefined, now, ageRange([line], now)).age, 0);
