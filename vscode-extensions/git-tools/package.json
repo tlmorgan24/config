@@ -1,0 +1,148 @@
+{
+  "name": "git-tools",
+  "publisher": "tlmorgan24",
+  "version": "0.2.0",
+  "engines": {
+    "vscode": "^1.149.0"
+  },
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "enabledApiProposals": [
+    "contribDiffEditorGutterToolBarMenus"
+  ],
+  "scripts": {
+    "test": "node --test \"test/unit/**/*.test.js\" \"test/integration/**/*.test.js\"",
+    "test:layout": "node test/visual/layout-runner.cjs",
+    "test:snapshot": "node test/visual/snapshot-runner.cjs"
+  },
+  "contributes": {
+    "configuration": {
+      "title": "Git Tools",
+      "properties": {
+        "gitTools.autoHideSidebar": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically hide and restore the sidebar when toggling blame or diff. Uses captured frames during layout changes when the local renderer connection is configured."
+        },
+        "editor.lineDecorationsWidth": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "default": 10,
+          "description": "Width of the editor decoration gutter. Temporarily widened while file blame is active."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "gitTools.toggleBlame",
+        "title": "Toggle File Blame",
+        "category": "Git"
+      },
+      {
+        "command": "gitTools.toggleBlameWithSidebar",
+        "title": "Toggle File Blame",
+        "category": "Git"
+      },
+      {
+        "command": "gitTools.previousBlameRevision",
+        "title": "Restore Previous Blame Block Revision",
+        "category": "Git"
+      },
+      {
+        "command": "gitTools.nextBlameRevision",
+        "title": "Restore Next Blame Block Revision",
+        "category": "Git"
+      },
+      {
+        "command": "gitTools.toggleDiff",
+        "title": "Toggle File Diff",
+        "category": "Git"
+      },
+      {
+        "command": "gitTools.toggleDiffWithSidebar",
+        "title": "Toggle File Diff",
+        "category": "Git"
+      },
+      {
+        "command": "gitTools.stageBlock",
+        "title": "Stage Block",
+        "category": "Git",
+        "icon": "$(plus)"
+      },
+      {
+        "command": "gitTools.stageSelection",
+        "title": "Stage Selection",
+        "category": "Git",
+        "icon": "$(plus)"
+      },
+      {
+        "command": "gitTools.previousModifiedFile",
+        "title": "Open Previous Modified File in Explorer",
+        "category": "Git"
+      },
+      {
+        "command": "gitTools.nextModifiedFile",
+        "title": "Open Next Modified File in Explorer",
+        "category": "Git"
+      },
+      {
+        "command": "gitTools.previousFileRevision",
+        "title": "Restore Previous File Revision",
+        "category": "Git"
+      },
+      {
+        "command": "gitTools.nextFileRevision",
+        "title": "Restore Next File Revision",
+        "category": "Git"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "gitTools.toggleDiff",
+          "when": "!sideBarVisible"
+        },
+        {
+          "command": "gitTools.toggleDiffWithSidebar",
+          "when": "sideBarVisible"
+        },
+        {
+          "command": "gitTools.toggleBlame",
+          "when": "!sideBarVisible"
+        },
+        {
+          "command": "gitTools.toggleBlameWithSidebar",
+          "when": "sideBarVisible"
+        },
+        {
+          "command": "gitTools.stageBlock",
+          "when": "false"
+        },
+        {
+          "command": "gitTools.stageSelection",
+          "when": "false"
+        }
+      ],
+      "diffEditor/gutter/hunk": [
+        {
+          "command": "gitTools.stageBlock",
+          "group": "primary@10",
+          "when": "diffEditorOriginalUri in gitTools.historicalUris && diffEditorModifiedUri in gitTools.historicalUris"
+        }
+      ],
+      "diffEditor/gutter/selection": [
+        {
+          "command": "gitTools.stageSelection",
+          "group": "primary@10",
+          "when": "diffEditorOriginalUri in gitTools.historicalUris && diffEditorModifiedUri in gitTools.historicalUris"
+        }
+      ]
+    }
+  },
+  "displayName": "Git Tools",
+  "description": "Git diffs, staging, blame, revision history and navigation between changed files"
+}

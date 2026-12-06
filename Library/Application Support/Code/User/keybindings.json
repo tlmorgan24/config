@@ -473,12 +473,12 @@
   },
   {
     "key": "ctrl+up",
-    "command": "editorNavigation.previousModifiedFile",
+    "command": "gitTools.previousModifiedFile",
     "when": "filesExplorerFocus && !inputFocus"
   },
   {
     "key": "ctrl+down",
-    "command": "editorNavigation.nextModifiedFile",
+    "command": "gitTools.nextModifiedFile",
     "when": "filesExplorerFocus && !inputFocus"
   },
   {
@@ -548,46 +548,46 @@
   // macOS sends Fn+Left/Right as Home/End. Step through this file's Git history on disk.
   {
     "key": "home",
-    "command": "editorNavigation.previousFileRevision",
-    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && !diffAtCursor.blameActive"
+    "command": "gitTools.previousFileRevision",
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && !gitTools.blameActive"
   },
   {
     "key": "end",
-    "command": "editorNavigation.nextFileRevision",
-    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && !diffAtCursor.blameActive"
+    "command": "gitTools.nextFileRevision",
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && !gitTools.blameActive"
   },
   {
     "key": "home",
-    "command": "diffAtCursor.previousBlameRevision",
-    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && diffAtCursor.blameActive"
+    "command": "gitTools.previousBlameRevision",
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && gitTools.blameActive"
   },
   {
     "key": "end",
-    "command": "diffAtCursor.nextBlameRevision",
-    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && diffAtCursor.blameActive"
+    "command": "gitTools.nextBlameRevision",
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && gitTools.blameActive"
   },
 
   // Toggle the open editor's diff from the editor or a sidebar tree.
   {
     "key": "cmd+d",
-    "command": "diffAtCursor.toggle",
+    "command": "gitTools.toggleDiff",
     "when": "(editorTextFocus || (sideBarFocus && !inputFocus)) && !sideBarVisible"
   },
   {
     "key": "cmd+d",
-    "command": "diffAtCursor.toggleWithSidebar",
+    "command": "gitTools.toggleDiffWithSidebar",
     "when": "(editorTextFocus || (sideBarFocus && !inputFocus)) && sideBarVisible"
   },
 
   // Use the active editor rather than the sidebar's selected resource for blame.
   {
     "key": "cmd+b",
-    "command": "diffAtCursor.toggleBlame",
+    "command": "gitTools.toggleBlame",
     "when": "(editorTextFocus || (sideBarFocus && !inputFocus)) && activeEditor == workbench.editors.files.textFileEditor && !sideBarVisible"
   },
   {
     "key": "cmd+b",
-    "command": "diffAtCursor.toggleBlameWithSidebar",
+    "command": "gitTools.toggleBlameWithSidebar",
     "when": "(editorTextFocus || (sideBarFocus && !inputFocus)) && activeEditor == workbench.editors.files.textFileEditor && sideBarVisible"
   }
 ]

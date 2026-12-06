@@ -11,6 +11,7 @@ test_excludes=(
   --exclude='*.test.*'
   --exclude='*_test.go'
   --exclude='tests/'
+  --exclude='test/'
   --exclude='testdata/'
   --exclude='*-test'
   --exclude='*-test.*'
@@ -105,11 +106,11 @@ if command -v code >/dev/null; then
   for source_dir in "$script_dir/vscode-extensions"/*/; do
     [[ -d "$source_dir" ]] || continue
     package_name="$(basename "$source_dir")"
-    if [[ "$package_name" == diff-at-cursor ]]; then
+    if [[ "$package_name" == git-tools ]]; then
       # The extension's native gutter buttons require a proposed VS Code API, which this script
-      # enables. The script also enables a loopback debugging port which
-      # diffAtCursor.autoHideSidebar uses to hold the displayed frame and prevent layout flicker.
-      python3 "$source_dir/configure-runtime.py" --enable-snapshots
+      # enables. --enable-snapshots also enables a loopback debugging port which
+      # gitTools.autoHideSidebar uses to hold the displayed frame and prevent layout flicker.
+      python3 "$source_dir/scripts/configure-runtime.py" --enable-snapshots
     fi
     mkdir "$vsix_dir/extension"
     rsync -a --exclude='/node_modules/' "${test_excludes[@]}" \

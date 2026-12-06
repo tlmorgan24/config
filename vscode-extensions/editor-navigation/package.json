@@ -1,25 +1,45 @@
 {
   "name": "editor-navigation",
   "displayName": "Editor Navigation",
-  "description": "Cursor navigation, visible changes and working file Git history",
+  "description": "Cursor history, selection and navigation between changes in any comparison",
   "publisher": "tlmorgan24",
-  "version": "0.3.0",
-  "engines": { "vscode": "^1.80.0" },
+  "version": "0.4.0",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
   "main": "./extension.js",
-  "activationEvents": ["onStartupFinished"],
-  "scripts": { "test": "node --test *.test.js" },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "scripts": {
+    "test": "node --test *.test.js"
+  },
   "contributes": {
     "commands": [
-      { "command": "editorNavigation.back", "title": "Go to Previous Cursor Location" },
-      { "command": "editorNavigation.forward", "title": "Go to Next Cursor Location" },
-      { "command": "editorNavigation.backSelect", "title": "Select to Previous Cursor Location" },
-      { "command": "editorNavigation.forwardSelect", "title": "Select to Next Cursor Location" },
-      { "command": "editorNavigation.change", "title": "Go to Previous or Next Change" },
-      { "command": "editorNavigation.changeSelect", "title": "Select to Previous or Next Change" },
-      { "command": "editorNavigation.previousModifiedFile", "title": "Open Previous Modified File in Explorer" },
-      { "command": "editorNavigation.nextModifiedFile", "title": "Open Next Modified File in Explorer" },
-      { "command": "editorNavigation.previousFileRevision", "title": "Restore Previous File Revision", "category": "Git" },
-      { "command": "editorNavigation.nextFileRevision", "title": "Restore Next File Revision", "category": "Git" }
+      {
+        "command": "editorNavigation.back",
+        "title": "Go to Previous Cursor Location"
+      },
+      {
+        "command": "editorNavigation.forward",
+        "title": "Go to Next Cursor Location"
+      },
+      {
+        "command": "editorNavigation.backSelect",
+        "title": "Select to Previous Cursor Location"
+      },
+      {
+        "command": "editorNavigation.forwardSelect",
+        "title": "Select to Next Cursor Location"
+      },
+      {
+        "command": "editorNavigation.change",
+        "title": "Go to Previous or Next Change"
+      },
+      {
+        "command": "editorNavigation.changeSelect",
+        "title": "Select to Previous or Next Change"
+      }
     ]
   }
 }

@@ -222,6 +222,9 @@
   "commentFormat.liveReflow": true,
   "commentFormat.actions": true,
 
+  // Hide sidebar to save horizontal space when toggling diff/blame views with cmd+d/cmd+b.
+  "gitTools.autoHideSidebar": true,
+
   // Go Semantic highlighting from the language server, rather than simple regex-based textmate, so
   // that e.g. parameters stay maroon italic inside the function body, not just in the declaration
   // (as Pylance does for Python)

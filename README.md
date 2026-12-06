@@ -370,6 +370,8 @@ Most of these are default, some are custom (or the keybinding was customised) an
 
 ### Git
 
+Most of this functionality is implemented by my Git tools extension (`vscode-extensions/git-tools`), while ctrl+up/down to move between diff patches in editor is in `vscode-extensions/editor-navigation`.
+
 * cmd+d: toggle git diff view of current file at current cursor location. From a historical diff (e.g. in the Source Control graph), the first press compares its left-hand revision with the editable working file. From a standalone file opened at an old commit, it compares that displayed revision with the editable working file. Further presses toggle between that comparison and the working file alone. Switching to another file resets the comparison to the default diff (working tree vs latest commit).
 * ctrl+up/down - in the editor, move to the diff patch above/below the cursor (works in both normal and git diff views); add shift to select. In the file explorer, open the previous/next Git-changed file (staged, unstaged or untracked).
 * fn+left/right - replace the current working file with its previous/next Git revision. With local changes, the first left removes those changes; returning all the way right restores them. Editing an older revision discards the forward history, including the original local changes. Staging is left untouched. macOS sends these shortcuts as Home/End, so physical Home/End keys have the same behaviour.
@@ -377,7 +379,7 @@ Most of these are default, some are custom (or the keybinding was customised) an
   * cmd+d toggles a diff of the current line's commit against its parent, rather than the usual cmd+d behaviour.
   * fn+left/right applies to the blame block under the cursor. Left replaces it with its predecessor and displays that revision's blame on a tinted background, potentially dividing it into smaller child blocks. Right in any child restores its containing block, replacing all that parent's subdivisions. Each top-level block has an independent replacement tree. Editing a block discards return paths that would overwrite the edit, including restoration of enclosing ancestors.
 
-To save horizontal space, cmd+d and cmd+b can automatically hide the sidebar. To enable this, set `"diffAtCursor.autoHideSidebar": true` in `settings.json`.
+To save horizontal space, cmd+d and cmd+b can automatically hide the sidebar. To enable this, set `"gitTools.autoHideSidebar": true` in `settings.json`.
 
 ### Intelligent copy/paste
 

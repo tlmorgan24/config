@@ -1,0 +1,156 @@
+<!doctype html><meta charset="utf-8" /><style>
+  * {
+    box-sizing: border-box;
+  }
+  html,
+  body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #191a23;
+    color: #ddd;
+    font: 14px monospace;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    --sidebar: 260px;
+    --gutter: 60px;
+  }
+  .sidebar {
+    position: absolute;
+    left: 40px;
+    top: 30px;
+    width: var(--sidebar);
+    bottom: 25px;
+    background: #242538;
+    overflow: hidden;
+  }
+  .sidebar:after {
+    content: 'Explorer';
+    padding: 12px;
+    display: block;
+  }
+  .editor {
+    position: absolute;
+    left: calc(40px + var(--sidebar));
+    right: 0;
+    top: 30px;
+    height: 55vh;
+    background: #1d1e29;
+  }
+  .monaco-editor {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+  .margin {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--gutter);
+    background: #25263a;
+    padding: 12px;
+    overflow: hidden;
+  }
+  .monaco-scrollable-element {
+    position: absolute;
+    left: var(--gutter);
+    right: 0;
+    top: 0;
+    bottom: 0;
+    overflow: hidden;
+    padding: 12px;
+  }
+  .view-lines {
+    white-space: pre;
+  }
+  .minimap {
+    position: absolute;
+    right: 12px;
+    top: 0;
+    width: 80px;
+    height: 100%;
+    background: #292a3a;
+  }
+  .minimap canvas {
+    width: 80px;
+    height: 100%;
+  }
+  .panel {
+    position: absolute;
+    left: calc(40px + var(--sidebar));
+    right: 0;
+    top: calc(55vh + 36px);
+    bottom: 25px;
+    background: #20212e;
+    padding: 16px;
+  }
+  .xterm-screen {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+  .xterm-screen canvas {
+    width: 100%;
+    height: 100%;
+  }
+  .terminal-resize-overlay {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    padding: 8px;
+    background: #eee;
+    color: #000;
+    opacity: 0;
+  }
+  .terminal-resize-overlay.visible {
+    opacity: 1;
+  }
+</style>
+<div class="monaco-workbench">
+  <div class="part sidebar"></div>
+  <div class="part editor">
+    <div class="monaco-editor">
+      <div class="margin">1<br />2</div>
+      <div class="monaco-scrollable-element">
+        <div class="view-lines">const stable = true; function example() { return stable; }</div>
+      </div>
+      <div class="minimap"><canvas></canvas></div>
+    </div>
+  </div>
+  <div class="part panel">
+    <div class="xterm-screen"><canvas></canvas></div>
+    <div class="terminal-resize-overlay">179 x 12</div>
+  </div>
+</div>
+<script>
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  function paint(value) {
+    for (const canvas of document.querySelectorAll('canvas')) {
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * devicePixelRatio);
+      canvas.height = Math.round(rect.height * devicePixelRatio);
+      const context = canvas.getContext('2d');
+      context.fillStyle = value ? '#242639' : '#20212e';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#9db6ed';
+      context.font = '12px monospace';
+      for (let line = 0; line < 15; line++)
+        context.fillText('stable rendered contents ' + line, 5, line * 18 + 14);
+    }
+  }
+  paint(false);
+  window.applyLayout = async (enabled) => {
+    document.body.style.setProperty('--sidebar', enabled ? '0px' : '260px');
+    paint(!enabled);
+    document.querySelector('.terminal-resize-overlay').classList.add('visible');
+    await sleep(35);
+    document.body.style.setProperty('--gutter', enabled ? '330px' : '60px');
+    document.querySelector('.margin').innerHTML = enabled ? '16h change<br>1<br>2' : '1<br>2';
+    paint(enabled);
+    await sleep(35);
+    paint(enabled);
+  };
+</script>
