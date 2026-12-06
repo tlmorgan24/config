@@ -549,12 +549,22 @@
   {
     "key": "home",
     "command": "editorNavigation.previousFileRevision",
-    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly"
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && !diffAtCursor.blameActive"
   },
   {
     "key": "end",
     "command": "editorNavigation.nextFileRevision",
-    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly"
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && !diffAtCursor.blameActive"
+  },
+  {
+    "key": "home",
+    "command": "diffAtCursor.previousBlameRevision",
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && diffAtCursor.blameActive"
+  },
+  {
+    "key": "end",
+    "command": "diffAtCursor.nextBlameRevision",
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && diffAtCursor.blameActive"
   },
 
   // Toggle the open editor's diff from the editor or a sidebar tree.

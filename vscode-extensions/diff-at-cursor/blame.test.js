@@ -68,6 +68,7 @@ function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate
       registerCommand(name, handler) { commands.set(name, handler); return disposable; },
       async executeCommand(name, ...args) {
         calls.push(name);
+        if (name === 'setContext') return;
         if (name === 'workbench.action.closeSidebar') { sidebarVisible = false; return; }
         if (name === 'workbench.action.focusSideBar') { sidebarVisible = true; return; }
         if (name === 'workbench.action.focusActiveEditorGroup') return;

@@ -8,7 +8,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'blame-layout-'));
 const source = path.resolve(__dirname, '..');
 fs.mkdirSync(root + '/profile-lifecycle/User', { recursive: true });
 fs.copyFileSync(path.resolve(source, '../../Library/Application Support/Code/User/keybindings.json'), root + '/profile-lifecycle/User/keybindings.json');
-for (const name of ['extension.js', 'hunk-actions.js', 'hunks.js', 'sidebar.js', 'blame.js', 'blame-data.js', 'blame-format.js']) fs.copyFileSync(path.join(source, name), path.join(root, name));
+for (const name of ['extension.js', 'hunk-actions.js', 'hunks.js', 'sidebar.js', 'blame.js', 'blame-data.js', 'blame-format.js', 'blame-history.js', 'blame-history-store.js']) fs.copyFileSync(path.join(source, name), path.join(root, name));
 const manifest = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
 manifest.name = 'blame-layout-check';
 manifest.main = './empty.js';

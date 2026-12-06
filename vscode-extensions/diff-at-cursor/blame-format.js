@@ -42,7 +42,7 @@ function formatLine(line, previous, now = Date.now(), range) {
   const age = uncommitted ? null : span <= 0 ? 0
     : Math.max(0, Math.min(ageColours.length - 1, Math.round((days - range.youngest) / span * (ageColours.length - 1))));
   const colour = uncommitted ? null : parseInt(line.commit.slice(0, 6), 16) % commitColours.length;
-  if (previous?.commit === line.commit) return { label: '\u00a0'.repeat(COLUMN_WIDTH), colour, age };
+  if (previous?.commit === line.commit && previous.historicalRevision === line.historicalRevision) return { label: '\u00a0'.repeat(COLUMN_WIDTH), colour, age };
   const message = uncommitted ? uncommittedMessage : line.summary || '';
   const time = uncommitted ? '' : relativeDate(days);
   // Reserve two cells for non-Latin graphemes so wide text and emoji cannot spill into code.

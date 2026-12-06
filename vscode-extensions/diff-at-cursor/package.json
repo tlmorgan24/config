@@ -1,7 +1,7 @@
 {
   "name": "diff-at-cursor",
   "publisher": "tlmorgan24",
-  "version": "0.0.6",
+  "version": "0.1.0",
   "engines": { "vscode": "^1.149.0" },
   "main": "./extension.js",
   "activationEvents": ["onStartupFinished"],
@@ -26,6 +26,8 @@
     "commands": [
       { "command": "diffAtCursor.toggleBlame", "title": "Toggle File Blame", "category": "Git" },
       { "command": "diffAtCursor.toggleBlameWithSidebar", "title": "Toggle File Blame", "category": "Git" },
+      { "command": "diffAtCursor.previousBlameRevision", "title": "Restore Previous Blame Block Revision", "category": "Git" },
+      { "command": "diffAtCursor.nextBlameRevision", "title": "Restore Next Blame Block Revision", "category": "Git" },
       { "command": "diffAtCursor.toggle", "title": "Toggle Diff at Cursor" },
       { "command": "diffAtCursor.toggleWithSidebar", "title": "Toggle Diff at Cursor" },
       { "command": "diffAtCursor.stageBlock", "title": "Stage Block", "category": "Git", "icon": "$(plus)" },

@@ -76,18 +76,19 @@ async function revisionPair(root, entry) {
   const parents = (await git(root, ['rev-list', '--parents', '-n', '1', commit])).trim().split(' ');
   const filename = entry.filename;
   const after = await git(root, ['show', `${commit}:${filename}`]);
-  if (!parents[1]) return { before: '', after };
+  if (!parents[1]) return { before: '', after, parent: undefined, previousFilename: filename };
   const changes = (await git(root, ['diff-tree', '--no-commit-id', '-r', '-M', '--name-status', '-z', parents[1], commit])).split('\0');
   let previous = filename;
   for (let i = 0; i < changes.length - 1;) {
     const status = changes[i++], old = changes[i++];
     const next = /^[RC]/.test(status) ? changes[i++] : old;
     if (next === filename) {
-      if (status === 'A') return { before: '', after };
+      if (status === 'A') return { before: '', after, parent: parents[1], previousFilename: undefined };
       previous = old;
     }
   }
-  return { before: await git(root, ['show', `${parents[1]}:${previous}`]), after };
+  return { before: await git(root, ['show', `${parents[1]}:${previous}`]), after,
+    parent: parents[1], previousFilename: previous };
 }
 
 module.exports = { git, parseBlame, blame, revisionPair };
