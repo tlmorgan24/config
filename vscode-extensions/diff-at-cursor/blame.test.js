@@ -5,8 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate) {
-  const events = {}, rendered = [], widths = [], types = [];
-  let width = 12, formats = 0;
+  const events = {}, rendered = [], visualChanges = [], widths = [], types = [], disposedTypes = new Set();
+  let width = 12, formats = 0, frozen = false, captures = 0;
   const subscriptions = [];
   const commands = new Map(), calls = [];
   const disposable = { dispose() {} };
@@ -21,14 +21,14 @@ function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate
     selection: { active: { line: 100 }, anchor: { line: 99 } },
     visibleRanges: [{ start: { line: 80 }, end: { line: 120 } }],
     scrollTop: 1607, scrollLeft: 35, viewColumn: 2, preview: true,
-    setDecorations(type, entries) { assert.ok(!type.disposed, 'disposed decorations must never be reapplied'); rendered.push(entries); },
+    setDecorations(type, entries) { assert.ok(!type.disposed, 'disposed decorations must never be reapplied'); rendered.push(entries); visualChanges.push({ frozen, entries }); },
     revealRange() { throw new Error('Returning must preserve native view state without revealing a range'); },
   };
   const window = {
     activeTextEditor: source, visibleTextEditors: [source],
     activeColorTheme: { kind: 2 },
     tabGroups: { activeTabGroup: { activeTab: { input: { uri: source.document.uri } } } },
-    createTextEditorDecorationType: options => { types.push(options); return { dispose() { this.disposed = true; } }; },
+    createTextEditorDecorationType: options => { types.push(options); return { dispose() { this.disposed = true; disposedTypes.add(options); } }; },
     onDidChangeVisibleTextEditors: handler => { events.visible = handler; return disposable; },
     onDidChangeActiveTextEditor: handler => { events.active = handler; return disposable; },
     onDidChangeActiveColorTheme: handler => { events.theme = handler; return disposable; },
@@ -88,6 +88,10 @@ function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate
   }));
   const sandbox = { exports: {}, setTimeout, clearTimeout, require: id => {
     if (id === 'vscode') return vscode;
+    if (id === './layout-snapshot') return { create: () => ({
+      async freeze() { assert.equal(frozen, false); frozen = true; captures++; return async () => { frozen = false; }; },
+      async dispose() { frozen = false; },
+    }) };
     if (id === './blame-data') return {
       blame: load || (async () => ({ root: '/repo', lines })),
       revisionPair: async () => ({ before: 'old', after: 'new' }),
@@ -100,7 +104,7 @@ function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate
   } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'blame.js'), 'utf8'), sandbox);
   const controller = sandbox.exports.register({ subscriptions });
-  return { source, window, calls, events, rendered, widths, types, controller, formats: () => formats,
+  return { source, window, calls, events, rendered, visualChanges, widths, types, disposedTypes, controller, frozen: () => frozen, captures: () => captures, formats: () => formats,
     dispose: () => subscriptions.forEach(subscription => subscription.dispose()),
     head: commit => { repository.state.HEAD = { commit }; events.head(); }, enable: () => commands.get(sidebarVisible ? 'diffAtCursor.toggleBlameWithSidebar' : 'diffAtCursor.toggleBlame')(),
     sidebarVisible: () => sidebarVisible, openSidebar: () => { sidebarVisible = true; },
@@ -230,7 +234,7 @@ test('restoring the sidebar leaves it open if it was manually reopened during bl
 test('age bars follow light, dark and high-contrast theme changes without resizing', async () => {
   const h = harness();
   await h.enable();
-  const colour = () => decodeURIComponent(h.types.at(-1).gutterIconPath.toString().split(',')[1])
+  const colour = () => decodeURIComponent(h.types.filter(type => type.gutterIconPath).at(-1).gutterIconPath.toString().split(',')[1])
     .match(/<rect[^>]*fill="([^"]+)"/)[1];
   assert.equal(colour(), '#ffe7d1');
   for (const [kind, expected] of [[1, '#54230d'], [3, '#ffe7d1'], [4, '#54230d'], [2, '#ffe7d1']]) {
@@ -260,7 +264,7 @@ test('slow Git leaves the sidebar and gutter untouched until annotations are rea
   assert.ok(h.rendered.some(entries => entries.length));
 });
 
-test('sidebar changes proceed alongside pending gutter updates in both directions', async () => {
+test('layout stays frozen through pending gutter updates and is released in both directions', async () => {
   let finish;
   const h = harness(false, undefined, true, () => new Promise(resolve => { finish = resolve; }));
   const enabling = h.enable();
@@ -268,14 +272,41 @@ test('sidebar changes proceed alongside pending gutter updates in both direction
   assert.deepEqual(h.widths, ['43ch']);
   assert.equal(h.sidebarVisible(), false);
   assert.ok(h.rendered.some(entries => entries.length));
+  assert.equal(h.frozen(), true);
   finish();
   await enabling;
+  assert.equal(h.frozen(), false);
   const disabling = h.enable();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(h.widths, ['43ch', 12]);
   assert.equal(h.sidebarVisible(), true);
+  assert.equal(h.frozen(), true);
   finish();
   await disabling;
+  assert.equal(h.frozen(), false);
+  assert.equal(h.captures(), 2);
+});
+
+test('annotations are added and removed only behind the captured frame', async () => {
+  const h = harness(false, undefined, true);
+  await h.enable();
+  assert.ok(h.visualChanges.length);
+  assert.ok(h.visualChanges.every(change => change.frozen));
+  h.visualChanges.length = 0;
+  await h.enable();
+  assert.ok(h.visualChanges.length);
+  assert.ok(h.visualChanges.every(change => change.frozen));
+});
+
+test('a failed gutter update releases the snapshot and restores the sidebar', async () => {
+  const errors = [];
+  const h = harness(false, undefined, true, async () => { throw new Error('Settings write failed'); });
+  h.window.showErrorMessage = message => errors.push(message);
+  await h.enable();
+  await h.controller.settled();
+  assert.equal(h.frozen(), false);
+  assert.equal(h.sidebarVisible(), true);
+  assert.ok(errors.some(message => message.includes('Settings write failed')));
 });
 
 test('an edit during the initial Git request delays layout until fresh attribution arrives', async () => {
@@ -312,16 +343,17 @@ test('background preload prepares the first toggle without changing the visible 
   assert.equal(h.widths.length, 0);
   assert.equal(h.calls.length, 0);
   assert.equal(await h.toggle(), false, 'preloading must not enable historical diff behaviour');
-  const types = h.types.length;
+  const annotationTypes = () => h.types.filter(type => !type.backgroundColor?.includes('transition:')).length;
+  const types = annotationTypes();
   await h.enable();
   assert.equal(h.formats(), 200, 'the first toggle must reuse prepared labels and hover information');
-  assert.equal(h.types.length, types);
+  assert.equal(annotationTypes(), types);
   const entries = h.rendered.filter(entries => entries.length);
   await h.enable();
   assert.ok(h.rendered.at(-1).length === 0);
   const before = h.rendered.length;
   await h.enable();
-  assert.equal(h.types.length, types, 'showing blame again must reuse decoration types');
+  assert.equal(annotationTypes(), types, 'showing blame again must reuse decoration types');
   assert.equal(h.formats(), 200);
   assert.deepEqual(h.rendered.slice(before), entries, 'showing blame again reuses prepared ranges');
 });
@@ -358,7 +390,7 @@ test('hidden edits refresh prepared blame and never display stale annotations on
   await h.enable();
   assert.equal(h.formats(), formats);
   assert.equal(loads, 2);
-  assert.match(decodeURIComponent(h.types.at(-1).gutterIconPath.toString()), /Revision\s2/);
+  assert.match(decodeURIComponent(h.types.filter(type => type.gutterIconPath).at(-1).gutterIconPath.toString()), /Revision\s2/);
   await h.enable();
   await h.enable();
 });
@@ -424,7 +456,7 @@ test('repository changes invalidate a pending preload even when the document ver
   await h.enable();
   assert.equal(loads.length, 2);
   assert.equal(h.formats(), formats);
-  assert.match(decodeURIComponent(h.types.at(-1).gutterIconPath.toString()), /Current/);
+  assert.match(decodeURIComponent(h.types.filter(type => type.gutterIconPath).at(-1).gutterIconPath.toString()), /Current/);
 });
 
 

@@ -1,3 +1,7 @@
+if (!process.argv.includes('--allow-visible-window')) {
+ console.error('This check opens a visible VS Code window. Use --allow-visible-window explicitly, or run test:snapshot for the headless boundary check.');
+ process.exit(1);
+}
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
@@ -6,9 +10,10 @@ const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'blame-layout-'));
 const source = path.resolve(__dirname, '..');
-fs.mkdirSync(root + '/profile-lifecycle/User', { recursive: true });
-fs.copyFileSync(path.resolve(source, '../../Library/Application Support/Code/User/keybindings.json'), root + '/profile-lifecycle/User/keybindings.json');
-for (const name of ['extension.js', 'hunk-actions.js', 'hunks.js', 'sidebar.js', 'blame.js', 'blame-data.js', 'blame-format.js', 'blame-history.js', 'blame-history-store.js']) fs.copyFileSync(path.join(source, name), path.join(root, name));
+const rounds = process.argv.includes('--keyboard-only') ? 0 : 18;
+fs.mkdirSync(root + '/portable/user-data/User', { recursive: true });
+fs.copyFileSync(path.resolve(source, '../../Library/Application Support/Code/User/keybindings.json'), root + '/portable/user-data/User/keybindings.json');
+for (const name of ['extension.js', 'hunk-actions.js', 'hunks.js', 'sidebar.js', 'layout-snapshot.js', 'snapshot-renderer.js', 'blame.js', 'blame-data.js', 'blame-format.js', 'blame-history.js', 'blame-history-store.js']) fs.copyFileSync(path.join(source, name), path.join(root, name));
 const manifest = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
 manifest.name = 'blame-layout-check';
 manifest.main = './empty.js';
@@ -16,7 +21,7 @@ manifest.contributes = { configuration: manifest.contributes.configuration };
 delete manifest.enabledApiProposals;
 fs.writeFileSync(root + '/package.json', JSON.stringify(manifest));
 fs.writeFileSync(root + '/empty.js', 'exports.activate = () => {};');
-fs.writeFileSync(root + '/run.js', fs.readFileSync(path.join(__dirname, 'layout.js'), 'utf8').replace("require('../extension')", "require('./extension')"));
+fs.writeFileSync(root + '/run.js', fs.readFileSync(path.join(__dirname, 'layout.js'), 'utf8').replace("require('../extension')", "require('./extension')").replace("require('../layout-snapshot')", "require('./layout-snapshot')"));
 fs.mkdirSync(root + '/fixture');
 fs.writeFileSync(root + '/fixture/file.js', 'function example() {\n  const text = "' + 'some long code with words '.repeat(25) + '";\n  return text;\n' + '  text.toString();\n'.repeat(60) + '}\n');
 const git = args => execFileSync('git', args, { cwd: root + '/fixture', stdio: 'ignore' });
@@ -30,28 +35,45 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
 let child, ws;
 (async () => {
  for (const name of ['ready','inspected','restored','scroll','sticky-ready','switch','switched','return','returned']) fs.rmSync(root + '/' + name, {force:true});
- const server = require('node:net').createServer();
- await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
- const port = server.address().port;
- await new Promise(resolve => server.close(resolve));
+ fs.mkdirSync(root + '/portable', {recursive:true});
+ execFileSync('python3', [path.join(source, 'configure-runtime.py'), root + '/portable/argv.json', '--enable-snapshots']);
+ let port;
  const log = fs.openSync(root + '/output.log', 'w');
  child = spawn(process.env.VSCODE_EXECUTABLE || '/Applications/Visual Studio Code.app/Contents/MacOS/Code', [
-  '--user-data-dir=' + root + '/profile-lifecycle', '--extensions-dir=' + root + '/extensions',
+  '--user-data-dir=' + root + '/portable/user-data', '--extensions-dir=' + root + '/extensions',
   '--extensionDevelopmentPath=' + root, '--extensionTestsPath=' + root + '/run.js',
-  '--remote-debugging-port=' + port, '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust', root + '/fixture',
- ], { stdio: ['ignore', log, log], env: { ...process.env, BLAME_LAYOUT_CHECK_DIR: root } });
+  '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust', root + '/fixture',
+ ], { stdio: ['ignore', log, log], env: { ...process.env, BLAME_LAYOUT_CHECK_DIR: root, VSCODE_PORTABLE: root + '/portable', BLAME_LAYOUT_ROUNDS: String(rounds) } });
  let page;
  for (let i = 0; i < 200; i++) {
-  try { page = (await fetch('http://127.0.0.1:' + port + '/json').then(r=>r.json())).find(p=>p.type==='page' && p.url.includes('workbench')); } catch {}
-  if (page && fs.existsSync(root + '/movement-ready')) break;
+  try { port = Number(fs.readFileSync(root + '/portable/user-data/DevToolsActivePort', 'utf8').split('\n')[0]); page = (await fetch('http://127.0.0.1:' + port + '/json').then(r=>r.json())).find(p=>p.type==='page' && p.url.includes('workbench')); } catch {}
+  if (page && fs.existsSync(root + '/snapshot-ready')) break;
   await pause(200);
  }
- assert.ok(page, 'test window must open');
+ assert.ok(page && fs.existsSync(root + '/snapshot-ready'), 'test window must capture its first snapshot');
  ws = new WebSocket(page.webSocketDebuggerUrl);
  await new Promise(r => ws.onopen = r);
- let serial = 0; const pending = new Map();
- ws.onmessage = e => { const r = JSON.parse(e.data); if (pending.has(r.id)) { pending.get(r.id)(r); pending.delete(r.id); } };
- const send = (method, params={}) => new Promise(resolve => { const id=++serial; pending.set(id, resolve); ws.send(JSON.stringify({id, method, params})); });
+ let serial = 0, recordedFrames = 0; const pending = new Map();
+ ws.onmessage = e => {
+  const r = JSON.parse(e.data);
+  if (r.method === 'Page.screencastFrame') {
+   fs.writeFileSync(root + '/layout-frame-' + String(recordedFrames++).padStart(4, '0') + '.jpg', Buffer.from(r.params.data, 'base64'));
+   ws.send(JSON.stringify({id: ++serial, method: 'Page.screencastFrameAck', params: {sessionId: r.params.sessionId}}));
+  }
+  if (pending.has(r.id)) { pending.get(r.id)(r); pending.delete(r.id); }
+ };
+ const send = (method, params={}) => new Promise((resolve, reject) => { const id=++serial; const timer=setTimeout(()=>{pending.delete(id);reject(new Error('Timed out: '+method));},5000); pending.set(id, result=>{clearTimeout(timer);resolve(result);}); ws.send(JSON.stringify({id, method, params})); });
+ const frozenBefore = await send('Page.captureScreenshot', {format:'png'});
+ fs.writeFileSync(root + '/snapshot-start', 'ready');
+ for (let i = 0; i < 200 && !fs.existsSync(root + '/snapshot-changed'); i++) await pause(20);
+ assert.ok(fs.existsSync(root + '/snapshot-changed'), 'the native layout must change behind the captured frame');
+ const frozenAfter = await send('Page.captureScreenshot', {format:'png'});
+ fs.writeFileSync(root + '/snapshot-before.png', Buffer.from(frozenBefore.result.data, 'base64'));
+ fs.writeFileSync(root + '/snapshot-after.png', Buffer.from(frozenAfter.result.data, 'base64'));
+ assert.ok(frozenBefore.result.data === frozenAfter.result.data, 'the complete rendered frame must stay pixel-identical while sidebar, gutter, minimap and terminal update');
+ fs.writeFileSync(root + '/snapshot-finish', 'ready');
+ for (let i = 0; i < 200 && !fs.existsSync(root + '/movement-ready'); i++) await pause(20);
+ console.log('Complete rendered frames remain pixel-identical during native layout and canvas updates.');
  const expression = `(() => {
  const e=[...document.querySelectorAll('.monaco-editor')].find(e=>e.querySelector('.line-numbers'));
  if(!e)return null;
@@ -65,11 +87,26 @@ let child, ws;
   if ((await measure())?.controls.some(control => control.classes.includes('folding'))) break;
   await pause(20);
  }
+ for (let i = 0; i < 200; i++) {
+  const ready = await send('Runtime.evaluate', { expression: "!!document.querySelector('.part.panel .xterm-screen canvas') && !!document.querySelector('.part.editor .minimap canvas')", returnByValue: true });
+  if (ready.result.result.value) break;
+  await pause(20);
+ }
+ assert.equal((await send('Runtime.evaluate', { expression: "!!document.querySelector('.part.panel .xterm-screen canvas') && !!document.querySelector('.part.editor .minimap canvas')", returnByValue: true })).result.result.value, true, 'the fixture must have a visible terminal and minimap');
  await pause(200);
  const movements = [];
- for (let round = 0; round < 10; round++) {
+ for (let round = 0; round < rounds; round++) {
   for (let i = 0; i < 200 && !fs.existsSync(root + '/movement-ready-' + round); i++) await pause(20);
   await pause(100);
+  for (let i = 0; i < 100; i++) {
+   const quiet = await send('Runtime.evaluate', {expression: "[...document.querySelectorAll('.terminal-resize-overlay')].every(badge => !badge.classList.contains('visible') && Number(getComputedStyle(badge).opacity) < 0.01)", returnByValue:true});
+   if (quiet.result.result.value) break;
+   await pause(10);
+  }
+  if (round === 10 || round === 14) {
+   for (let i = 0; i < 100 && !(await measure())?.controls.some(control => control.classes.includes('folding')); i++) await pause(20);
+   await send('Page.startScreencast', {format: 'jpeg', quality: 85, maxWidth: 1440, maxHeight: 1000, everyNthFrame: 1});
+  }
   await send('Runtime.evaluate', { expression: `(() => {
    window.blameFrames = [];
    window.blameRecording = true;
@@ -80,17 +117,41 @@ let child, ws;
      const node = e?.querySelector(selector);
      return node ? Math.round(node.getBoundingClientRect().left * 100) / 100 : null;
     };
-    window.blameFrames.push({code: left('.view-line'), numbers: left('.line-numbers'), control: left('.cldr.codicon-folding-expanded'), marginWidth: e?.querySelector('.margin').getBoundingClientRect().width, icons: [...e.querySelectorAll('.cgmr')].filter(icon => getComputedStyle(icon).visibility === 'visible').length});
+    const box = node => {
+     if (!node) return null;
+     const rect = node.getBoundingClientRect();
+     return Object.fromEntries(['left', 'top', 'width', 'height'].map(key => [key, Math.round(rect[key] * 100) / 100]));
+    };
+    const canvases = selector => [...document.querySelectorAll(selector)].map(canvas => ({
+     ...box(canvas), pixelsWide: canvas.width, pixelsHigh: canvas.height,
+    }));
+    window.blameFrames.push({snapshot: document.documentElement.hasAttribute('data-diff-at-cursor-snapshot'), resizeBadge: !!document.querySelector('.terminal-resize-overlay.visible'), part: box(document.querySelector('.part.editor')), editor: box(e), guard: box(e?.querySelector(':scope > .overflow-guard')), scrollable: box(e?.querySelector(':scope > .overflow-guard > .monaco-scrollable-element')), pixelRatio: devicePixelRatio, minimap: box(e?.querySelector('.minimap')), terminal: box(document.querySelector('.part.panel')), terminalScreen: box(document.querySelector('.part.panel .xterm-screen')), minimapCanvases: canvases('.part.editor .minimap canvas'), terminalCanvases: canvases('.part.panel .xterm-screen canvas'), code: left('.view-line'), numbers: left('.line-numbers'), control: left('.cldr.codicon-folding-expanded'), marginWidth: e?.querySelector('.margin').getBoundingClientRect().width, icons: [...e.querySelectorAll('.cgmr')].filter(icon => getComputedStyle(icon).visibility === 'visible').length});
     // Read after painting; reads inside rAF can observe unfinished container layout.
     requestAnimationFrame(() => setTimeout(sample, 0));
    };
    sample();
   })()` });
   await pause(100);
+  const beforeToggle = await send('Page.captureScreenshot', {format:'png'});
   fs.writeFileSync(root + '/movement-start-' + round, 'yes');
-  for (let i = 0; i < 200 && !fs.existsSync(root + '/movement-done-' + round); i++) await pause(20);
+  let heldToggle, heldAgain;
+  for (let i = 0; i < 200 && !fs.existsSync(root + '/movement-done-' + round); i++) {
+   if (!heldToggle) {
+    const holding = await send('Runtime.evaluate', {expression: "document.documentElement.hasAttribute('data-diff-at-cursor-snapshot')", returnByValue:true});
+    if (holding.result.result.value) {
+     heldToggle = await send('Page.captureScreenshot', {format:'png'});
+     heldAgain = await send('Page.captureScreenshot', {format:'png'});
+    }
+   }
+   await pause(10);
+  }
+  assert.ok(heldToggle, `toggle ${round}: the rendered frame must actually be held`);
+  fs.writeFileSync(root + '/toggle-before-' + round + '.png', Buffer.from(beforeToggle.result.data, 'base64'));
+  fs.writeFileSync(root + '/toggle-held-' + round + '.png', Buffer.from(heldToggle.result.data, 'base64'));
+  assert.ok(heldAgain.result.data === heldToggle.result.data, `toggle ${round}: no sidebar gap, empty blame gutter, clipping or canvas repaint may leak through the held frame`);
   assert.ok(fs.existsSync(root + '/movement-done-' + round), 'blame toggle must finish');
   await pause(400);
+  if (round === 11 || round === 15) await send('Page.stopScreencast');
   const result = await send('Runtime.evaluate', { expression: 'window.blameRecording = false; window.blameFrames', returnByValue: true });
   const frames = result.result.result.value;
   const changes = frames.filter((frame, i) => !i || JSON.stringify(frame) !== JSON.stringify(frames[i - 1]));
@@ -98,12 +159,31 @@ let child, ws;
   fs.writeFileSync(root + '/movement-inspected-' + round, 'yes');
  }
  fs.writeFileSync(root + '/movements.json', JSON.stringify(movements, null, 2));
- console.log('Hidden-sidebar transitions: ' + JSON.stringify(movements));
+ console.log('Blame transitions: ' + JSON.stringify(movements));
  for (const {round, changes} of movements) {
-  const positions = changes.map(({code, numbers, control}) => ({code, numbers, control}));
+  const visible = changes.filter(frame => !frame.snapshot);
+  const final = visible.at(-1);
+  assert.ok(Math.abs(final.part.width - final.editor.width) < 16,
+   `toggle ${round}: the editor must fill its workbench pane after layout settles`);
+  const positions = visible.map(({code, numbers, control, minimap, terminal, terminalScreen, minimapCanvases, terminalCanvases}) => ({
+   code, numbers, control, minimap, terminal, terminalScreen,
+   minimapOrigins: minimapCanvases.map(({left, top}) => ({left, top})),
+   terminalOrigins: terminalCanvases.map(({left, top}) => ({left, top})),
+  }));
+  for (const frame of visible) {
+   assert.equal(frame.resizeBadge, false, `toggle ${round}: no intermediate terminal resize badge may be revealed`);
+   assert.ok(Math.abs((frame.guard.left + frame.guard.width) - (frame.editor.left + frame.editor.width)) < 2,
+    `toggle ${round}: the clipping guard must reach the editor's right edge`);
+   assert.ok(Math.abs((frame.scrollable.left + frame.scrollable.width) - (frame.editor.left + frame.editor.width)) < 2,
+    `toggle ${round}: the code viewport must reach the editor's right edge without a blank strip`);
+   for (const canvas of [...frame.minimapCanvases, ...frame.terminalCanvases]) {
+    assert.ok(Math.abs(canvas.pixelsWide / canvas.width - frame.pixelRatio) < 0.03 && Math.abs(canvas.pixelsHigh / canvas.height - frame.pixelRatio) < 0.03,
+     `toggle ${round}: canvases must retain their native pixel scale throughout the layout change`);
+   }
+  }
   const steps = positions.filter((position, i) => !i || JSON.stringify(position) !== JSON.stringify(positions[i - 1]));
-  assert.equal(steps.length, 2, `toggle ${round}: code, line numbers and folding controls must move together exactly once`);
-  if (round % 2 === 0) assert.ok(changes.filter(frame => frame.code === changes[0].code).every(frame => frame.icons === 0), 'annotations must stay hidden until the gutter opens');
+  assert.equal(steps.length, 2, `toggle ${round}: code, gutter, minimap and terminal must move together exactly once`);
+  if (round % 2 === 0) assert.ok(visible.filter(frame => frame.code === visible[0].code).every(frame => frame.icons === 0), 'annotations must stay hidden until the gutter opens');
  }
  fs.writeFileSync(root + '/movement-inspected', 'yes');
  const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.result.value;
@@ -124,6 +204,10 @@ let child, ws;
    for (let i = 0; i < 100; i++) {
     if (await evaluate(active) === enabled && (await measure())?.sidebarVisible === !enabled) { matched = true; break; }
     await pause(30);
+   }
+   if (!matched) {
+    const debug = await send('Runtime.evaluate', {expression: `({focus:document.activeElement?.outerHTML, hasFocus:document.hasFocus(), classes:document.querySelector('.monaco-workbench')?.className, snapshots:document.documentElement.getAttribute('data-diff-at-cursor-snapshot'), titles:[...document.querySelectorAll('.tab.active')].map(t=>t.textContent), animations:document.getAnimations().map(a=>({state:a.playState,pseudo:a.effect?.pseudoElement}))})`,returnByValue:true});
+    fs.writeFileSync(root + '/keyboard-failure.json',JSON.stringify(debug,null,2));
    }
    assert.ok(matched, `Cmd+${key.toUpperCase()} must ${enabled ? 'open the requested view' : 'restore the editor and sidebar'}`);
   }

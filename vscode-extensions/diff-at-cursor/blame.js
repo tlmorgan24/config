@@ -7,7 +7,8 @@ const { HistoryStore, readDisk } = require('./blame-history-store');
 exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
   const states = new Map(), documents = new Map(), returns = new Map();
   const history = new HistoryStore(context.globalStorageUri?.fsPath);
-  let historyPending = Promise.resolve();
+  let historyPending = Promise.resolve(), presentationPending = Promise.resolve();
+  const snapshots = require('./layout-snapshot').create(vscode, context);
   let serial = 0;
   const cache = new Map();
   let togglePending = Promise.resolve();
@@ -46,8 +47,6 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
       if (enabled) {
         savedWidth = gutter().inspect('lineDecorationsWidth').globalValue;
         await saveRecovery({ value: savedWidth });
-        // Send both layout requests together, without waiting for a sidebar-only
-        // layout in which code temporarily fills the annotation space.
         await Promise.all([
           gutter().update('lineDecorationsWidth', gutterWidth, vscode.ConfigurationTarget.Global),
           sidebar.acquire('blame', !!activeState()?.restoreSidebar),
@@ -77,16 +76,28 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     const state = editor && states.get(key(editor.document));
     return state?.lines ? state : undefined;
   };
-  function syncPresentation() {
-    const enabled = !!activeState();
-    const context = vscode.commands.executeCommand('setContext', 'diffAtCursor.blameActive', enabled);
-    for (const editor of vscode.window.visibleTextEditors) {
-      const state = states.get(key(editor.document));
-      if (!state?.lines) continue;
-      if (enabled) paint(editor, state);
-      else state.decorations?.forEach(d => editor.setDecorations(d, []));
-    }
-    return Promise.all([setGutter(enabled), context]);
+  function syncPresentation(clearAnnotations) {
+    const operation = presentationPending.then(async () => {
+      // Re-evaluate after queued focus events have settled. A sidebar focus
+      // change must not enqueue a stale request to disable the blame layout.
+      const enabled = !!activeState();
+      const release = enabled !== gutterActive && !disposed ? await snapshots.freeze() : async () => {};
+      try {
+        clearAnnotations?.();
+        const context = vscode.commands.executeCommand('setContext', 'diffAtCursor.blameActive', enabled);
+        for (const editor of vscode.window.visibleTextEditors) {
+          const state = states.get(key(editor.document));
+          if (!state?.lines) continue;
+          if (enabled) paint(editor, state);
+          else state.decorations?.forEach(d => editor.setDecorations(d, []));
+        }
+        await Promise.all([setGutter(enabled), context]);
+      } finally {
+        await release();
+      }
+    });
+    presentationPending = operation.catch(() => {});
+    return operation;
   }
   const retainedState = document => states.get(key(document)) || cache.get(key(document));
   function flushEdits(document) {
@@ -124,10 +135,11 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     state.timer = undefined;
     states.delete(key(document));
     retain(document, state);
-    for (const editor of vscode.window.visibleTextEditors) {
-      if (key(editor.document) === key(document)) state.decorations?.forEach(d => editor.setDecorations(d, []));
-    }
-    return syncPresentation();
+    return syncPresentation(() => {
+      for (const editor of vscode.window.visibleTextEditors) {
+        if (key(editor.document) === key(document)) state.decorations?.forEach(d => editor.setDecorations(d, []));
+      }
+    });
   }
   function paint(editor, state, apply = true) {
     const config = vscode.workspace.getConfiguration('editor', editor.document.uri);
@@ -160,11 +172,11 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     const iconSize = `100% 100%; width: ${annotationWidth}ch !important; font-family: ${family}; font-size: ${fontSize}px; visibility: hidden; @container (min-width: ${annotationWidth}ch) { & { visibility: visible; } }`;
     const layoutStyle = [
       'transparent;',
-      // Monaco can render the content offset and margin width in separate frames.
-      // Anchor the content to the margin so both share one source of geometry.
+      // Monaco can update the gutter, content offset and width in separate frames.
+      // Derive both content edges from current geometry to avoid jumps and clipping.
       '.monaco-editor:has(&) { anchor-scope: --diff-blame-margin; }',
       '.monaco-editor:has(&) .margin { anchor-name: --diff-blame-margin; }',
-      '.monaco-editor:has(&) > .overflow-guard > .monaco-scrollable-element { left: anchor(--diff-blame-margin right) !important; }',
+      '.monaco-editor:has(&) > .overflow-guard > .monaco-scrollable-element { left: anchor(--diff-blame-margin right) !important; right: 0 !important; width: auto !important; }',
       `.monaco-editor:has(&) .margin, .monaco-editor:has(&) .sticky-widget-line-numbers { container-type: inline-size; font-family: ${family}; font-size: ${fontSize}px; }`,
       `@container (min-width: ${annotationWidth}ch) {`,
       `.monaco-editor:has(&) .line-numbers, .monaco-editor:has(&) .sticky-line-number-inner { transform: translateX(${annotationWidth}ch); }`,
@@ -324,7 +336,10 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
       disposed = true;
       clearTimeout(preloadTimer);
       for (const state of [...states.values(), ...cache.values()]) disposeState(state);
-      void setGutter(false).finally(() => layouts.forEach(layout => layout.decoration.dispose()));
+      void presentationPending.then(() => setGutter(false)).finally(async () => {
+        await snapshots.dispose();
+        layouts.forEach(layout => layout.decoration.dispose());
+      });
       void vscode.commands.executeCommand('setContext', 'diffAtCursor.blameActive', false);
     } },
     vscode.workspace.registerTextDocumentContentProvider('blame-revision', {
@@ -503,8 +518,8 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
   schedulePreload();
 
   return {
-    dispose: () => setGutter(false),
-    settled: () => Promise.all([gutterPending, historyPending, sidebar.settled()]),
+    dispose: async () => { await presentationPending; await setGutter(false); await snapshots.dispose(); },
+    settled: () => Promise.all([presentationPending, gutterPending, historyPending, sidebar.settled()]),
     async toggleDiff(editor) {
       const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
       const back = input instanceof vscode.TabInputTextDiff && returns.get(input.modified.toString());

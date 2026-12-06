@@ -2,33 +2,61 @@ const vscode = require('vscode');
 const fs = require('node:fs');
 const root = process.env.BLAME_LAYOUT_CHECK_DIR;
 exports.run = async () => {
- const context = { subscriptions: [] };
+ const context = { subscriptions: [], globalStorageUri: vscode.Uri.file(root + '/portable/user-data/User/globalStorage/layout-check') };
  const controller = require('../extension').activate(context);
  const config = vscode.workspace.getConfiguration('editor');
  await config.update('fontSize', 13, true);
  await config.update('wordWrap', 'on', true);
  await config.update('showFoldingControls', 'always', true);
  await config.update('stickyScroll.enabled', true, true);
+ await config.update('minimap.enabled', true, true);
+ await config.update('cursorBlinking', 'solid', true);
+ await vscode.workspace.getConfiguration('terminal.integrated').update('cursorBlinking', false, true);
+ const terminal = vscode.window.createTerminal({ name: 'Blame layout check', shellPath: '/bin/zsh', shellArgs: ['-f'] });
+ terminal.show(true);
+ terminal.sendText("printf 'Blame layout check\\n'");
  const git = await vscode.extensions.getExtension('vscode.git').activate();
  await git.getAPI(1).openRepository(vscode.Uri.file(root + '/fixture')); 
  let editor = await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/file.js'));
  const until = Date.now() + 90000;
+ await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
  await vscode.commands.executeCommand('workbench.action.closeSidebar');
+ await vscode.commands.executeCommand('workbench.action.focusSideBar');
+ await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+ const normalWidth = vscode.workspace.getConfiguration('editor').inspect('lineDecorationsWidth').globalValue;
+ const probe = require('../layout-snapshot').create(vscode, context);
+ const release = await probe.freeze();
+ fs.writeFileSync(root + '/snapshot-ready', 'ready');
+ while (!fs.existsSync(root + '/snapshot-start') && Date.now() < until) await new Promise(r => setTimeout(r, 20));
+ await Promise.all([config.update('lineDecorationsWidth', '43ch', true), vscode.commands.executeCommand('workbench.action.closeSidebar')]);
+ fs.writeFileSync(root + '/snapshot-changed', 'ready');
+ while (!fs.existsSync(root + '/snapshot-finish') && Date.now() < until) await new Promise(r => setTimeout(r, 20));
+ await release();
+ await probe.dispose();
+ await config.update('lineDecorationsWidth', normalWidth, true);
  fs.writeFileSync(root + '/movement-ready', 'ready');
- for (let round = 0; round < 10; round++) {
+ for (let round = 0; round < Number(process.env.BLAME_LAYOUT_ROUNDS || '18'); round++) {
+  if (round === 14) await config.update('wordWrap', 'off', true);
+  if (round === 10 || round === 12 || round === 14 || round === 16) {
+   await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/file.js'));
+   await vscode.commands.executeCommand('workbench.action.focusSideBar');
+   await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+  }
   if (round === 6) await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/single.js'));
   if (round === 8) await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/empty.js'));
   fs.writeFileSync(root + '/movement-ready-' + round, 'ready');
   while (!fs.existsSync(root + '/movement-start-' + round) && Date.now() < until) await new Promise(r => setTimeout(r, 20));
-  await vscode.commands.executeCommand('diffAtCursor.toggleBlame');
+  await vscode.commands.executeCommand(round === 10 || round === 12 || round === 14 || round === 16 ? 'diffAtCursor.toggleBlameWithSidebar' : 'diffAtCursor.toggleBlame');
   await controller.settled();
   fs.writeFileSync(root + '/movement-done-' + round, 'ready');
   while (!fs.existsSync(root + '/movement-inspected-' + round) && Date.now() < until) await new Promise(r => setTimeout(r, 20));
  }
+ await config.update('wordWrap', 'on', true);
  while (!fs.existsSync(root + '/movement-inspected') && Date.now() < until) await new Promise(r => setTimeout(r, 20));
  editor = await vscode.window.showTextDocument(editor.document);
  for (const key of ['b', 'd']) {
   await vscode.commands.executeCommand('workbench.files.action.focusFilesExplorer');
+  fs.writeFileSync(root + '/keyboard-editor-' + key + '.json', JSON.stringify({uri:vscode.window.activeTextEditor?.document.uri.toString(),tab:vscode.window.tabGroups.activeTabGroup.activeTab?.input?.constructor?.name}));
   fs.writeFileSync(root + '/keyboard-ready-' + key, 'ready');
   while (!fs.existsSync(root + '/keyboard-done-' + key) && Date.now() < until) await new Promise(r => setTimeout(r, 20));
  }

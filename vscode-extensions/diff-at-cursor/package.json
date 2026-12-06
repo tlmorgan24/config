@@ -6,7 +6,7 @@
   "main": "./extension.js",
   "activationEvents": ["onStartupFinished"],
   "enabledApiProposals": ["contribDiffEditorGutterToolBarMenus"],
-  "scripts": { "test": "node --test *.test.js", "test:layout": "node live/layout-check.cjs" },
+  "scripts": { "test": "node --test *.test.js", "test:layout": "node live/layout-check.cjs", "test:snapshot": "node live/snapshot-check.cjs" },
   "contributes": {
     "configuration": {
       "title": "Diff at Cursor",
