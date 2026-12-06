@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate) {
+function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate, autoHideSidebar = true) {
   const events = {}, rendered = [], visualChanges = [], widths = [], types = [], disposedTypes = new Set();
   let width = 12, formats = 0, frozen = false, captures = 0;
   const subscriptions = [];
@@ -57,7 +57,7 @@ function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate
         // VS Code returns a snapshot; updates require a fresh configuration object.
         const snapshot = width;
         return { inspect: () => ({ globalValue: snapshot }),
-          get: (name, fallback) => name === 'lineDecorationsWidth' ? snapshot : fallback,
+          get: (name, fallback) => name === 'lineDecorationsWidth' ? snapshot : name === 'autoHideSidebar' ? autoHideSidebar : fallback,
           update: async (name, value) => { widths.push(value); await layoutUpdate?.(); width = value; } };
       },
       registerTextDocumentContentProvider: () => disposable,
@@ -89,6 +89,7 @@ function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate
   const sandbox = { exports: {}, setTimeout, clearTimeout, require: id => {
     if (id === 'vscode') return vscode;
     if (id === './layout-snapshot') return { create: () => ({
+      async prepare() {},
       async freeze() { assert.equal(frozen, false); frozen = true; captures++; return async () => { frozen = false; }; },
       async dispose() { frozen = false; },
     }) };
@@ -109,6 +110,37 @@ function harness(uncommitted = false, load, sidebarVisible = false, layoutUpdate
     head: commit => { repository.state.HEAD = { commit }; events.head(); }, enable: () => commands.get(sidebarVisible ? 'diffAtCursor.toggleBlameWithSidebar' : 'diffAtCursor.toggleBlame')(),
     sidebarVisible: () => sidebarVisible, openSidebar: () => { sidebarVisible = true; },
     toggle: () => controller.toggleDiff(window.activeTextEditor) };
+}
+
+test('bursts of focus and visibility events do not resend unchanged context or annotations', async () => {
+  const h = harness();
+  await h.enable();
+  const calls = h.calls.length, rendered = h.rendered.length;
+  for (let event = 0; event < 20; event++) {
+    h.events.active();
+    h.events.visible([h.source]);
+  }
+  await h.controller.settled();
+  assert.equal(h.calls.length, calls);
+  assert.equal(h.rendered.length, rendered);
+  await h.enable();
+  await h.enable();
+  assert.ok(h.rendered.length > rendered, 'showing blame again must reapply annotations cleared on exit');
+  h.dispose();
+});
+
+for (const visible of [false, true]) {
+  test(`without opting in, blame leaves an initially ${visible ? 'visible' : 'hidden'} sidebar alone and skips snapshots`, async () => {
+    const h = harness(false, undefined, visible, undefined, false);
+    await h.enable();
+    assert.ok(h.rendered.some(entries => entries.length));
+    await h.enable();
+    assert.deepEqual(h.widths, ['43ch', 12]);
+    assert.equal(h.sidebarVisible(), visible);
+    assert.equal(h.captures(), 0);
+    assert.equal(h.calls.some(id => id.startsWith('workbench.action.')), false);
+    h.dispose();
+  });
 }
 
 for (const uncommitted of [false, true]) {

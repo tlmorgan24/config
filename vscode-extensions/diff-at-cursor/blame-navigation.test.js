@@ -94,6 +94,7 @@ async function harness(t, r, buffer) {
     require: id => id === 'vscode' ? vscode : id === './layout-snapshot' ? { create: () => ({ async freeze() { return async () => {}; }, async dispose() {} }) } : require(id) };
   vm.runInNewContext(syncFs.readFileSync(path.join(__dirname, 'blame.js'), 'utf8'), sandbox);
   controller = sandbox.exports.register({ subscriptions, globalStorageUri: { fsPath: r.storage } }, {
+    enabled: () => false,
     async acquire() {}, async release() {}, async settled() {},
   });
   let disposed = false;

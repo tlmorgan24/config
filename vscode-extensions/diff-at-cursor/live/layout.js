@@ -2,7 +2,31 @@ const vscode = require('vscode');
 const fs = require('node:fs');
 const root = process.env.BLAME_LAYOUT_CHECK_DIR;
 exports.run = async () => {
- const context = { subscriptions: [], globalStorageUri: vscode.Uri.file(root + '/portable/user-data/User/globalStorage/layout-check') };
+ const runtime = await vscode.extensions.getExtension('tlmorgan24.blame-layout-check').activate();
+ const context = { globalState: runtime.globalState, globalStorageUri: runtime.globalStorageUri, subscriptions: [] };
+ let movementRound;
+ const timings = [];
+ const snapshotModule = require('../layout-snapshot');
+ const createSnapshot = snapshotModule.create;
+ snapshotModule.create = (...args) => {
+  const snapshots = createSnapshot(...args);
+  return { ...snapshots, async freeze() {
+   const started = performance.now();
+   const round = movementRound, release = await snapshots.freeze();
+   const captured = performance.now();
+   return async () => {
+    if (round !== undefined) {
+     // Keep both comparison screenshots within the same captured frame.
+     while (!fs.existsSync(root + '/movement-release-' + round) && Date.now() < until) await new Promise(r => setTimeout(r, 10));
+    }
+    const updated = performance.now();
+    await release();
+    timings.push({capture: captured - started, update: updated - captured, reveal: performance.now() - updated});
+    fs.writeFileSync(root + '/timings.json', JSON.stringify(timings));
+   };
+  } };
+ };
+ await vscode.workspace.getConfiguration('diffAtCursor').update('autoHideSidebar', true, true);
  const controller = require('../extension').activate(context);
  const config = vscode.workspace.getConfiguration('editor');
  await config.update('fontSize', 13, true);
@@ -46,8 +70,10 @@ exports.run = async () => {
   if (round === 8) await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/empty.js'));
   fs.writeFileSync(root + '/movement-ready-' + round, 'ready');
   while (!fs.existsSync(root + '/movement-start-' + round) && Date.now() < until) await new Promise(r => setTimeout(r, 20));
+  movementRound = round;
   await vscode.commands.executeCommand(round === 10 || round === 12 || round === 14 || round === 16 ? 'diffAtCursor.toggleBlameWithSidebar' : 'diffAtCursor.toggleBlame');
   await controller.settled();
+  movementRound = undefined;
   fs.writeFileSync(root + '/movement-done-' + round, 'ready');
   while (!fs.existsSync(root + '/movement-inspected-' + round) && Date.now() < until) await new Promise(r => setTimeout(r, 20));
  }
@@ -92,6 +118,13 @@ exports.run = async () => {
  await new Promise(r => setTimeout(r, 500));
  fs.writeFileSync(root + '/diff-restored', 'ready');
  while (!fs.existsSync(root + '/diff-done') && Date.now() < until) await new Promise(r => setTimeout(r, 100));
+ await vscode.workspace.getConfiguration('diffAtCursor').update('autoHideSidebar', undefined, true);
+ for (const command of ['diffAtCursor.toggleBlameWithSidebar', 'diffAtCursor.toggleBlameWithSidebar', 'diffAtCursor.toggleWithSidebar', 'diffAtCursor.toggleWithSidebar']) {
+  await vscode.commands.executeCommand(command);
+  await controller.settled();
+ }
+ fs.writeFileSync(root + '/simple-done', 'ready');
+ while (!fs.existsSync(root + '/simple-inspected') && Date.now() < until) await new Promise(r => setTimeout(r, 20));
  await new Promise(r => setTimeout(r, 500));
  context.subscriptions.forEach(d => d.dispose());
 };

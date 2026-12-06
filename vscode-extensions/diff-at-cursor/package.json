@@ -11,6 +11,11 @@
     "configuration": {
       "title": "Diff at Cursor",
       "properties": {
+        "diffAtCursor.autoHideSidebar": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically hide and restore the sidebar when toggling blame or diff. Uses captured frames during layout changes when the local renderer connection is configured."
+        },
         "editor.lineDecorationsWidth": {
           "type": ["number", "string"],
           "default": 10,

@@ -370,14 +370,14 @@ Most of these are default, some are custom (or the keybinding was customised) an
 
 ### Git
 
-* cmd+d: toggle git diff view of current file at current cursor location, hiding the sidebar while the diff is open (to save horizontal space) and restoring it afterwards if it was previously visible. From a historical diff (e.g. in the Source Control graph), the first press compares its left-hand revision with the editable working file. From a standalone file opened at an old commit, it compares that displayed revision with the editable working file. Further presses toggle between that comparison and the working file alone. Switching to another file resets the comparison to the default diff (working tree vs latest commit).
+* cmd+d: toggle git diff view of current file at current cursor location. From a historical diff (e.g. in the Source Control graph), the first press compares its left-hand revision with the editable working file. From a standalone file opened at an old commit, it compares that displayed revision with the editable working file. Further presses toggle between that comparison and the working file alone. Switching to another file resets the comparison to the default diff (working tree vs latest commit).
 * ctrl+up/down - in the editor, move to the diff patch above/below the cursor (works in both normal and git diff views); add shift to select. In the file explorer, open the previous/next Git-changed file (staged, unstaged or untracked).
 * fn+left/right - replace the current working file with its previous/next Git revision. With local changes, the first left removes those changes; returning all the way right restores them. Editing an older revision discards the forward history, including the original local changes. Staging is left untouched. macOS sends these shortcuts as Home/End, so physical Home/End keys have the same behaviour.
-* cmd+b: toggle git blame view of current file, with the sidebar following the same visibility rules as cmd+d. In blame view:
+* cmd+b: toggle git blame view of current file. In blame view:
   * cmd+d toggles a diff of the current line's commit against its parent, rather than the usual cmd+d behaviour.
   * fn+left/right applies to the blame block under the cursor. Left replaces it with its predecessor and displays that revision's blame on a tinted background, potentially dividing it into smaller child blocks. Right in any child restores its containing block, replacing all that parent's subdivisions. Each top-level block has an independent replacement tree. Editing a block discards return paths that would overwrite the edit, including restoration of enclosing ancestors.
 
-Blame can hold a captured frame while its sidebar, gutter, minimap and terminal layout changes. Enable this once with `python3 vscode-extensions/diff-at-cursor/configure-runtime.py --enable-snapshots`, then fully quit and reopen VS Code. This opts into a debugging endpoint on a random loopback port; other local processes can access that endpoint. The extension uses it to capture the frame in its own window and releases it after rendering settles. VS Code's app bundle is not modified. Ordinary installation does not enable the endpoint; basic blame remains available without it. Remove `remote-debugging-port` from the runtime arguments and restart VS Code to disable the endpoint.
+To save horizontal space, cmd+d and cmd+b can automatically hide the sidebar. To enable this, set `"diffAtCursor.autoHideSidebar": true` in `settings.json`.
 
 ### Intelligent copy/paste
 

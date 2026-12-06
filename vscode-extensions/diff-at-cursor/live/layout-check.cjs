@@ -14,14 +14,37 @@ const rounds = process.argv.includes('--keyboard-only') ? 0 : 18;
 fs.mkdirSync(root + '/portable/user-data/User', { recursive: true });
 fs.copyFileSync(path.resolve(source, '../../Library/Application Support/Code/User/keybindings.json'), root + '/portable/user-data/User/keybindings.json');
 for (const name of ['extension.js', 'hunk-actions.js', 'hunks.js', 'sidebar.js', 'layout-snapshot.js', 'snapshot-renderer.js', 'blame.js', 'blame-data.js', 'blame-format.js', 'blame-history.js', 'blame-history-store.js']) fs.copyFileSync(path.join(source, name), path.join(root, name));
+if (process.argv.includes('--profile')) {
+ fs.writeFileSync(root + '/profile-vscode.js', `
+const api = require('vscode'), fs = require('node:fs');
+async function timed(name, action) {
+ const start = performance.now();
+ try { return await action(); }
+ finally { fs.appendFileSync(${JSON.stringify(root + '/commands.jsonl')}, JSON.stringify({name, start, ms: performance.now() - start}) + '\\n'); }
+}
+const commands = Object.create(api.commands);
+Object.defineProperty(commands, 'executeCommand', {value: (name, ...args) => timed(name, () => api.commands.executeCommand(name, ...args))});
+const workspace = Object.create(api.workspace);
+Object.defineProperty(workspace, 'getConfiguration', {value: function(...args) {
+  const config = api.workspace.getConfiguration(...args);
+  return new Proxy({}, {get(target, name) {
+   return name === 'update' ? (...values) => timed('configuration.' + values[0], () => config.update(...values)) : config[name];
+  }});
+ }});
+module.exports = Object.create(api, {commands: {value: commands}, workspace: {value: workspace}});`);
+ for (const name of ['extension.js', 'blame.js']) {
+  const target = path.join(root, name);
+  fs.writeFileSync(target, fs.readFileSync(target, 'utf8').replace("require('vscode')", "require('./profile-vscode')"));
+ }
+}
 const manifest = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
 manifest.name = 'blame-layout-check';
 manifest.main = './empty.js';
 manifest.contributes = { configuration: manifest.contributes.configuration };
 delete manifest.enabledApiProposals;
 fs.writeFileSync(root + '/package.json', JSON.stringify(manifest));
-fs.writeFileSync(root + '/empty.js', 'exports.activate = () => {};');
-fs.writeFileSync(root + '/run.js', fs.readFileSync(path.join(__dirname, 'layout.js'), 'utf8').replace("require('../extension')", "require('./extension')").replace("require('../layout-snapshot')", "require('./layout-snapshot')"));
+fs.writeFileSync(root + '/empty.js', 'exports.activate = context => context;');
+ fs.writeFileSync(root + '/run.js', fs.readFileSync(path.join(__dirname, 'layout.js'), 'utf8').replace("require('../extension')", "require('./extension')").replaceAll("require('../layout-snapshot')", "require('./layout-snapshot')"));
 fs.mkdirSync(root + '/fixture');
 fs.writeFileSync(root + '/fixture/file.js', 'function example() {\n  const text = "' + 'some long code with words '.repeat(25) + '";\n  return text;\n' + '  text.toString();\n'.repeat(60) + '}\n');
 const git = args => execFileSync('git', args, { cwd: root + '/fixture', stdio: 'ignore' });
@@ -141,6 +164,7 @@ let child, ws;
     if (holding.result.result.value) {
      heldToggle = await send('Page.captureScreenshot', {format:'png'});
      heldAgain = await send('Page.captureScreenshot', {format:'png'});
+     fs.writeFileSync(root + '/movement-release-' + round, 'yes');
     }
    }
    await pause(10);
@@ -292,6 +316,13 @@ let child, ws;
  assert.equal(restored.background, 'none', 'disabling blame must restore the normal gutter background');
  assert.equal(restored.icons.length,0,'blame icons must be removed');
  assert.ok(restored.code[0].left-restored.marginLeft < geometry.code[0].left-geometry.marginLeft - 200,'gutter width must be restored');
+ await send('Runtime.evaluate', {expression: `(() => {
+  window.diffSnapshots = [];
+  window.diffSnapshotObserver = new MutationObserver(() => {
+   window.diffSnapshots.push({held: document.documentElement.hasAttribute('data-diff-at-cursor-snapshot'), time: performance.now()});
+  });
+  window.diffSnapshotObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-diff-at-cursor-snapshot']});
+ })()`});
  fs.writeFileSync(root+'/diff','yes');
  for(let i=0;i<100&&!fs.existsSync(root+'/diff-ready');i++)await pause(50);
  const diff=await measure();
@@ -300,7 +331,16 @@ let child, ws;
  for(let i=0;i<100&&!fs.existsSync(root+'/diff-restored');i++)await pause(50);
  const diffRestored=await measure();
  assert.equal(diffRestored.sidebarVisible,true,'leaving diff must restore the sidebar');
+ const diffSnapshots = await evaluate('diffSnapshotObserver.disconnect(); diffSnapshots');
+ assert.deepEqual(diffSnapshots.map(event => event.held), [true, false, true, false], 'both diff directions must capture and release the rendered frame');
+ console.log('Diff capture durations (ms): ' + [diffSnapshots[1].time - diffSnapshots[0].time, diffSnapshots[3].time - diffSnapshots[2].time].map(ms => Math.round(ms)).join(', '));
+ await evaluate("window.diffSnapshots = []; diffSnapshotObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-diff-at-cursor-snapshot']})");
  fs.writeFileSync(root+'/diff-done','yes');
+ for(let i=0;i<200&&!fs.existsSync(root+'/simple-done');i++)await pause(50);
+ assert.ok(fs.existsSync(root+'/simple-done'), 'both commands must complete with automatic hiding disabled');
+ assert.equal((await measure()).sidebarVisible, true, 'both commands must leave the sidebar open without opting in');
+ assert.deepEqual(await evaluate('diffSnapshotObserver.disconnect(); diffSnapshots'), [], 'both commands must bypass snapshots without opting in');
+ fs.writeFileSync(root+'/simple-inspected','yes');
  console.log('Live layout, file switching, blame/diff sidebar and restoration checks passed.');
  ws.close();
 })().catch(e=>{console.error(e);fs.writeFileSync(root+'/inspected','failed');ws?.close();child?.kill();process.exitCode=1;});

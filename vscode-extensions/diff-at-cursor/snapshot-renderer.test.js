@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const install = require('./snapshot-renderer');
 
-function harness({ failure, suspended = false, deferredFinish = false } = {}) {
+function harness({ failure, suspended = false, deferredFinish = false, frameInterval = 17, beforeFrame } = {}) {
   const styles = new Set(), timers = new Map(), sessions = [], attributes = new Map(), events = [];
   let now = 0, frames = 0, left = 0;
   const node = { getClientRects: () => [{}], getBoundingClientRect: () => ({left, top: 0, width: 800, height: 600}) };
@@ -26,7 +26,7 @@ function harness({ failure, suspended = false, deferredFinish = false } = {}) {
     performance: { now: () => now },
     requestAnimationFrame(callback) {
       if (suspended) return;
-      setImmediate(() => { now += 17; frames++; callback(); });
+      setImmediate(() => { now += frameInterval; frames++; beforeFrame?.(frames); callback(); });
     },
     setTimeout(callback) { const token = {}; timers.set(token, callback); return token; },
     clearTimeout(token) { timers.delete(token); },
@@ -44,11 +44,25 @@ test('the old frame is held until layout is quiet, then resize indicators are cl
   const ending = h.api.end(token);
   assert.equal(h.sessions[0].skipped, false);
   assert.equal(await ending, true);
-  assert.ok(h.frames() >= 7, 'several matching painted frames must precede release');
+  assert.equal(h.frames(), 2, 'two matching frames should reveal an already settled layout without a fixed wait');
   assert.ok(h.events.indexOf('badge:visible') < h.events.indexOf('snapshot:release'));
   assert.equal(h.styles.size, 0);
   assert.equal(h.timers.size, 0);
   assert.equal(h.attributes.size, 0);
+});
+
+test('a late geometry change restarts the two-frame check', async () => {
+  const h = harness({ beforeFrame: frame => { if (frame === 2) h.move(300); } });
+  const token = await h.api.begin();
+  await h.api.end(token);
+  assert.equal(h.frames(), 4);
+});
+
+test('high-refresh displays do not wait for a wall-clock quiet period', async () => {
+  const h = harness({ frameInterval: 8 });
+  const token = await h.api.begin();
+  await h.api.end(token);
+  assert.equal(h.frames(), 2);
 });
 
 test('a stale release cannot uncover a newer snapshot', async () => {

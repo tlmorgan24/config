@@ -106,8 +106,10 @@ if command -v code >/dev/null; then
     [[ -d "$source_dir" ]] || continue
     package_name="$(basename "$source_dir")"
     if [[ "$package_name" == diff-at-cursor ]]; then
-      # Native gutter buttons use a proposed menu API. Preserve other runtime arguments.
-      python3 "$source_dir/configure-runtime.py"
+      # The extension's native gutter buttons require a proposed VS Code API, which this script
+      # enables. The script also enables a loopback debugging port which
+      # diffAtCursor.autoHideSidebar uses to hold the displayed frame and prevent layout flicker.
+      python3 "$source_dir/configure-runtime.py" --enable-snapshots
     fi
     mkdir "$vsix_dir/extension"
     rsync -a --exclude='/node_modules/' "${test_excludes[@]}" \

@@ -3,7 +3,8 @@ const vscode = require('vscode');
 exports.activate = (context) => {
   require('./hunk-actions').register(context);
   const sidebar = require('./sidebar').create(vscode);
-  const blame = require('./blame').register(context, sidebar);
+  const snapshots = require('./layout-snapshot').create(vscode, context);
+  const blame = require('./blame').register(context, sidebar, snapshots);
   exports.deactivate = async () => { await blame.dispose(); await sidebar.dispose(); };
   let transitioning = false;
   let comparison;
@@ -91,23 +92,28 @@ exports.activate = (context) => {
   function queueToggle(sidebarVisible) {
     const result = pending.then(async () => {
       transitioning = true;
+      const release = sidebar.enabled() ? await snapshots.freeze() : async () => {};
       try {
         const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
         // A diff opened from Source Control has not hidden the sidebar. Leaving
         // that diff must preserve its layout without hiding and reopening it.
-        if (!(input instanceof vscode.TabInputTextDiff)) {
-          await sidebar.acquire('diff', sidebarVisible);
-        }
-        await toggle();
+        const layout = !(input instanceof vscode.TabInputTextDiff)
+          ? sidebar.acquire('diff', sidebarVisible) : Promise.resolve();
+        await Promise.all([layout, toggle()]);
       } finally {
-        transitioning = false;
-        if (!(vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff)) {
-          await sidebar.release('diff');
+        try {
+          transitioning = false;
+          if (!(vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff)) {
+            await sidebar.release('diff');
+          }
+          await blame.settled();
+        } finally {
+          await release();
         }
       }
     });
     pending = result.catch(() => {});
     return result;
   }
-  return { settled: blame.settled };
+  return { settled: () => Promise.all([pending, blame.settled()]) };
 };

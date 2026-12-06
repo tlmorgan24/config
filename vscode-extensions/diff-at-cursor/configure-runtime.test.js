@@ -52,7 +52,7 @@ test('existing debugging ports are preserved and numeric ports are normalised', 
 });
 
 
-test('ordinary installation does not enable a debugging endpoint', async t => {
+test('the runtime helper leaves debugging disabled when the snapshot flag is omitted', async t => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'diff-runtime-default-'));
   t.after(() => fs.rm(directory, {recursive:true, force:true}));
   const target = path.join(directory, 'argv.json');

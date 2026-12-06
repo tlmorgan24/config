@@ -8,7 +8,9 @@ exports.create = vscode => {
     return result;
   }
   return {
+    enabled: () => vscode.workspace.getConfiguration('diffAtCursor').get('autoHideSidebar', false),
     acquire(owner, wasVisible) {
+      if (!this.enabled()) return Promise.resolve();
       if (!session) { session = true; restore = false; }
       restore ||= wasVisible;
       owners.add(owner);

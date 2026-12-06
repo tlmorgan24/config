@@ -14,14 +14,16 @@ function installSnapshot(nonce, environment = globalThis) {
     return [rect.left, rect.top, rect.width, rect.height, node.width, node.height];
   }));
   async function settle(session) {
-    let previous, quietSince = environment.performance.now(), frames = 0;
-    const deadline = quietSince + 1200;
+    let previous = geometry(), frames = 0;
+    const deadline = environment.performance.now() + 1200;
     while (active === session) {
       await frame();
       const now = environment.performance.now(), current = geometry();
-      if (current !== previous) { previous = current; quietSince = now; frames = 0; }
+      if (current !== previous) { previous = current; frames = 0; }
       else frames++;
-      if ((frames >= 3 && now - quietSince >= 100) || now >= deadline) return;
+      // Two matching frames let pending layout and canvas work paint without
+      // imposing a fixed delay on every toggle, including high-refresh displays.
+      if (frames >= 2 || now >= deadline) return;
     }
   }
   function cleanup(session) {

@@ -4,11 +4,12 @@ const { COLUMN_WIDTH, commitColours, uncommittedColour, uncommittedMessage, ageC
 const { Forest, predecessor } = require('./blame-history');
 const { HistoryStore, readDisk } = require('./blame-history-store');
 
-exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
+exports.register = (context, sidebar = require('./sidebar').create(vscode), snapshots = require('./layout-snapshot').create(vscode, context)) => {
   const states = new Map(), documents = new Map(), returns = new Map();
   const history = new HistoryStore(context.globalStorageUri?.fsPath);
   let historyPending = Promise.resolve(), presentationPending = Promise.resolve();
-  const snapshots = require('./layout-snapshot').create(vscode, context);
+  let presentationEnabled;
+  const applied = new WeakMap();
   let serial = 0;
   const cache = new Map();
   let togglePending = Promise.resolve();
@@ -78,18 +79,22 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
   };
   function syncPresentation(clearAnnotations) {
     const operation = presentationPending.then(async () => {
+      if (disposed) return;
       // Re-evaluate after queued focus events have settled. A sidebar focus
       // change must not enqueue a stale request to disable the blame layout.
       const enabled = !!activeState();
-      const release = enabled !== gutterActive && !disposed ? await snapshots.freeze() : async () => {};
+      const release = sidebar.enabled() && enabled !== gutterActive && !disposed ? await snapshots.freeze() : async () => {};
       try {
+        if (disposed) return;
         clearAnnotations?.();
-        const context = vscode.commands.executeCommand('setContext', 'diffAtCursor.blameActive', enabled);
+        const context = enabled === presentationEnabled ? undefined
+          : vscode.commands.executeCommand('setContext', 'diffAtCursor.blameActive', enabled)
+            .then(() => { presentationEnabled = enabled; });
         for (const editor of vscode.window.visibleTextEditors) {
           const state = states.get(key(editor.document));
           if (!state?.lines) continue;
           if (enabled) paint(editor, state);
-          else state.decorations?.forEach(d => editor.setDecorations(d, []));
+          else clearPaint(editor, state);
         }
         await Promise.all([setGutter(enabled), context]);
       } finally {
@@ -137,9 +142,20 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     retain(document, state);
     return syncPresentation(() => {
       for (const editor of vscode.window.visibleTextEditors) {
-        if (key(editor.document) === key(document)) state.decorations?.forEach(d => editor.setDecorations(d, []));
+        if (key(editor.document) === key(document)) clearPaint(editor, state);
       }
     });
+  }
+  function clearPaint(editor, state) {
+    if (!applied.has(editor)) return;
+    state.decorations?.forEach(d => editor.setDecorations(d, []));
+    applied.delete(editor);
+  }
+  function applyPaint(editor, prepared) {
+    if (applied.get(editor) === prepared) return;
+    editor.setDecorations(prepared.layout, prepared.ranges);
+    prepared.groups.forEach((entries, decoration) => editor.setDecorations(decoration, entries));
+    applied.set(editor, prepared);
   }
   function paint(editor, state, apply = true) {
     const config = vscode.workspace.getConfiguration('editor', editor.document.uri);
@@ -149,10 +165,7 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     const kind = vscode.window.activeColorTheme.kind;
     const signature = JSON.stringify([fontSize, family, configuredHeight, kind, Math.floor(Date.now() / 60000)]);
     if (state.prepared?.lines === state.lines && state.prepared.signature === signature) {
-      if (apply) {
-        editor.setDecorations(state.prepared.layout, state.prepared.ranges);
-        state.prepared.groups.forEach((entries, decoration) => editor.setDecorations(decoration, entries));
-      }
+      if (apply) applyPaint(editor, state.prepared);
       return;
     }
     const groups = new Map();
@@ -195,7 +208,6 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
       layouts.set(key(editor.document), layout);
     }
     const ranges = [new vscode.Range(0, 0, editor.document.lineCount - 1, 0)];
-    if (apply) editor.setDecorations(layout.decoration, ranges);
     // Whole-line gutter decorations follow Monaco's wrapped view rows.
     const formattedLines = state.lines.map((line, index) => line && index < editor.document.lineCount
       ? formatLine(line, state.lines[index - 1], now, range) : undefined);
@@ -269,7 +281,6 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
       }
       groups.set(decoration, entries);
     }
-    if (apply) groups.forEach((entries, decoration) => editor.setDecorations(decoration, entries));
     for (const [svg, decoration] of state.decorations) {
       if (groups.get(decoration)?.length) continue;
       decoration.dispose();
@@ -278,6 +289,7 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
       groups.delete(decoration);
     }
     state.prepared = { lines: state.lines, signature, layout: layout.decoration, ranges, groups };
+    if (apply) applyPaint(editor, state.prepared);
   }
   async function refresh(document) {
     const state = retainedState(document);
@@ -320,6 +332,7 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
     // Wait for tab switching to settle before doing background Git and SVG work.
     preloadTimer = setTimeout(() => {
       if (disposed || vscode.window.activeTextEditor !== editor) return;
+      if (sidebar.enabled()) void snapshots.prepare();
       const document = editor.document;
       let state = retainedState(document);
       if (!state) {
@@ -364,8 +377,8 @@ exports.register = (context, sidebar = require('./sidebar').create(vscode)) => {
       if (state.applying) return;
       state.prepared = undefined;
       if (states.has(key(event.document))) {
-        state.decorations?.forEach(d => vscode.window.visibleTextEditors.filter(e => e.document === event.document)
-          .forEach(e => e.setDecorations(d, [])));
+        vscode.window.visibleTextEditors.filter(e => e.document === event.document)
+          .forEach(e => clearPaint(e, state));
       }
       clearTimeout(state.timer);
       if (states.has(key(event.document)) || vscode.window.activeTextEditor?.document === event.document) {

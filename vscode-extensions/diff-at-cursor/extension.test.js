@@ -16,8 +16,9 @@ const file = (name = 'a') => new Uri('file', `/repo/${name}`);
 const revision = (ref, name = 'a') => new Uri('git', `/repo/${name}.git`,
   JSON.stringify({ path: `/repo/${name}`, ref }));
 
-function harness(sidebarVisible = false) {
-  const listeners = [], calls = [];
+function harness(sidebarVisible = false, autoHideSidebar = true) {
+  const listeners = [], calls = [], snapshots = [];
+  let frozen = false;
   const commands = new Map();
   let fail = false;
   const subscribe = (handler) => { listeners.push(handler); return { dispose() {} }; };
@@ -43,10 +44,12 @@ function harness(sidebarVisible = false) {
     listeners.forEach((listener) => listener(window.activeTextEditor));
   }
   const vscode = {
+    workspace: { getConfiguration: () => ({ get: () => autoHideSidebar }) },
     window, TabInputTextDiff, TextEditorRevealType: { InCenter: 0 },
     commands: {
       registerCommand(id, handler) { commands.set(id, handler); return { dispose() {} }; },
       async executeCommand(id, ...args) {
+        if (autoHideSidebar) assert.equal(frozen, true, 'command layout changes must be covered');
         calls.push([id, ...args]);
         if (id === 'workbench.action.closeSidebar') { sidebarVisible = false; return; }
         if (id === 'workbench.action.focusSideBar') { sidebarVisible = true; return; }
@@ -59,8 +62,9 @@ function harness(sidebarVisible = false) {
     },
   };
   const sandbox = { exports: {}, require: (id) => {
+    if (id === './layout-snapshot') return { create: () => ({ async freeze() { snapshots.push('capture'); frozen = true; return async () => { snapshots.push('release'); frozen = false; }; } }) };
     if (id === './sidebar') return require('./sidebar');
-    if (id === './blame') return { register: () => ({ toggleDiff: async () => false }) };
+    if (id === './blame') return { register: () => ({ toggleDiff: async () => false, settled: async () => {} }) };
     if (id === './hunk-actions') return { register() {} };
     assert.equal(id, 'vscode'); return vscode;
   } };
@@ -68,7 +72,7 @@ function harness(sidebarVisible = false) {
   sandbox.exports.activate({ subscriptions: [] });
   activate({ uri: file() });
   return {
-    window, calls, activate, toggle: () => commands.get(sidebarVisible ? 'diffAtCursor.toggleWithSidebar' : 'diffAtCursor.toggle')(),
+    window, calls, snapshots, frozen: () => frozen, activate, toggle: () => commands.get(sidebarVisible ? 'diffAtCursor.toggleWithSidebar' : 'diffAtCursor.toggle')(),
     sidebarVisible: () => sidebarVisible,
     input: () => window.tabGroups.activeTabGroup.activeTab.input,
     fail: (value) => { fail = value; },
@@ -230,3 +234,25 @@ test('leaving a Source Control diff keeps the sidebar open and returning hides i
   await h.toggle();
   assert.equal(h.sidebarVisible(), true);
 });
+
+test('diff captures and releases the layout on entry, exit and opening failure', async () => {
+  const h = harness(true);
+  await h.toggle();
+  await h.toggle();
+  assert.deepEqual(h.snapshots, ['capture', 'release', 'capture', 'release']);
+  h.fail(true);
+  await assert.rejects(h.toggle(), /Cannot open file/);
+  assert.equal(h.sidebarVisible(), true);
+  assert.equal(h.frozen(), false);
+});
+
+for (const visible of [false, true]) {
+  test(`without opting in, diff leaves an initially ${visible ? 'visible' : 'hidden'} sidebar alone and skips snapshots`, async () => {
+    const h = harness(visible, false);
+    await h.toggle();
+    await h.toggle();
+    assert.equal(h.sidebarVisible(), visible);
+    assert.deepEqual(h.snapshots, []);
+    assert.equal(h.calls.some(([id]) => id.startsWith('workbench.action.')), false);
+  });
+}
