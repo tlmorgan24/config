@@ -45,22 +45,12 @@ const roots = new Map();
 async function blame(file, content) {
   const directory = path.dirname(file);
 
-  if (!roots.has(directory)) {
-    if (roots.size > 128) {
-      roots.clear();
-    }
-    roots.set(
-      directory,
-      git(directory, ['rev-parse', '--show-toplevel']).then((root) => root.trim()),
-    );
-  }
-  let root;
+  let root = roots.get(directory);
 
-  try {
-    root = await roots.get(directory);
-  } catch (error) {
-    roots.delete(directory);
-    throw error;
+  if (!root) {
+    root = (await git(directory, ['rev-parse', '--show-toplevel'])).trim();
+    if (roots.size > 128) roots.clear();
+    roots.set(directory, root);
   }
 
   const realFile = await require('node:fs/promises').realpath(file);
@@ -74,6 +64,7 @@ async function blame(file, content) {
       ),
     };
   } catch (error) {
+    if (['GIT_CANCELLED', 'GIT_TIMEOUT'].includes(error.code)) throw error;
     // Only synthesise blame if the path is absent from HEAD; preserve other Git errors.
     let listed;
 

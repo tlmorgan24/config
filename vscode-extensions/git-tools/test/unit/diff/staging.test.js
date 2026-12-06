@@ -80,6 +80,7 @@ function harness(t) {
   const sandbox = {
     exports: {},
     require(id) {
+      if (id === '../history/operations') return sourceRequire(id);
       if (id === 'vscode') {
         return vscode;
       }
@@ -227,7 +228,7 @@ test('a safe block stages even when another displayed block is uncertain', async
 
   await h.click(uncertain);
   assert.equal(h.staged.length, 1);
-  assert.match(h.warnings[0], /cannot be staged unambiguously/);
+  assert.deepEqual(h.warnings, []);
 });
 
 test('native block and selection clicks recheck index state and stale context', async (t) => {
@@ -238,11 +239,11 @@ test('native block and selection clicks recheck index state and stale context', 
   h.state({ head: h.original, index: h.original.replace('line 10\n', 'concurrent\n') });
   await h.click(payload);
   assert.equal(h.staged.length, 0);
-  assert.match(h.warnings[0], /unambiguously/);
+  assert.deepEqual(h.warnings, []);
   h.text(h.original.replace('line 10\n', 'newer edit\n'));
   await h.click(payload, true);
   assert.equal(h.staged.length, 0);
-  assert.match(h.warnings[1], /has changed/);
+  assert.deepEqual(h.warnings, []);
   h.normal();
   await h.click(payload);
   assert.equal(h.staged.length, 0);

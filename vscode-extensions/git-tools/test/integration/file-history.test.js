@@ -312,17 +312,63 @@ test('an edit at the oldest revision deletes its backup without needing another 
   assert.deepEqual(await fs.readdir(h.storage), []);
 });
 
-test('changing HEAD pauses navigation and preserves the original snapshot', async (t) => {
+test('changing HEAD discards the old return path and starts from the current contents', async (t) => {
   const h = await fixture(t);
 
   await h.go();
   await h.git('commit', '--allow-empty', '-m', 'New HEAD');
-  await assert.rejects(h.go(1), /HEAD has changed/);
+  assert.equal(await h.go(1), undefined);
   assert.equal(await h.contents(), 'second\n');
-  assert.equal(JSON.parse(await fs.readFile(h.history().backup(h.file))).original.text, 'third\n');
+  assert.deepEqual(await fs.readdir(h.storage), []);
+  await h.go();
+  assert.equal(await h.contents(), 'third\n');
+  await h.go(1);
+  assert.equal(await h.contents(), 'second\n');
 });
 
-test('an interrupted replacement resumes from the journal after reloading', async (t) => {
+test('a new branch discards persisted file history and preserves current unsaved edits', async (t) => {
+  const h = await fixture(t);
+
+  await h.go();
+  await h.git('checkout', '-b', 'other');
+  await h.commit('branch contents\n');
+  await h.sync();
+  h.edit('unsaved branch edits\n');
+  h.reload();
+  await h.go(1);
+  assert.deepEqual(h.editor.read(), { text: 'unsaved branch edits\n', dirty: true });
+  assert.equal(await h.contents(), 'branch contents\n');
+  assert.deepEqual(await fs.readdir(h.storage), []);
+  await h.go();
+  assert.equal(await h.contents(), 'branch contents\n');
+  await h.go(1);
+  assert.deepEqual(h.editor.read(), { text: 'unsaved branch edits\n', dirty: true });
+});
+
+test('HEAD changing during a file lookup cancels the stale replacement silently', async (t) => {
+  const h = await fixture(t);
+
+  await h.go();
+  const history = h.history();
+  const content = history.content.bind(history);
+
+  history.content = async (...args) => {
+    const value = await content(...args);
+
+    await h.git('commit', '--allow-empty', '-m', 'Changed during lookup');
+    history.content = content;
+    return value;
+  };
+  assert.equal(await h.go(), undefined);
+  assert.equal(await h.contents(), 'second\n');
+  assert.deepEqual(await fs.readdir(h.storage), []);
+  await h.go();
+  assert.equal(await h.contents(), 'third\n');
+  await h.go(1);
+  assert.equal(await h.contents(), 'second\n');
+});
+
+test('a failed replacement discards its return path and starts afresh after reloading', async (t) => {
   const h = await fixture(t);
   const replace = h.editor.replace;
 
@@ -334,10 +380,9 @@ test('an interrupted replacement resumes from the journal after reloading', asyn
   h.editor.replace = replace;
   h.reload();
   await h.go();
-  assert.equal(await h.contents(), 'first\n');
-  await h.go(1);
-  await h.go(1);
   assert.equal(await h.contents(), 'third\n');
+  await h.go(1);
+  assert.equal(await h.contents(), 'second\n');
 });
 
 test('a replacement failing before the write can be retried', async (t) => {
@@ -354,6 +399,34 @@ test('a replacement failing before the write can be retried', async (t) => {
   assert.equal(await h.contents(), 'second\n');
   await h.go(1);
   assert.equal(await h.contents(), 'third\n');
+});
+
+test('whole-file undo and redo remain available when cached history cannot be written', async (t) => {
+  const h = await fixture(t);
+  await fs.writeFile(h.storage, 'This path cannot be a directory.');
+  h.edit('unsaved text\n');
+
+  await h.go();
+  await h.go();
+  assert.equal(await h.contents(), 'second\n');
+  await h.go(1);
+  await h.go(1);
+  assert.deepEqual(h.editor.read(), { text: 'unsaved text\n', dirty: true });
+  assert.equal(await h.contents(), 'third\n');
+});
+
+test('malformed whole-file history is discarded without requiring manual recovery', async (t) => {
+  const h = await fixture(t);
+  await h.go();
+  await fs.writeFile(h.history().backup(h.file), '{ broken JSON');
+  h.reload();
+
+  await h.go(1);
+  assert.equal(await h.contents(), 'second\n');
+  await h.go();
+  assert.equal(await h.contents(), 'third\n');
+  await h.go(1);
+  assert.equal(await h.contents(), 'second\n');
 });
 
 test('an interrupted restoration is finalised without overwriting the restored local edits', async (t) => {
@@ -500,7 +573,7 @@ test('VS Code commands serialise rapid presses and restore unsaved text without 
   assert.equal(dirty, true);
   assert.equal(await h.contents(), 'third\n');
   assert.deepEqual(warnings, []);
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 5);
   assert.match(statuses.at(-1), /Working copy restored/);
   await left();
   await left();

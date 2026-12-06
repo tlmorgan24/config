@@ -170,9 +170,7 @@ exports.create = (vscode, context) => {
     connection = undefined;
     if (!disposed && !warned) {
       warned = true;
-      void vscode.window.showWarningMessage(
-        `Layout snapshots are inactive: ${error.message}. Blame and diff remain available.`,
-      );
+      console.error('Layout snapshots are inactive:', error);
     }
   }
 

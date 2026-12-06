@@ -5,6 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { ReplacementForest } = require('../../src/history/block-history');
 const { BlockHistoryStore } = require('../../src/history/block-history-store');
+const { git } = require('../../src/git/commands');
 
 async function fixture(t) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'blame-store-'));
@@ -30,6 +31,14 @@ async function fixture(t) {
   const document = { uri: { fsPath: file }, getText: () => buffer };
 
   await fs.writeFile(file, forest.disk());
+  await git(directory, ['init', '-q', '-b', 'main']);
+  await git(directory, ['add', '.']);
+  await git(directory, [
+    '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+    '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
+    'commit', '-qm', 'Initial',
+  ]);
+  model.head = (await git(directory, ['rev-parse', 'HEAD'])).trim();
 
   return {
     directory,
@@ -81,14 +90,42 @@ test('an interrupted final restoration removes the obsolete snapshot on recovery
   await assert.rejects(fs.stat(h.store.filename(h.file)), { code: 'ENOENT' });
 });
 
-test('a partial replacement preserves its recovery snapshot and never overwrites editor text', async (t) => {
+test('an incompatible interrupted snapshot is discarded without changing editor or disk contents', async (t) => {
   const h = await fixture(t);
 
   await h.store.prepare(h.file, h.model, h.next);
   await fs.writeFile(h.file, h.next.disk());
-  const snapshot = await fs.readFile(h.store.filename(h.file), 'utf8');
-
-  await assert.rejects(new BlockHistoryStore(h.directory).get(h.document), /needs recovery/);
+  assert.equal(await new BlockHistoryStore(h.directory).get(h.document), undefined);
   assert.equal(h.document.getText(), 'local work\n');
-  assert.equal(await fs.readFile(h.store.filename(h.file), 'utf8'), snapshot);
+  assert.equal(await fs.readFile(h.file, 'utf8'), h.next.disk());
+  await assert.rejects(fs.stat(h.store.filename(h.file)), { code: 'ENOENT' });
+});
+
+test('resetting a repository removes its block sessions and leaves other repositories alone', async (t) => {
+  const h = await fixture(t);
+  const other = await fixture(t);
+
+  h.store.models.set(h.file, h.model);
+  await h.store.prepare(h.file, h.model, h.next);
+  await h.store.prepare(other.file, other.model, other.next);
+  h.store.invalidate(h.directory);
+  await assert.rejects(h.store.current(h.model), { code: 'HISTORY_CHANGED' });
+  await h.store.reset(h.directory);
+  assert.equal(await h.store.get(h.document), undefined);
+  await assert.rejects(fs.stat(h.store.filename(h.file)), { code: 'ENOENT' });
+  assert.ok(await fs.stat(h.store.filename(other.file)));
+  assert.equal(h.document.getText(), 'local work\n');
+  assert.equal(await fs.readFile(h.file, 'utf8'), 'saved work\n');
+});
+
+test('a structurally invalid forest is discarded before it can break navigation', async (t) => {
+  const h = await fixture(t);
+  await h.store.write(h.file, {
+    file: h.file, root: h.directory, head: h.model.head,
+    roots: [{ text: 'old\n', disk: 'old\n', blame: [null] }],
+  });
+
+  assert.equal(await new BlockHistoryStore(h.directory).get(h.document), undefined);
+  assert.equal(h.document.getText(), 'local work\n');
+  await assert.rejects(fs.stat(h.store.filename(h.file)), { code: 'ENOENT' });
 });

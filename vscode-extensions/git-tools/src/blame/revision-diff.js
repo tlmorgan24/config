@@ -28,6 +28,8 @@ exports.create = (vscode, context, { stateFor, refresh, revisionPair }) => {
     if (!state) {
       return false;
     }
+    // A write in progress makes this comparison temporarily inapplicable.
+    if (state.navigating || state.applying || state.pending) return true;
     if (state.version !== editor.document.version) {
       await refresh(editor.document);
     }
@@ -53,6 +55,7 @@ exports.create = (vscode, context, { stateFor, refresh, revisionPair }) => {
       return true;
     }
     const pair = await revisionPair(state.root, entry);
+    if (vscode.window.activeTextEditor !== editor) return true;
     const id = ++serial;
     const uri = (side) =>
       vscode.Uri.from({ scheme: 'blame-revision', path: `/${id}/${side}/${entry.filename}` });

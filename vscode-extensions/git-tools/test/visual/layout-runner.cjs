@@ -526,6 +526,43 @@ let ws;
     'both commands must bypass snapshots without opting in',
   );
   signals.send('simple-inspected');
+  await signals.wait('history-ready', 10000);
+  const history = await evaluate(`(() => {
+    const editor = document.querySelector('.part.editor .monaco-editor');
+    return {
+      code: editor.querySelector('.view-lines').textContent,
+      icons: [...editor.querySelectorAll('.cgmr')].map(e => ({
+        svg: decodeURIComponent(getComputedStyle(e).backgroundImage.replace(/%(?![0-9a-f]{2})/gi, '%25')),
+        height: e.getBoundingClientRect().height,
+      })),
+    };
+  })()`);
+  const tinted = history.icons.filter(icon => icon.svg.includes('fill-opacity='));
+
+  fs.writeFileSync(root + '/history-measurements.json', JSON.stringify(history));
+  assert.ok(tinted.length >= 3, 'historical gutter shading must cover wrapped rows and both lines');
+  assert.ok(tinted.some(icon => !icon.svg.includes('<text')), 'wrapped continuation rows must retain historical shading');
+  assert.ok(history.icons.some(icon => !icon.svg.includes('fill-opacity=')), 'current-file blame must retain its usual gutter background');
+  assert.ok(!history.code.includes('[removed block'), 'history must not add text to the code');
+  const historicalShot = await send('Page.captureScreenshot', {format: 'png'});
+
+  fs.writeFileSync(root + '/history-gutter.png', Buffer.from(historicalShot.result.data, 'base64'));
+  signals.send('history-inspected');
+  await signals.wait('history-empty-ready', 5000);
+  const empty = await evaluate(`(() => {
+    const editor = document.querySelector('.part.editor .monaco-editor');
+    return {
+      code: editor.querySelector('.view-lines').textContent,
+      icons: [...editor.querySelectorAll('.cgmr')].map(e => decodeURIComponent(getComputedStyle(e).backgroundImage.replace(/%(?![0-9a-f]{2})/gi, '%25'))),
+    };
+  })()`);
+
+  fs.writeFileSync(root + '/history-empty-measurements.json', JSON.stringify(empty));
+  assert.ok(empty.icons.some(svg => svg.includes('↪')), 'removed blocks must have a return marker in the gutter');
+  assert.ok(!empty.code.includes('removed block') && !empty.code.includes('↪'), 'removed-block markers must stay out of the code');
+  signals.send('history-empty-inspected');
+  await signals.wait('history-done', 15000);
+  console.log('Historical gutters, block restoration and automatic history resets on HEAD changes passed.');
   console.log('Live layout, file switching, blame/diff sidebar and restoration checks passed.');
   ws.close();
 })().catch((e) => {

@@ -52,9 +52,9 @@ exports.create = (vscode, context, sidebar, activeState) => {
       gutterActive = enabled;
     });
 
-    gutterPending = operation.catch((error) =>
-      vscode.window.showErrorMessage(`Cannot resize blame gutter: ${error.message}`),
-    );
+    gutterPending = operation.catch((error) => {
+      console.error('Cannot resize blame gutter:', error);
+    });
 
     return operation;
   }

@@ -30,7 +30,7 @@ const file = (name = 'a') => new Uri('file', `/repo/${name}`);
 const revision = (ref, name = 'a') =>
   new Uri('git', `/repo/${name}.git`, JSON.stringify({ path: `/repo/${name}`, ref }));
 
-function harness(sidebarVisible = false, autoHideSidebar = true) {
+function harness(sidebarVisible = false, autoHideSidebar = true, settled = async () => {}) {
   const listeners = [];
   const calls = [];
   const snapshots = [];
@@ -113,6 +113,8 @@ function harness(sidebarVisible = false, autoHideSidebar = true) {
   const sandbox = {
     exports: {},
     require: (id) => {
+      if (id === '../history/operations') return require('../../../src/history/operations');
+      if (id === '../git/commands') return require('../../../src/git/commands');
       if (id === '../layout/snapshot') {
         return {
           create: () => ({
@@ -132,7 +134,7 @@ function harness(sidebarVisible = false, autoHideSidebar = true) {
         return require('../../../src/layout/sidebar');
       }
       if (id === '../blame/controller') {
-        return { register: () => ({ toggleDiff: async () => false, settled: async () => {} }) };
+        return { register: () => ({ toggleDiff: async () => false, settled }) };
       }
       if (id === './staging') {
         return { register() {} };
@@ -241,11 +243,22 @@ test('queued presses follow the completed transition and recover after an openin
 
   h.activate(new TabInputTextDiff(v1, revision('commit')));
   h.fail(true);
-  await assert.rejects(h.toggle(), /Cannot open file/);
+  await h.toggle();
   h.fail(false);
   await Promise.all([h.toggle(), h.toggle(), h.toggle()]);
   assert.equal(h.input().original, v1);
   assert.equal(h.input().modified.scheme, 'file');
+});
+
+test('diff completes while unrelated navigation remains pending', async () => {
+  const h = harness(false, true, ({ navigation = true } = {}) => {
+    assert.equal(navigation, false);
+    return navigation ? new Promise(() => {}) : Promise.resolve();
+  });
+
+  await h.toggle();
+  await h.toggle();
+  assert.equal(h.input().uri.scheme, 'file');
 });
 
 test('unfamiliar or malformed historical URIs do not open a guessed file', async () => {
@@ -308,7 +321,7 @@ test('standalone historical opening failures recover and queued presses follow t
 
   h.activate({ uri: original });
   h.fail(true);
-  await assert.rejects(h.toggle(), /Cannot open file/);
+  await h.toggle();
   h.fail(false);
   await Promise.all([h.toggle(), h.toggle(), h.toggle()]);
   assert.equal(h.input().original, original);
@@ -368,7 +381,7 @@ test('diff captures and releases the layout on entry, exit and opening failure',
   await h.toggle();
   assert.deepEqual(h.snapshots, ['capture', 'release', 'capture', 'release']);
   h.fail(true);
-  await assert.rejects(h.toggle(), /Cannot open file/);
+  await h.toggle();
   assert.equal(h.sidebarVisible(), true);
   assert.equal(h.frozen(), false);
 });

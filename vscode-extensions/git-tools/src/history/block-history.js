@@ -93,7 +93,7 @@ async function historical(root, revision, filename) {
     if (sourceCache.size >= 128) {
       sourceCache.delete(sourceCache.keys().next().value);
     }
-    const request = Promise.all([
+    const request = await Promise.all([
       git(root, ['show', `${revision}:${filename}`]),
       git(root, ['blame', '--porcelain', revision, '--', filename]),
     ]).then(([text, blame]) => ({
@@ -106,7 +106,6 @@ async function historical(root, revision, filename) {
     }));
 
     sourceCache.set(key, request);
-    request.catch(() => sourceCache.delete(key));
   }
 
   return sourceCache.get(key);

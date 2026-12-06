@@ -1,5 +1,7 @@
 const vscode = require('vscode');
 const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const { createSignals, pause } = require('./support/signals');
 const root = process.env.BLAME_LAYOUT_CHECK_DIR;
 const signals = createSignals(root);
@@ -16,6 +18,11 @@ exports.run = async () => {
   const timings = [];
   const snapshotModule = require('../../src/layout/snapshot');
   const createSnapshot = snapshotModule.create;
+  const operationsModule = require('../../src/history/operations');
+  const createOperations = operationsModule.create;
+  let operations;
+
+  operationsModule.create = (...args) => (operations = createOperations(...args));
 
   snapshotModule.create = (...args) => {
     const snapshots = createSnapshot(...args);
@@ -71,7 +78,7 @@ exports.run = async () => {
   terminal.sendText("printf 'Blame layout check\\n'");
   const git = await vscode.extensions.getExtension('vscode.git').activate();
 
-  await git.getAPI(1).openRepository(vscode.Uri.file(root + '/fixture'));
+  const repository = await git.getAPI(1).openRepository(vscode.Uri.file(root + '/fixture'));
   let editor = await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/file.js'));
 
   await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
@@ -202,6 +209,99 @@ exports.run = async () => {
 
   signals.send('simple-done');
   await signals.wait('simple-inspected');
+
+  // Exercise replacements in a real editor, including a wrapped historical line.
+  const historyFile = root + '/fixture/history.js';
+  const older = `const older = "${'historical code '.repeat(30)}";\nconst second = true;\n`;
+  const newer = 'const newer = true;\nconst second = false;\n';
+  const tail = 'const stable = true;\n';
+  const inserted = 'const inserted = true;\n';
+  const commitHistory = (text) => {
+    fs.writeFileSync(historyFile, text);
+    const options = { cwd: root + '/fixture', stdio: 'ignore' };
+
+    execFileSync('git', ['add', 'history.js'], options);
+    execFileSync('git', [
+      '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+      '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
+      'commit', '-qm', 'History fixture',
+    ], options);
+  };
+
+  commitHistory(older + tail);
+  commitHistory(newer + tail);
+  commitHistory(newer + inserted + tail);
+  editor = await vscode.window.showTextDocument(vscode.Uri.file(historyFile));
+  await config.update('wordWrap', 'on', true);
+  await vscode.commands.executeCommand('gitTools.toggleBlame');
+  const step = async (direction, line) => {
+    editor.selection = new vscode.Selection(line, 0, line, 0);
+    await vscode.commands.executeCommand(
+      direction < 0 ? 'gitTools.previousBlameRevision' : 'gitTools.nextBlameRevision',
+    );
+    await controller.settled();
+  };
+
+  for (const line of [0, 1]) {
+    await step(-1, line);
+    assert.equal(editor.document.getText(), older + inserted + tail);
+    await step(1, line);
+    assert.equal(editor.document.getText(), newer + inserted + tail);
+  }
+  await step(-1, 1);
+  await pause(200);
+  signals.send('history-ready');
+  await signals.wait('history-inspected');
+  await step(-1, 2);
+  assert.equal(editor.document.getText(), older + tail);
+  await pause(200);
+  signals.send('history-empty-ready');
+  await signals.wait('history-empty-inspected');
+  await step(1, 2);
+  await step(1, 1);
+  assert.equal(editor.document.getText(), newer + inserted + tail);
+  assert.equal(fs.readFileSync(historyFile, 'utf8'), newer + inserted + tail);
+
+  // A new HEAD discards redo; it must not require a restart or restore old contents.
+  await step(-1, 1);
+  const rebased = editor.document.getText();
+
+  commitHistory(rebased);
+  await repository.status();
+  await controller.settled();
+  await step(1, 1);
+  assert.equal(editor.document.getText(), rebased);
+  await step(-1, 1);
+  assert.equal(editor.document.getText(), newer + inserted + tail);
+  await step(1, 1);
+  assert.equal(editor.document.getText(), rebased);
+  await vscode.commands.executeCommand('gitTools.toggleBlame');
+
+  await vscode.commands.executeCommand('gitTools.previousFileRevision');
+  assert.equal(editor.document.getText(), newer + inserted + tail);
+  commitHistory(editor.document.getText());
+  await repository.status();
+  await vscode.commands.executeCommand('gitTools.nextFileRevision');
+  assert.equal(editor.document.getText(), newer + inserted + tail);
+  await vscode.commands.executeCommand('gitTools.previousFileRevision');
+  assert.equal(editor.document.getText(), rebased);
+  await vscode.commands.executeCommand('gitTools.nextFileRevision');
+  assert.equal(editor.document.getText(), newer + inserted + tail);
+
+  // A pending operation on another file must not hold blame or diff commands.
+  let releaseOther;
+  const pending = operations.run(root + '/fixture/other.js', () =>
+    new Promise((resolve) => { releaseOther = resolve; }));
+  await new Promise((resolve) => setImmediate(resolve));
+  await vscode.commands.executeCommand('gitTools.toggleBlame');
+  await vscode.commands.executeCommand('gitTools.toggleDiff');
+  assert.ok(vscode.window.tabGroups.activeTabGroup.activeTab.input instanceof vscode.TabInputTextDiff);
+  await vscode.commands.executeCommand('gitTools.toggleDiff');
+  await vscode.commands.executeCommand('gitTools.toggleBlame');
+  releaseOther();
+  await pending;
+  await controller.settled();
+  signals.send('history-done');
   await pause(500);
   context.subscriptions.forEach((d) => d.dispose());
 };

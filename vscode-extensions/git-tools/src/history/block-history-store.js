@@ -1,19 +1,16 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { createHash } = require('node:crypto');
 const { ReplacementForest, predecessor } = require('./block-history');
-const { git } = require('../git/blame');
+const { blame } = require('../git/blame');
+const { head, changed } = require('./repository');
+const { SessionCache } = require('./cache');
 
-async function head(root) {
-  return (
-    await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']).catch((error) => {
-      if (error.code === 1) {
-        return '';
-      }
-      throw error;
-    })
-  ).trim();
-}
+const validNode = (node) => node && typeof node.text === 'string' &&
+  typeof node.disk === 'string' && Array.isArray(node.blame) &&
+  node.blame.every((entry) => entry && /^[a-f0-9]{40,64}$/.test(entry.commit) &&
+    typeof entry.filename === 'string' && Number.isInteger(entry.originalLine) && entry.originalLine >= 0) &&
+  (!node.localBefore || validNode(node.localBefore)) &&
+  (!node.children || (Array.isArray(node.children) && node.children.every(validNode)));
 
 async function readDisk(file) {
   if (!(await fs.lstat(file)).isFile()) {
@@ -35,53 +32,55 @@ async function readDisk(file) {
 class BlockHistoryStore {
   constructor(storage) {
     this.storage = storage && path.join(storage, 'blame-history');
+    this.cache = new SessionCache(this.storage);
     this.models = new Map();
     this.checked = new Set();
   }
 
   filename(file) {
-    return (
-      this.storage &&
-      path.join(this.storage, `${createHash('sha256').update(file).digest('hex')}.json`)
-    );
+    return this.cache.filename(file);
   }
 
   async write(file, value) {
-    const target = this.filename(file);
+    await this.cache.write(file, value);
+  }
 
-    if (!target) {
-      return;
-    }
-    if (!value) {
-      await fs.rm(target, { force: true });
-      await fs.rm(`${target}.tmp`, { force: true });
-
-      return;
-    }
-    await fs.mkdir(this.storage, { mode: 0o700, recursive: true });
-    await fs.writeFile(`${target}.tmp`, JSON.stringify(value), { mode: 0o600 });
-    await fs.rename(`${target}.tmp`, target);
+  async discard(file) {
+    this.models.delete(file);
+    this.checked.add(file);
+    await this.write(file, undefined);
   }
 
   async get(document) {
     const file = document.uri.fsPath;
+    const existing = this.models.get(file);
+
+    if (existing?.stale) {
+      throw changed();
+    }
+    if (existing && (await head(existing.root)) !== existing.head) {
+      existing.stale = true;
+      await this.write(file, undefined);
+      this.models.delete(file);
+      this.checked.add(file);
+      return;
+    }
 
     if (!this.checked.has(file)) {
-      const target = this.filename(file);
-      let saved;
-
-      if (target) {
-        try {
-          saved = JSON.parse(await fs.readFile(target, 'utf8'));
-        } catch (error) {
-          if (error.code !== 'ENOENT') {
-            throw error;
-          }
-        }
-      }
+      const saved = await this.cache.read(file, (value) =>
+        value.file === file && typeof value.root === 'string' && typeof value.head === 'string' &&
+        Array.isArray(value.roots) && value.roots.every(validNode) &&
+        (!value.pending || (Array.isArray(value.pending) && value.pending.every(validNode))),
+      );
       if (saved) {
-        if (saved.file !== file) {
-          throw new Error('The block history belongs to another file.');
+        const revision = await head(saved.root).catch((error) => {
+          if (['GIT_TIMEOUT', 'GIT_CANCELLED'].includes(error.code)) throw error;
+          console.error('History cache:', error);
+        });
+        if (revision !== saved.head) {
+          await this.write(file, undefined);
+          this.checked.add(file);
+          return;
         }
         const disk = (await readDisk(file)).text;
         const text = document.getText();
@@ -93,9 +92,8 @@ class BlockHistoryStore {
           if (next.text() === text && next.disk() === disk) {
             forest = next;
           } else if (forest.text() !== text || forest.disk() !== disk) {
-            throw new Error(
-              `An interrupted block replacement needs recovery. Its snapshot is saved in ${target}`,
-            );
+            await this.discard(file);
+            return;
           }
         }
         const model = { root: saved.root, head: saved.head, forest };
@@ -115,6 +113,9 @@ class BlockHistoryStore {
     let model = await this.get(document);
 
     if (!model) {
+      const revision = await head(data.root);
+      // A new session always starts from live attribution, never a discarded tree.
+      data = await blame(document.uri.fsPath, document.getText());
       const forest = await ReplacementForest.create(
         document.getText(),
         (await readDisk(document.uri.fsPath)).text,
@@ -130,7 +131,7 @@ class BlockHistoryStore {
         delete node.working;
       }
 
-      model = { root: data.root, head: await head(data.root), forest };
+      model = { root: data.root, head: revision, forest };
       this.models.set(document.uri.fsPath, model);
     }
 
@@ -138,20 +139,35 @@ class BlockHistoryStore {
   }
 
   async current(model) {
-    if (model.interrupted) {
-      throw new Error('Reload VS Code to recover the interrupted block replacement.');
+    const revision = await head(model.root);
+
+    if (model.stale || revision !== model.head) {
+      throw changed();
     }
-    if ((await head(model.root)) !== model.head) {
-      throw new Error(
-        'HEAD has changed. Return to the starting commit to continue this block history.',
-      );
+  }
+
+  invalidate(root) {
+    for (const model of this.models.values()) {
+      if (model.root === root) {
+        model.stale = true;
+      }
     }
+  }
+
+  async reset(root) {
+    for (const [file, model] of this.models) {
+      if (model.root === root) {
+        this.models.delete(file);
+        this.checked.add(file);
+      }
+    }
+    await this.cache.reset(root);
   }
 
   async discardEdits(document) {
     const model = this.models.get(document.uri.fsPath);
 
-    if (!model || model.interrupted || model.forest.text() === document.getText()) {
+    if (!model || model.forest.text() === document.getText()) {
       return;
     }
     const filename = path.relative(model.root, document.uri.fsPath).split(path.sep).join('/');
@@ -196,6 +212,7 @@ class BlockHistoryStore {
     if (document.version !== version) {
       return;
     }
+    await this.current(model);
     await this.commit(document.uri.fsPath, model, forest);
 
     return forest;

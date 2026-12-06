@@ -1,4 +1,5 @@
 const vscode = require('vscode');
+const { report } = require('../history/operations');
 const { diffText, parseHunks, stageChanges, indexState, stageHunk } = require('../git/patches');
 
 // The native toolbar supplies character ranges for precisely the block or selection clicked.
@@ -151,7 +152,7 @@ exports.register = (context) => {
       }
       await stageHunk(state, content, gitPath(), unchanged);
     } catch (error) {
-      await vscode.window.showWarningMessage(error.message);
+      report(vscode, error, 'Cannot stage changes');
     }
   }
 

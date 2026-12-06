@@ -1,18 +1,20 @@
 const vscode = require('vscode');
 const { blame, revisionPair } = require('../git/blame');
 const { BlockHistoryStore } = require('../history/block-history-store');
+const { withGitContext } = require('../git/commands');
+const { report, createController } = require('../history/operations');
 
 exports.register = (
   context,
   sidebar = require('../layout/sidebar').create(vscode),
   snapshots = require('../layout/snapshot').create(vscode, context),
+  operations = require('../history/operations').create(vscode, context),
 ) => {
   const states = new Map();
   const history = new BlockHistoryStore(context.globalStorageUri?.fsPath);
   let presentationPending = Promise.resolve();
   let presentationEnabled;
   const cache = new Map();
-  let togglePending = Promise.resolve();
   let preloadTimer;
   let disposed = false;
   const annotations = require('./annotations').create(vscode);
@@ -82,6 +84,7 @@ exports.register = (
     stateFor: (document) => states.get(key(document)),
     refresh,
     paint,
+    operations,
   });
 
   const revisionDiff = require('./revision-diff').create(vscode, context, {
@@ -93,6 +96,7 @@ exports.register = (
   const retainedState = (document) => states.get(key(document)) || cache.get(key(document));
 
   function disposeState(state) {
+    state.lookup?.abort();
     clearTimeout(state.timer);
     annotations.disposeState(state);
   }
@@ -116,6 +120,10 @@ exports.register = (
     if (!state) {
       return;
     }
+    state.lookup?.abort();
+    operations.cancel(document.uri.fsPath);
+    state.generation = (state.generation || 0) + 1;
+    state.request = (state.request || 0) + 1;
     blockNavigation.flushEdits(document);
     clearTimeout(state.timer);
     state.timer = undefined;
@@ -134,7 +142,7 @@ exports.register = (
   async function refresh(document) {
     const state = retainedState(document);
 
-    if (!state || disposed || state.navigating || state.historyInterrupted) {
+    if (!state || disposed || state.navigating) {
       return;
     }
     const version = document.version;
@@ -142,10 +150,12 @@ exports.register = (
     if (state.pending?.version === version && state.pending.generation === state.generation) {
       return state.pending.promise;
     }
+    state.lookup?.abort();
+    const lookup = state.lookup = createController();
     const request = (state.request = (state.request || 0) + 1);
     const pending = { version, generation: state.generation };
 
-    pending.promise = (async () => {
+    pending.promise = withGitContext({ signal: lookup.signal }, async () => {
       try {
         const data = await blame(document.uri.fsPath, document.getText());
 
@@ -157,7 +167,16 @@ exports.register = (
         ) {
           return;
         }
-        const forest = await history.reconcile(document, data);
+        let forest;
+        const reconciling = state.reconciling = history.reconcile(document, data);
+
+        try {
+          forest = await reconciling;
+        } finally {
+          if (state.reconciling === reconciling) {
+            state.reconciling = undefined;
+          }
+        }
 
         if (
           disposed ||
@@ -183,6 +202,9 @@ exports.register = (
           await syncPresentation();
         }
       } catch (error) {
+        if (['HISTORY_CHANGED', 'GIT_CANCELLED'].includes(error.code)) {
+          return;
+        }
         if (
           !disposed &&
           retainedState(document) === state &&
@@ -197,7 +219,7 @@ exports.register = (
           cache.delete(key(document));
           disposeState(state);
           if (enabled) {
-            vscode.window.showErrorMessage(`Cannot show blame: ${error.message}`);
+            report(vscode, error, 'Cannot show blame');
           }
         }
       } finally {
@@ -205,7 +227,7 @@ exports.register = (
           state.pending = undefined;
         }
       }
-    })();
+    });
     state.pending = pending;
 
     return pending.promise;
@@ -270,6 +292,10 @@ exports.register = (
     ),
     vscode.commands.registerCommand('gitTools.nextBlameRevision', () => blockNavigation.step(1)),
     vscode.window.onDidChangeActiveTextEditor(() => {
+      const active = vscode.window.activeTextEditor?.document;
+      for (const [uri, state] of [...states, ...cache]) {
+        if (!active || uri !== key(active)) state.lookup?.abort();
+      }
       void syncPresentation();
       schedulePreload();
     }),
@@ -293,6 +319,7 @@ exports.register = (
       if (state.applying) {
         return;
       }
+      state.lookup?.abort();
       state.prepared = undefined;
       if (states.has(key(event.document))) {
         vscode.window.visibleTextEditors
@@ -344,85 +371,54 @@ exports.register = (
     }),
   );
 
-  function queueToggle(sidebarVisible) {
+  async function queueToggle(sidebarVisible) {
     const editor = vscode.window.activeTextEditor;
-    const operation = togglePending.then(async () => {
-      if (!editor || editor.document.uri.scheme !== 'file') {
-        return;
-      }
-      clearTimeout(preloadTimer);
-      if (states.has(key(editor.document))) {
-        await clear(editor.document);
-      } else {
-        const previous = cache.get(key(editor.document));
-        const state = previous || {};
 
-        state.restoreSidebar = sidebarVisible;
-        cache.delete(key(editor.document));
-        states.set(key(editor.document), state);
-        clearTimeout(state.timer);
-        state.timer = undefined;
+    if (!editor || editor.document.uri.scheme !== 'file') return;
+    clearTimeout(preloadTimer);
+    if (states.has(key(editor.document))) return clear(editor.document);
+    const state = cache.get(key(editor.document)) || {};
 
-        try {
-          // Keep the existing layout until annotations are ready to paint.
-          if (!state.lines || state.version !== editor.document.version) {
-            await refresh(editor.document);
-          } else {
-            await syncPresentation();
-          }
-        } catch (error) {
-          await clear(editor.document);
-          throw error;
-        }
-      }
-    });
-
-    togglePending = operation.catch(() => {});
-
-    return operation;
+    state.restoreSidebar = sidebarVisible;
+    cache.delete(key(editor.document));
+    states.set(key(editor.document), state);
+    clearTimeout(state.timer);
+    state.timer = undefined;
+    if (!state.lines || state.version !== editor.document.version) {
+      await refresh(editor.document);
+    } else {
+      await syncPresentation();
+    }
   }
   // Invalidate cached attribution when repository history changes, without rerunning
   // Git merely because an editor becomes visible or its sidebar layout changes.
-  const gitExtension = vscode.extensions?.getExtension('vscode.git');
+  require('../history/repository').watchHeads(vscode, context, (root) => {
+    const reconciliations = [...states.values(), ...cache.values()]
+      .filter((state) => !root || state.root === root)
+      .map((state) => state.reconciling);
+    const reset = blockNavigation.reset(root, reconciliations);
 
-  if (gitExtension) {
-    void gitExtension
-      .activate()
-      .then((extension) => {
-        const api = extension.getAPI(1);
-        const watch = (repository) => {
-          let head = repository.state.HEAD?.commit;
+    for (const state of [...states.values(), ...cache.values()]) {
+      if (root && state.root !== root) {
+        continue;
+      }
+      state.version = -1;
+      state.generation = (state.generation || 0) + 1;
+      state.request = (state.request || 0) + 1;
+      state.lookup?.abort();
+      state.forest = undefined;
+      state.prepared = undefined;
+    }
 
-          context.subscriptions.push(
-            repository.state.onDidChange(() => {
-              const next = repository.state.HEAD?.commit;
+    return reset.then(() => {
+      schedulePreload();
+      const editor = vscode.window.activeTextEditor;
 
-              if (next === head) {
-                return;
-              }
-              head = next;
-
-              for (const state of [...states.values(), ...cache.values()]) {
-                state.version = -1;
-                state.generation = (state.generation || 0) + 1;
-                state.request = (state.request || 0) + 1;
-              }
-
-              schedulePreload();
-              const editor = vscode.window.activeTextEditor;
-
-              if (editor && activeState()) {
-                void refresh(editor.document);
-              }
-            }),
-          );
-        };
-
-        api.repositories.forEach(watch);
-        context.subscriptions.push(api.onDidOpenRepository(watch));
-      })
-      .catch(() => {});
-  }
+      if (editor && activeState()) {
+        void refresh(editor.document);
+      }
+    });
+  });
 
   schedulePreload();
 
@@ -432,11 +428,11 @@ exports.register = (
       await gutter.setEnabled(false);
       await snapshots.dispose();
     },
-    settled: () =>
+    settled: ({ navigation = true } = {}) =>
       Promise.all([
         presentationPending,
         gutter.settled(),
-        blockNavigation.settled(),
+        navigation ? blockNavigation.settled() : undefined,
         sidebar.settled(),
       ]),
     toggleDiff: (editor) => revisionDiff.toggle(editor),

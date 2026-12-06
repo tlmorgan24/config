@@ -1,7 +1,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { createHash } = require('node:crypto');
 const { gitBytes } = require('../git/commands');
+const { head, watchHeads } = require('./repository');
+const { SessionCache } = require('./cache');
 
 const git = (root, ...args) => gitBytes(root, args);
 
@@ -62,29 +63,46 @@ function equal(a, b) {
 class FileHistory {
   constructor(storage) {
     this.storage = storage;
+    this.cache = new SessionCache(storage);
     this.routes = new Map();
   }
 
   backup(file) {
-    return path.join(this.storage, `${createHash('sha256').update(file).digest('hex')}.json`);
+    return this.cache.filename(file);
   }
 
   async persist(file, session) {
-    await fs.mkdir(this.storage, { recursive: true, mode: 0o700 });
-    const target = this.backup(file);
-
-    await fs.writeFile(`${target}.tmp`, JSON.stringify(session), { mode: 0o600 });
-    await fs.rename(`${target}.tmp`, target);
+    await this.cache.write(file, session);
   }
 
   async load(file) {
-    try {
-      return JSON.parse(await fs.readFile(this.backup(file), 'utf8'));
-    } catch (error) {
-      if (error.code !== 'ENOENT') {
-        throw error;
+    const valid = (state) => state && typeof state.text === 'string' &&
+      typeof state.disk === 'string' && typeof state.dirty === 'boolean' &&
+      Buffer.from(state.disk, 'base64').toString('base64') === state.disk;
+
+    return this.cache.read(file, (value) => value.file === file &&
+      typeof value.root === 'string' && typeof value.head === 'string' &&
+      Array.isArray(value.entries) && value.entries.every((entry) =>
+        /^[a-f0-9]{40,64}$/.test(entry.commit) && typeof entry.path === 'string') &&
+      Number.isInteger(value.index) && value.index >= -1 && value.index < value.entries.length &&
+      valid(value.original) && valid(value.expected) &&
+      (!value.pending || (Number.isInteger(value.pending.index) && value.pending.index >= -1 &&
+        value.pending.index < value.entries.length && valid(value.pending.state))),
+    );
+  }
+
+  async discard(file) {
+    this.routes.delete(file);
+    await this.cache.write(file, undefined);
+  }
+
+  async reset(root) {
+    for (const [file, route] of this.routes) {
+      if (route.root === root) {
+        this.routes.delete(file);
       }
     }
+    await this.cache.reset(root);
   }
 
   async edited(file) {
@@ -113,8 +131,7 @@ class FileHistory {
     });
     // An edit discards the redo path immediately. Keep only older commit references in
     // memory; do not retain abandoned working contents in a backup or temporary file.
-    await fs.rm(this.backup(file), { force: true });
-    await fs.rm(`${this.backup(file)}.tmp`, { force: true });
+    await this.cache.write(file, undefined);
   }
 
   async capture(file, editor) {
@@ -143,6 +160,17 @@ class FileHistory {
     let session = await this.load(file);
     const current = await this.capture(file, editor);
 
+    if (session && session.file !== file) {
+      throw new Error('The file history snapshot belongs to another file.');
+    }
+    if (session?.pending && !equal(current, session.expected) && !equal(current, session.pending.state)) {
+      await this.discard(file);
+      session = undefined;
+    }
+    if (session && (await head(session.root)) !== session.head) {
+      await this.discard(file);
+      session = undefined;
+    }
     if (!session) {
       if (direction > 0) {
         return;
@@ -187,10 +215,9 @@ class FileHistory {
     if (session.file !== file) {
       throw new Error('The file history snapshot belongs to another file.');
     }
-    if ((await git(session.root, 'rev-parse', 'HEAD')).toString().trim() !== session.head) {
-      throw new Error(
-        `HEAD has changed. File history is paused; your original contents are saved in ${this.backup(file)}`,
-      );
+    if ((await head(session.root)) !== session.head) {
+      await this.discard(file);
+      return;
     }
     // A journal written before each replacement also permits recovery after a reload or failure.
     if (session.pending && equal(current, session.pending.state)) {
@@ -198,7 +225,7 @@ class FileHistory {
       session.expected = session.pending.state;
       delete session.pending;
       if (session.index === -1) {
-        await fs.unlink(this.backup(file));
+        await this.cache.write(file, undefined);
         if (session.branched) {
           this.routes.set(file, {
             file,
@@ -230,22 +257,46 @@ class FileHistory {
     if (!equal(current, await this.capture(file, editor))) {
       throw new Error('The file changed during history lookup. Try again.');
     }
+    if ((await head(session.root)) !== session.head) {
+      await this.discard(file);
+      return;
+    }
     session.pending = { index, state };
     await this.persist(file, session);
     if (!equal(current, await this.capture(file, editor))) {
       throw new Error('The file changed while saving its history snapshot. Try again.');
     }
-    await editor.replace(state, current);
+    if ((await head(session.root)) !== session.head) {
+      await this.discard(file);
+      return;
+    }
+    try {
+      await editor.replace(state, current);
+    } catch (error) {
+      await this.discard(file);
+      const actual = await this.capture(file, editor).catch(() => undefined);
+
+      if (!actual || (!equal(actual, current) && !equal(actual, state))) {
+        error.code = 'CONTENTS_UNCERTAIN';
+        error.message = 'The file replacement did not finish. Check the editor and saved file contents.';
+      }
+      throw error;
+    }
     if (!equal(state, await this.capture(file, editor))) {
-      throw new Error(
-        `Could not finish replacing the file. Your original contents are saved in ${this.backup(file)}`,
-      );
+      await this.discard(file);
+      throw Object.assign(new Error('The file replacement did not finish. Check the editor and saved file contents.'), {
+        code: 'CONTENTS_UNCERTAIN',
+      });
+    }
+    if ((await head(session.root)) !== session.head) {
+      await this.discard(file);
+      return;
     }
     session.index = index;
     session.expected = state;
     delete session.pending;
     if (index === -1) {
-      await fs.unlink(this.backup(file));
+      await this.cache.write(file, undefined);
       if (session.branched) {
         this.routes.set(file, {
           file,
@@ -268,116 +319,82 @@ class FileHistory {
   }
 }
 
-function register(vscode, context) {
-  const history = new FileHistory(
-    path.join(context.globalStorageUri?.fsPath || '', 'file-history'),
-  );
+function register(vscode, context, operations = require('./operations').create(vscode, context)) {
+  const { replace } = require('./replace');
+  const { report } = require('./operations');
+  const history = new FileHistory(context.globalStorageUri?.fsPath &&
+    path.join(context.globalStorageUri.fsPath, 'file-history'));
   const replacing = new Set();
-  let pending = Promise.resolve();
 
-  context.subscriptions.push(
-    vscode.workspace.onDidChangeTextDocument((event) => {
-      const uri = event.document.uri;
+  watchHeads(vscode, context, async (root) => {
+    const files = [...new Set([
+      ...[...history.cache.values].filter(([, raw]) => raw && JSON.parse(raw).root === root).map(([file]) => file),
+      ...[...history.routes].filter(([, route]) => route.root === root).map(([file]) => file),
+    ])];
 
-      if (uri.scheme !== 'file' || !event.contentChanges.length || replacing.has(uri.fsPath)) {
-        return;
-      }
-      pending = pending
-        .then(() => history.edited(uri.fsPath))
-        .catch((error) => {
-          vscode.window.showWarningMessage(`File history: ${error.message}`);
-        });
-    }),
-  );
+    files.forEach((file) => operations.cancel(file));
+    let release;
+    const ready = new Promise((resolve) => { release = resolve; });
+    const barriers = files.map((file) => operations.run(file, async () => {
+      await ready;
+      await history.discard(file);
+    }));
 
-  for (const [name, direction] of [
-    ['previousFileRevision', -1],
-    ['nextFileRevision', 1],
-  ]) {
-    context.subscriptions.push(
-      vscode.commands.registerCommand(`gitTools.${name}`, () => {
-        // Capture the intended editor before queuing rapid presses or switching files.
-        const editor = vscode.window.activeTextEditor;
-        const next = pending.then(async () => {
-          if (!editor || editor.document.uri.scheme !== 'file' || !vscode.workspace.isTrusted) {
-            return;
-          }
-          const document = editor.document;
+    try {
+      await history.reset(root);
+    } finally {
+      release();
+    }
+    await Promise.all(barriers);
+  });
 
-          try {
-            const message = await history.step(document.uri.fsPath, direction, {
-              read: () => ({ text: document.getText(), dirty: document.isDirty }),
-              async replace(state, expected) {
-                replacing.add(document.uri.fsPath);
+  context.subscriptions.push(vscode.workspace.onDidChangeTextDocument((event) => {
+    const uri = event.document.uri;
 
-                try {
-                  // Write through the VS Code file service, then reload without save participants.
-                  // Focusing this exact document makes the built-in Revert File command unambiguous.
-                  const cursor = editor.selection.active;
+    if (uri.scheme !== 'file' || !event.contentChanges.length || replacing.has(uri.fsPath)) return;
+    void operations.run(uri.fsPath, () => history.edited(uri.fsPath))
+      .catch((error) => report(vscode, error, 'File history'));
+  }));
 
-                  await vscode.window.showTextDocument(document, {
-                    viewColumn: editor.viewColumn,
-                    preview: false,
-                  });
-                  if (vscode.window.activeTextEditor?.document !== document) {
-                    throw new Error('The active editor changed. Try again.');
-                  }
-                  if (
-                    !equal(
-                      expected,
-                      await history.capture(document.uri.fsPath, {
-                        read: () => ({ text: document.getText(), dirty: document.isDirty }),
-                      }),
-                    )
-                  ) {
-                    throw new Error('The file changed before replacement. Try again.');
-                  }
-                  await vscode.workspace.fs.writeFile(
-                    document.uri,
-                    Buffer.from(state.disk, 'base64'),
-                  );
-                  if (vscode.window.activeTextEditor?.document !== document) {
-                    throw new Error('The active editor changed. Your snapshot is preserved.');
-                  }
-                  await vscode.commands.executeCommand('workbench.action.files.revert');
-                  if (state.dirty) {
-                    const edit = new vscode.WorkspaceEdit();
+  for (const [name, direction] of [['previousFileRevision', -1], ['nextFileRevision', 1]]) {
+    context.subscriptions.push(vscode.commands.registerCommand(`gitTools.${name}`, () => {
+      const editor = vscode.window.activeTextEditor;
 
-                    edit.replace(
-                      document.uri,
-                      new vscode.Range(
-                        document.positionAt(0),
-                        document.positionAt(document.getText().length),
-                      ),
-                      state.text,
-                    );
-                    if (!(await vscode.workspace.applyEdit(edit))) {
-                      throw new Error('Could not restore unsaved edits.');
-                    }
-                  }
+      if (!editor || editor.document.uri.scheme !== 'file' || !vscode.workspace.isTrusted) return;
+      const document = editor.document;
+      const file = document.uri.fsPath;
+
+      return operations.run(file, async (job) => {
+        try {
+          const message = await history.step(file, direction, {
+            read: () => ({ text: document.getText(), dirty: document.isDirty }),
+            async replace(state, expected) {
+              replacing.add(file);
+              const cursor = editor.selection.active;
+
+              try {
+                await replace(vscode, editor, {
+                  disk: Buffer.from(state.disk, 'base64'), text: state.text,
+                }, { disk: Buffer.from(expected.disk, 'base64'), text: expected.text }, job);
+                if (vscode.window.activeTextEditor?.document === document) {
                   const position = document.validatePosition(cursor);
 
                   editor.selection = new vscode.Selection(position, position);
                   editor.revealRange(new vscode.Range(position, position));
-                } finally {
-                  replacing.delete(document.uri.fsPath);
                 }
-              },
-            });
+              } finally {
+                replacing.delete(file);
+              }
+            },
+          });
 
-            if (message) {
-              vscode.window.setStatusBarMessage(message, 5000);
-            }
-          } catch (error) {
-            vscode.window.showWarningMessage(`File history: ${error.message}`);
-          }
-        });
-
-        pending = next.catch(() => {});
-
-        return next;
-      }),
-    );
+          if (message) vscode.window.setStatusBarMessage(message, 5000);
+        } catch (error) {
+          if (job.wrote) await history.discard(file);
+          report(vscode, error, 'File history');
+        }
+      }, document).catch((error) => report(vscode, error, 'File history'));
+    }));
   }
 }
 

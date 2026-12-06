@@ -50,10 +50,10 @@ async function repository(t) {
   const a = await commit('A1\nA2\nA3\nseparator\nD0\n', 'Replace A');
   const head = await commit('A1\nA2\nA3\nseparator\nD1\n', 'Replace D');
 
-  return { root, storage, file, a, head };
+  return { root, storage, file, a, head, commit };
 }
 
-async function harness(t, r, buffer) {
+async function harness(t, r, buffer, { holdWarnings = false, watchHead = false, writeFile } = {}) {
   buffer ??= (await fs.readFile(r.file, 'utf8')).replace(/^\uFEFF/, '');
   let dirty = buffer !== (await fs.readFile(r.file, 'utf8')).replace(/^\uFEFF/, '');
   const listeners = new Map();
@@ -62,6 +62,10 @@ async function harness(t, r, buffer) {
   const types = [];
   const warnings = [];
   const contexts = new Map();
+  const repository = {
+    rootUri: { fsPath: r.root },
+    state: { HEAD: { commit: (await git(r.root, ['rev-parse', 'HEAD'])).trim() } },
+  };
   const event = (name) => (callback) => {
     const values = listeners.get(name) || new Set();
 
@@ -71,9 +75,12 @@ async function harness(t, r, buffer) {
     return { dispose: () => values.delete(callback) };
   };
   const emit = (name) => {
+    const results = [];
+
     for (const callback of listeners.get(name) || []) {
-      callback(name === 'close' ? document : { document, contentChanges: [{}] });
+      results.push(callback(name === 'close' ? document : { document, contentChanges: [{}] }));
     }
+    return Promise.all(results);
   };
 
   class Position {
@@ -134,6 +141,16 @@ async function harness(t, r, buffer) {
   };
   let controller;
   const vscode = {
+    extensions: watchHead ? {
+      getExtension: () => ({
+        activate: async () => ({
+          getAPI: () => ({
+            repositories: [repository],
+            onDidOpenRepository: event('openRepository'),
+          }),
+        }),
+      }),
+    } : undefined,
     Position,
     Range,
     Selection,
@@ -163,8 +180,15 @@ async function harness(t, r, buffer) {
       onDidChangeActiveTextEditor: event('active'),
       onDidChangeVisibleTextEditors: event('visible'),
       onDidChangeActiveColorTheme: event('theme'),
-      showErrorMessage: (message) => warnings.push(message),
-      showWarningMessage: (message) => warnings.push(message),
+      showErrorMessage: (message) => {
+        warnings.push(message);
+        return holdWarnings ? new Promise(() => {}) : Promise.resolve();
+      },
+      showWarningMessage: (message) => {
+        warnings.push(message);
+        // VS Code keeps the promise pending after a toast fades from view.
+        return holdWarnings ? new Promise(() => {}) : Promise.resolve();
+      },
     },
     workspace: {
       isTrusted: true,
@@ -176,7 +200,9 @@ async function harness(t, r, buffer) {
       registerTextDocumentContentProvider: () => ({ dispose() {} }),
       onDidChangeTextDocument: event('change'),
       onDidCloseTextDocument: event('close'),
-      fs: { writeFile: (uri, bytes) => fs.writeFile(uri.fsPath, bytes) },
+      fs: { writeFile: (uri, bytes) => writeFile
+        ? writeFile(uri, bytes, { vscode, document, editor, edit: replace, focus })
+        : fs.writeFile(uri.fsPath, bytes) },
       async applyEdit(edit) {
         replace(edit.text);
         return true;
@@ -200,6 +226,11 @@ async function harness(t, r, buffer) {
       },
     },
   };
+  const focus = (target = editor) => {
+    vscode.window.activeTextEditor = target;
+    return emit('active');
+  };
+  repository.state.onDidChange = event('head');
   const sandbox = {
     exports: {},
     setTimeout,
@@ -259,10 +290,17 @@ async function harness(t, r, buffer) {
     replace,
     document,
     editor,
+    focus,
     text: () => buffer,
     contexts,
     types,
     warnings,
+    command: (name) => commands.get(name)(),
+    async headChanged() {
+      repository.state.HEAD = { commit: (await git(r.root, ['rev-parse', 'HEAD'])).trim() };
+      await emit('head');
+      await controller.settled();
+    },
     dispose,
     close: () => emit('close'),
     settled: () => controller.settled(),
@@ -290,7 +328,11 @@ test('editor commands implement the replacement forest, historical styling and i
   assert.equal(h.text(), 'B1\nB2\nC\nseparator\nD0\n');
   await h.left(0);
   assert.equal(h.text(), 'b1\nb2-edit\nb3\nC\nseparator\nD0\n');
-  assert.ok(h.types.some((type) => type.backgroundColor === 'rgba(128, 128, 192, 0.14)'));
+  assert.ok(h.types.some((type) =>
+    type.isWholeLine &&
+    decodeURIComponent(type.gutterIconPath?.toString() || '').includes('fill-opacity="0.18"'),
+  ));
+  assert.ok(!h.types.some((type) => type.backgroundColor === 'rgba(128, 128, 192, 0.14)'));
   await h.right(1);
   assert.equal(h.text(), 'B1\nB2\nC\nseparator\nD0\n');
   await h.left(0);
@@ -306,7 +348,7 @@ test('editor commands implement the replacement forest, historical styling and i
   assert.equal(h.contexts.get('gitTools.blameActive'), false);
 });
 
-test('nested empty blocks get a marker and can return through both containing replacements', async (t) => {
+test('nested empty blocks get a gutter marker and keep annotations out of the code', async (t) => {
   const r = await repository(t);
   const h = await harness(t, r);
 
@@ -314,7 +356,10 @@ test('nested empty blocks get a marker and can return through both containing re
   await h.left(0);
   await h.left(0);
   assert.equal(h.text(), 'b2-edit\nb3\nC\nseparator\nD1\n');
-  assert.ok(h.types.some((type) => type.after?.contentText.includes('removed block')));
+  assert.ok(h.types.some((type) =>
+    decodeURIComponent(type.gutterIconPath?.toString() || '').includes('↪'),
+  ));
+  assert.ok(h.types.every((type) => !type.after && !type.before));
   await h.right(0);
   assert.equal(h.text(), 'b1\nb2-edit\nb3\nC\nseparator\nD1\n');
   await h.right(0);
@@ -322,6 +367,156 @@ test('nested empty blocks get a marker and can return through both containing re
   await h.right(0);
   assert.equal(h.text(), 'A1\nA2\nA3\nseparator\nD1\n');
 });
+
+test('an unavailable step is silent and releases navigation, refresh and subsequent commands', async (t) => {
+  const r = await repository(t);
+
+  await r.commit('old one\nold two\nold three\n', 'Old block');
+  await r.commit('new one\nnew two\n', 'Replace block');
+  await r.commit('later one\nnew two\n', 'Split block');
+  const h = await harness(t, r, undefined, { holdWarnings: true });
+
+  h.editor.selection.active.line = 1;
+  let timer;
+  await Promise.race([
+    h.command('gitTools.previousBlameRevision'),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('A warning blocked navigation')), 1000);
+    }),
+  ]).finally(() => clearTimeout(timer));
+  assert.deepEqual(h.warnings, []);
+  await h.settled();
+  await h.toggle();
+  assert.equal(h.contexts.get('gitTools.blameActive'), false);
+  h.replace('typed one\nnew two\n');
+  await h.toggle();
+  assert.equal(h.contexts.get('gitTools.blameActive'), true);
+  h.warnings.length = 0;
+  await h.left(0);
+  assert.equal(h.text(), 'later one\nnew two\n');
+  await h.right(0);
+  assert.equal(h.text(), 'typed one\nnew two\n');
+});
+
+test('a failed disk write releases the file and permits the very next navigation command', async (t) => {
+  const r = await repository(t);
+  let fail = true;
+  const h = await harness(t, r, undefined, {
+    async writeFile(uri, bytes) {
+      if (fail) { fail = false; throw new Error('Write failed'); }
+      await fs.writeFile(uri.fsPath, bytes);
+    },
+  });
+  const original = h.text();
+
+  await h.left(0);
+  assert.equal(h.text(), original);
+  assert.equal(await fs.readFile(r.file, 'utf8'), original);
+  await h.left(0);
+  assert.notEqual(h.text(), original);
+  await h.right(1);
+  assert.equal(h.text(), original);
+});
+
+test('switching tabs during a disk write cancels cleanly without reverting the newly active editor', async (t) => {
+  const r = await repository(t);
+  let once = true;
+  const h = await harness(t, r, undefined, {
+    async writeFile(uri, bytes, env) {
+      await fs.writeFile(uri.fsPath, bytes);
+      if (once) {
+        once = false;
+        await env.focus({ ...env.editor, document: { ...env.document,
+          uri: { ...uri, fsPath: uri.fsPath + '.other', toString: () => uri.toString() + '.other' },
+        } });
+      }
+    },
+  });
+  const original = h.text();
+
+  await h.left(0);
+  assert.equal(h.text(), original);
+  assert.equal(await fs.readFile(r.file, 'utf8'), original);
+  await h.focus();
+  await h.left(0);
+  assert.notEqual(h.text(), original);
+  await h.right(1);
+  assert.equal(h.text(), original);
+});
+
+test('an uncertain replacement reports once without waiting for dismissal or locking navigation', async (t) => {
+  const r = await repository(t);
+  let once = true;
+  const h = await harness(t, r, undefined, {
+    holdWarnings: true,
+    async writeFile(uri, bytes, env) {
+      await fs.writeFile(uri.fsPath, bytes);
+      if (once) { once = false; env.edit('typing during the write\n'); }
+    },
+  });
+
+  await h.command('gitTools.previousBlameRevision');
+  assert.equal(h.warnings.length, 1);
+  assert.match(h.warnings[0], /Check the editor and saved file/);
+  assert.deepEqual(await h.snapshots(), []);
+  h.warnings.length = 0;
+  await h.left(0);
+  await h.right(0);
+  assert.equal(h.text(), 'typing during the write\n');
+});
+
+test('block navigation keeps working with an unwritable history cache', async (t) => {
+  const r = await repository(t);
+  await fs.writeFile(r.storage, 'This path cannot be a directory.');
+  const h = await harness(t, r);
+  const original = h.text();
+
+  await h.left(0);
+  await h.left(0);
+  await h.right(1);
+  await h.right(2);
+  assert.equal(h.text(), original);
+});
+
+test('a malformed saved block session is discarded and fresh navigation works', async (t) => {
+  const r = await repository(t);
+  const h = await harness(t, r);
+
+  await h.left(0);
+  const visible = h.text();
+  h.dispose();
+  const directory = path.join(r.storage, 'blame-history');
+  const [file] = await fs.readdir(directory);
+  await fs.writeFile(path.join(directory, file), '{ broken JSON');
+  const resumed = await harness(t, r, visible);
+
+  await resumed.right(0);
+  assert.equal(resumed.text(), visible);
+  await resumed.left(0);
+  await resumed.right(1);
+  assert.equal(resumed.text(), visible);
+});
+
+for (const depth of [1, 2]) {
+  for (let line = 0; line < (depth === 1 ? 3 : 4); line++) {
+    test(`Fn+Right restores from line ${line + 1} at depth ${depth}`, async (t) => {
+      const r = await repository(t);
+      const h = await harness(t, r);
+      const original = h.text();
+
+      await h.left(0);
+      const first = h.text();
+      if (depth === 2) {
+        await h.left(0);
+      }
+      await h.right(line);
+      const expected = depth === 1 || line === 3 ? original : first;
+
+      assert.equal(h.text(), expected);
+      assert.equal(await fs.readFile(r.file, 'utf8'), expected);
+    });
+  }
+}
 
 test('unsaved neighbouring contents, staged changes and nested history survive controller reload', async (t) => {
   const r = await repository(t);
@@ -349,6 +544,70 @@ test('unsaved neighbouring contents, staged changes and nested history survive c
     original.replace('separator', 'staged separator'),
   );
   assert.deepEqual(await resumed.snapshots(), []);
+});
+
+test('a changed HEAD discards block redo without changing saved, staged or unsaved contents', async (t) => {
+  const r = await repository(t);
+  const original = await fs.readFile(r.file, 'utf8');
+  const h = await harness(t, r, original.replace('D1', 'unsaved D'));
+
+  await h.left(0);
+  const visible = h.text();
+  const disk = await fs.readFile(r.file, 'utf8');
+
+  await git(r.root, [
+    '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+    '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
+    'commit', '--allow-empty', '-qm', 'New HEAD',
+  ]);
+  await h.right(1);
+  assert.equal(h.text(), visible);
+  assert.equal(await fs.readFile(r.file, 'utf8'), disk);
+  assert.equal(await git(r.root, ['show', ':file.txt']), original);
+  assert.deepEqual(await h.snapshots(), []);
+  await h.left(1);
+  assert.equal(h.text(), original.replace('D1', 'unsaved D'));
+  await h.right(2);
+  assert.equal(h.text(), visible);
+  await h.right(0);
+  assert.equal(h.text(), visible, 'the old return path must remain discarded');
+});
+
+test('repository events clear block history even if HEAD returns to its starting commit', async (t) => {
+  const r = await repository(t);
+  const h = await harness(t, r, undefined, { watchHead: true });
+
+  await h.left(0);
+  const visible = h.text();
+
+  await git(r.root, ['update-ref', 'HEAD', r.a]);
+  await h.headChanged();
+  assert.deepEqual(await h.snapshots(), []);
+  await git(r.root, ['update-ref', 'HEAD', r.head]);
+  await h.headChanged();
+  await h.right(1);
+  assert.equal(h.text(), visible);
+  await h.left(1);
+  await h.right(2);
+  assert.equal(h.text(), visible);
+});
+
+test('reopening after a branch change discards stale block snapshots before recovery checks', async (t) => {
+  const r = await repository(t);
+  const h = await harness(t, r);
+
+  await h.left(0);
+  h.dispose();
+  await r.commit('branch contents\n', 'Branch change');
+  const resumed = await harness(t, r, 'unsaved branch edits\n');
+
+  assert.deepEqual(await resumed.snapshots(), []);
+  await resumed.right(0);
+  assert.equal(resumed.text(), 'unsaved branch edits\n');
+  await resumed.left(0);
+  assert.equal(resumed.text(), 'branch contents\n');
+  await resumed.right(0);
+  assert.equal(resumed.text(), 'unsaved branch edits\n');
 });
 
 test('typing discards only its enclosing forward tree and removes its abandoned snapshots', async (t) => {

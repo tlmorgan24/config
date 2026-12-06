@@ -402,6 +402,23 @@ test('blame reserves the gutter, renders the age bar first and restores the widt
   assert.deepEqual(h.widths, ['43ch', 12]);
 });
 
+test('blame can be switched off without waiting for an unfinished lookup', async () => {
+  let finish;
+  const h = harness(false, () => new Promise((resolve) => { finish = resolve; }));
+  const enabling = h.enable();
+
+  await new Promise((resolve) => setImmediate(resolve));
+  let timer;
+  await Promise.race([
+    h.enable(),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Blame off waited for Git')), 500); }),
+  ]).finally(() => clearTimeout(timer));
+  finish(attribution('Too late'));
+  await enabling;
+  assert.equal(h.widths.length, 0);
+  h.dispose();
+});
+
 test('rapid edits coalesce into one Git refresh and disabling cancels pending work', async () => {
   let count = 0;
   const h = harness(false, async () => {
@@ -595,7 +612,7 @@ test('a failed gutter update releases the snapshot and restores the sidebar', as
   await h.controller.settled();
   assert.equal(h.frozen(), false);
   assert.equal(h.sidebarVisible(), true);
-  assert.ok(errors.some((message) => message.includes('Settings write failed')));
+  assert.deepEqual(errors, []);
 });
 
 test('an edit during the initial Git request delays layout until fresh attribution arrives', async () => {

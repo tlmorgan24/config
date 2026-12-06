@@ -75,6 +75,7 @@ exports.create = (vscode, formatting = require('./formatting')) => {
         : configuredHeight < 8
           ? Math.round(configuredHeight * fontSize)
           : configuredHeight;
+    const baseline = (lineHeight - fontSize) / 2 + fontSize * 0.8;
     // The workbench fixes lineNumbersMinChars at three, so reserve space using
     // lineDecorationsWidth instead. A separate whole-line decoration keeps the
     // layout rules present when annotation glyphs are removed on exit.
@@ -132,14 +133,21 @@ exports.create = (vscode, formatting = require('./formatting')) => {
         ? formatLine(line, state.lines[index - 1], now, range)
         : undefined,
     );
-    const ages = new Set(formattedLines.filter(Boolean).map((line) => line.age));
-    const bars = colours.map((colour, age) => {
-      if (!ages.has(age)) {
-        return undefined;
-      }
+    // Tint the gutter icons, including wrapped rows, without decorating the code.
+    const historicalColour = dark ? '#b4befe' : '#7287fd';
+    const historicalBackground =
+      `<rect width="100%" height="100%" fill="${historicalColour}" fill-opacity="0.18"/>`;
+    const emptyAnchors = new Set(
+      state.forest?.leaves()
+        .filter((leaf) => !leaf.node.text && leaf.parent)
+        .map((leaf) => Math.min(leaf.start, editor.document.lineCount - 1)) || [],
+    );
+    const barFor = (age, historical) => {
       const svg =
         '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">' +
-        `<rect x="0" width="3" height="100%" fill="${colour}"/></svg>`;
+        (historical ? historicalBackground : '') +
+        (age === null ? '' : `<rect x="0" width="3" height="100%" fill="${colours[age]}"/>`) +
+        '</svg>';
       const decorationKey = `bar:${iconSize}${svg}`;
       let decoration = state.decorations.get(decorationKey);
 
@@ -155,16 +163,20 @@ exports.create = (vscode, formatting = require('./formatting')) => {
       }
 
       return decoration;
-    });
+    };
 
     state.lines.forEach((line, index) => {
       if (!line || index >= editor.document.lineCount) {
         return;
       }
       const formatted = formattedLines[index];
+      const historical = !!line.historicalRevision;
+      const removed = emptyAnchors.has(index);
 
-      if (formatted.age !== null) {
-        groups.get(bars[formatted.age]).push({ range: new vscode.Range(index, 0, index, 0) });
+      if (formatted.age !== null || historical || removed) {
+        groups.get(barFor(formatted.age, historical || removed)).push({
+          range: new vscode.Range(index, 0, index, 0),
+        });
       }
       const hover = new vscode.MarkdownString();
 
@@ -178,6 +190,9 @@ exports.create = (vscode, formatting = require('./formatting')) => {
           `\n\nHistorical blame from ${line.historicalRevision.slice(0, 8)}; Fn+Right restores the containing block.`,
         );
       }
+      if (removed) {
+        hover.appendText('\n\nRemoved block. Fn+Right restores the containing block.');
+      }
       // Keep SVG text at the configured font size rather than stretching glyphs.
       const ageBar =
         formatted.age === null
@@ -185,12 +200,14 @@ exports.create = (vscode, formatting = require('./formatting')) => {
           : `<rect x="0" width="3" height="100%" fill="${colours[formatted.age]}"/>`;
       const colour =
         formatted.colour === null ? uncommittedColour : commitColours[formatted.colour];
-      const baseline = (lineHeight - fontSize) / 2 + fontSize * 0.8;
       const svg =
         '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">' +
-        `${ageBar}<text x="1ch" y="${baseline}" font-family="${fontFamily}" ` +
+        (historical || removed ? historicalBackground : '') +
+        ageBar +
+        `<text x="1ch" y="${baseline}" font-family="${fontFamily}" ` +
         `font-size="${fontSize}" fill="${colour}" xml:space="preserve">` +
-        `${xml(formatted.label)}</text></svg>`;
+        // Keep the marker in the label icon so Monaco cannot hide it behind blame.
+        `${xml(removed ? `↪ ${formatted.label}` : formatted.label)}</text></svg>`;
       const decorationKey = iconSize + svg;
       let decoration = state.decorations.get(decorationKey);
 
@@ -215,45 +232,42 @@ exports.create = (vscode, formatting = require('./formatting')) => {
         hoverMessage: hover,
       });
     });
-    const historical = state.lines.flatMap((line, index) =>
-      line?.historicalRevision ? [{ range: new vscode.Range(index, 0, index, 0) }] : [],
-    );
-    const empty =
-      state.forest
-        ?.leaves()
-        .filter((leaf) => !leaf.node.text && leaf.parent)
-        .map((leaf) => ({
-          range: new vscode.Range(
-            Math.min(leaf.start, editor.document.lineCount - 1),
-            0,
-            Math.min(leaf.start, editor.document.lineCount - 1),
-            0,
-          ),
-        })) || [];
+    const emptyHover = new vscode.MarkdownString();
 
-    for (const [name, entries, options] of [
-      [
-        'history-background',
-        historical,
-        { isWholeLine: true, backgroundColor: 'rgba(128, 128, 192, 0.14)' },
-      ],
-      [
-        'history-empty',
-        empty,
-        { after: { contentText: '  [removed block — Fn+Right to restore]', color: '#9399b2' } },
-      ],
-    ]) {
-      if (!entries.length) {
-        continue;
-      }
+    emptyHover.appendText('Removed block. Fn+Right restores the containing block.');
+    // EOF and an entirely removed file have no blame label to carry the marker.
+    const empty = [...emptyAnchors]
+      .filter((line) => !state.lines[line])
+      .map((line) => ({
+        hoverMessage: emptyHover,
+        range: new vscode.Range(line, 0, line, 0),
+      }));
+
+    if (empty.length) {
+      const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">' +
+        historicalBackground +
+        `<text x="1ch" y="${baseline}" font-family="${fontFamily}" ` +
+        `font-size="${fontSize}" fill="${historicalColour}">↪</text></svg>`;
+      const name = `history-empty:${iconSize}${svg}`;
       let decoration = state.decorations.get(name);
 
       if (!decoration) {
-        decoration = vscode.window.createTextEditorDecorationType(options);
+        const icon = {
+          gutterIconPath: vscode.Uri.parse(`data:image/svg+xml,${encodeURIComponent(svg)}`),
+          gutterIconSize: iconSize,
+        };
+
+        decoration = vscode.window.createTextEditorDecorationType({
+          isWholeLine: true,
+          ...icon,
+          light: icon,
+          dark: icon,
+        });
         state.decorations.set(name, decoration);
         decorations.add(decoration);
       }
-      groups.set(decoration, entries);
+      groups.set(decoration, empty);
     }
 
     for (const [svg, decoration] of state.decorations) {

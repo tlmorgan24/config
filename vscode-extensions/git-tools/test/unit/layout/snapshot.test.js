@@ -144,7 +144,7 @@ test('unconfigured snapshots are remembered for the session', async (t) => {
     await h.api.freeze()
   )();
   assert.equal(h.reads(), reads);
-  assert.equal(h.warnings.length, 1);
+  assert.equal(h.warnings.length, 0);
 });
 
 test('idle preparation connects without covering the window and the first toggle reuses it', async (t) => {
@@ -168,7 +168,7 @@ test('release errors preserve the caller and apply a retry delay', async (t) => 
 
   t.after(() => h.api.dispose());
   await assert.doesNotReject(async () => (await h.api.freeze())());
-  assert.match(h.warnings[0], /Renderer release failed/);
+  assert.equal(h.warnings.length, 0);
   const reads = h.reads();
 
   await (

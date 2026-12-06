@@ -1,9 +1,13 @@
 const vscode = require('vscode');
+const { report } = require('../history/operations');
+const { withGitContext } = require('../git/commands');
+const { createController } = require('../history/operations');
 
 exports.register = (context, sidebar, snapshots, blame) => {
   let transitioning = false;
   let comparison;
   let pending = Promise.resolve();
+  let lookup;
 
   function workingUri(uri) {
     if (uri.scheme === 'file') {
@@ -26,6 +30,7 @@ exports.register = (context, sidebar, snapshots, blame) => {
   }
 
   function resetOnFileChange() {
+    lookup?.abort();
     if (
       !transitioning &&
       !(vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff)
@@ -52,7 +57,7 @@ exports.register = (context, sidebar, snapshots, blame) => {
         return;
       }
     } catch (error) {
-      vscode.window.showErrorMessage(`Cannot open blame diff: ${error.message}`);
+      report(vscode, error, 'Cannot open blame diff');
       return;
     }
 
@@ -121,7 +126,9 @@ exports.register = (context, sidebar, snapshots, blame) => {
   );
 
   function queueToggle(sidebarVisible) {
+    lookup?.abort();
     const result = pending.then(async () => {
+      lookup = createController();
       transitioning = true;
       const release = sidebar.enabled() ? await snapshots.freeze() : async () => {};
 
@@ -133,7 +140,7 @@ exports.register = (context, sidebar, snapshots, blame) => {
           ? sidebar.acquire('diff', sidebarVisible)
           : Promise.resolve();
 
-        await Promise.all([layout, toggle()]);
+        await Promise.all([layout, withGitContext({ signal: lookup.signal }, toggle)]);
       } finally {
         try {
           transitioning = false;
@@ -145,16 +152,16 @@ exports.register = (context, sidebar, snapshots, blame) => {
           ) {
             await sidebar.release('diff');
           }
-          await blame.settled();
+          await blame.settled({ navigation: false });
         } finally {
           await release();
         }
       }
     });
 
-    pending = result.catch(() => {});
+    pending = result.catch((error) => report(vscode, error, 'Cannot open diff'));
 
-    return result;
+    return pending;
   }
 
   return { settled: () => Promise.all([pending, blame.settled()]) };
