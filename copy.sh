@@ -142,21 +142,39 @@ fi
 # the file also holds window positions etc). Skip this if Maccy isn't installed (install.sh installs
 # it).
 if [ -d /Applications/Maccy.app ]; then
-  # Set the settings changed from Maccy's defaults.
-  #
-  # Open with cmd+shift+v. The shortcut is a Carbon key code (9 = V) plus modifiers summed (cmd =
-  # 256, shift = 512, alt = 2048, ctrl = 4096).
-  defaults write org.p0deje.Maccy KeyboardShortcuts_popup -string \
-    '{"carbonKeyCode":9,"carbonModifiers":768}'
-  defaults write org.p0deje.Maccy menuIcon -string paperclip
-  # Choosing an item pastes it, not just copies it.
-  defaults write org.p0deje.Maccy pasteByDefault -bool true
-  defaults write org.p0deje.Maccy removeFormattingByDefault -bool true
-  defaults write org.p0deje.Maccy searchMode -string mixed
-  defaults write org.p0deje.Maccy openPreviewAutomatically -bool true
-  defaults write org.p0deje.Maccy previewDelay -int 500  # Milliseconds
-  defaults write org.p0deje.Maccy showRecentCopyInMenuBar -bool false
-  defaults write org.p0deje.Maccy SUEnableAutomaticChecks -bool false  # Homebrew handles updates.
+  # Writing Maccy's preferences requires Full Disk Access, as with Safari.
+  if {
+    # Open with cmd+shift+v. The shortcut is a Carbon key code (9 = V) plus modifiers summed (cmd =
+    # 256, shift = 512, alt = 2048, ctrl = 4096).
+    defaults write org.p0deje.Maccy KeyboardShortcuts_popup -string \
+      '{"carbonKeyCode":9,"carbonModifiers":768}' &&
+    defaults write org.p0deje.Maccy menuIcon -string paperclip &&
+    # Choosing an item pastes it, not just copies it.
+    defaults write org.p0deje.Maccy pasteByDefault -bool true &&
+    defaults write org.p0deje.Maccy removeFormattingByDefault -bool true &&
+    defaults write org.p0deje.Maccy searchMode -string mixed &&
+    defaults write org.p0deje.Maccy openPreviewAutomatically -bool true &&
+    defaults write org.p0deje.Maccy previewDelay -int 500 &&  # Milliseconds
+    defaults write org.p0deje.Maccy showRecentCopyInMenuBar -bool false &&
+    defaults write org.p0deje.Maccy SUEnableAutomaticChecks -bool false  # Homebrew handles updates.
+  }; then
+    # Restart Maccy so it picks up the settings.
+    killall Maccy 2>/dev/null || true
+    # Opening Maccy straight after killing it can fail with LaunchServices error -600, even once its
+    # process has exited (LaunchServices can briefly still treat it as running), so retry for up to
+    # 5 seconds.
+    attempts=0
+    until open -a Maccy 2>/dev/null; do
+      attempts=$((attempts + 1))
+      if [ "$attempts" -ge 50 ]; then
+        open -a Maccy  # Final attempt, letting its error show
+        break
+      fi
+      sleep 0.1
+    done
+  else
+    echo "warning: couldn't write Maccy's preferences (the terminal probably lacks Full Disk Access)." >&2
+  fi
 
   # Launch at login (not stored in Maccy's preferences, so can't be set with `defaults write`).
   # macOS will ask for permission for the terminal to control System Events the first time.
@@ -167,21 +185,6 @@ if [ -d /Applications/Maccy.app ]; then
       echo \
         "warning: couldn't add Maccy as a login item. Enable 'Launch at login' in Maccy's settings instead." >&2
   fi
-
-  # Restart Maccy so it picks up the settings.
-  killall Maccy 2>/dev/null || true
-  # Opening Maccy straight after killing it can fail with LaunchServices error -600, even once its
-  # process has exited (LaunchServices can briefly still treat it as running), so retry for up to 5
-  # seconds.
-  attempts=0
-  until open -a Maccy 2>/dev/null; do
-    attempts=$((attempts + 1))
-    if [ "$attempts" -ge 50 ]; then
-      open -a Maccy  # Final attempt, letting its error show
-      break
-    fi
-    sleep 0.1
-  done
 fi
 
 # Turn off macOS's ctrl+up (Mission Control) and ctrl+down (App Exposé, i.e. the current app's
