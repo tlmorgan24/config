@@ -11,6 +11,10 @@ exports.run = async () => {
   const normalWidth = config.inspect('lineDecorationsWidth').globalValue;
   await config.update('cursorBlinking', 'solid', true);
   await config.update('wordWrap', 'on', true);
+  await config.update('minimap.enabled', true, true);
+  const terminal = vscode.window.createTerminal({ name: 'Tab layout check', shellPath: '/bin/zsh', shellArgs: ['-f'] });
+  terminal.show(true);
+  terminal.sendText("printf 'Tab layout check\\n'");
   await vscode.commands.executeCommand('workbench.action.closeSidebar');
   await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
   let editor = await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/file.js'), { preview: false });
@@ -18,12 +22,14 @@ exports.run = async () => {
   editor = await vscode.window.showTextDocument(editor.document);
   for (const autoHide of [true, false]) {
     await vscode.workspace.getConfiguration('gitTools').update('autoHideSidebar', autoHide, true);
-    await vscode.commands.executeCommand('gitTools.toggleBlame');
+    await vscode.commands.executeCommand('workbench.action.focusSideBar');
+    await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+    await vscode.commands.executeCommand('gitTools.toggleBlameWithSidebar');
     assert.equal(vscode.workspace.getConfiguration('editor').inspect('lineDecorationsWidth').globalValue, normalWidth, 'native blame must not rewrite the global gutter setting');
     await pause(500);
     await editor.edit(edit => edit.insert(new vscode.Position(2, 0), '  // Save regression\n'));
     await pause(700);
-    for (const phase of ['edit', 'save', 'away', 'back']) {
+    for (const phase of ['edit', 'save', 'away', 'back', 'click-away', 'click-back', 'key-away', 'key-back']) {
       const name = `${autoHide}-${phase}`;
       signals.send(name + '-ready');
       await signals.wait(name + '-start');
@@ -33,6 +39,7 @@ exports.run = async () => {
       if (phase === 'back') editor = await vscode.window.showTextDocument(editor.document);
       await pause(1000);
       await controller.settled();
+      if (phase.endsWith('back')) editor = vscode.window.activeTextEditor;
       signals.send(name + '-done');
       await signals.wait(name + '-inspected');
     }

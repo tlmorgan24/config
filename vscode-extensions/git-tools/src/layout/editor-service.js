@@ -15,6 +15,10 @@ exports.install = async (client, vscode, key) => {
   const prefix = source.slice(0, offset);
   const lineNumber = prefix.split('\n').length - 1;
   const columnNumber = offset - prefix.lastIndexOf('\n') - 1;
+  const layout = /run\((\w+)\)\{\1.get\((\w+)\).setPartHidden\(!0,"workbench.parts.sidebar"\)/.exec(source);
+  const layoutService = layout
+    ? `editor => editor._instantiationService.invokeFunction(accessor => accessor.get(${layout[2]}))`
+    : 'undefined';
   await client.send('Debugger.enable');
   let breakpointId;
   try {
@@ -22,7 +26,7 @@ exports.install = async (client, vscode, key) => {
       urlRegex: '[/]workbench\\.desktop\\.main\\.js$',
       lineNumber,
       columnNumber,
-      condition: `(${installEditorGutters.toString()})(${JSON.stringify(key)}, this._codeEditorService), false`,
+      condition: `(${installEditorGutters.toString()})(${JSON.stringify(key)}, this._codeEditorService, globalThis, ${layoutService}), false`,
     }));
     const editor = vscode.window.activeTextEditor;
     if (!editor) throw new Error('No active editor is available for renderer setup');

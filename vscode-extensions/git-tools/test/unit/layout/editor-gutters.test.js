@@ -31,13 +31,28 @@ function harness() {
     return instance;
   };
   const first = editor('file:a');
+  let active = first;
+  let layoutRequests = 0;
+  const sidebarChanges = [];
+  const editorService = {
+    onDidActiveEditorChange: event(callbacks, 'active'),
+  };
   const originalUpdate = first.updateOptions;
   install('gutters', {
     listCodeEditors: () => editors,
     onCodeEditorAdd: event(callbacks, 'add'),
     onCodeEditorRemove: event(callbacks, 'remove'),
-  }, environment);
-  return { api: environment.gutters, environment, editor, first, originalUpdate };
+    getActiveCodeEditor: () => active,
+    editorService,
+  }, environment, () => {
+    layoutRequests++;
+    return { setPartHidden: (hidden, part) => sidebarChanges.push({ hidden, part }) };
+  });
+  return {
+    api: environment.gutters, environment, editor, first, originalUpdate,
+    sidebarChanges, editorService, layoutRequests: () => layoutRequests,
+    focus(instance) { active = instance; callbacks.active?.(); },
+  };
 }
 
 test('gutter width follows each editor model synchronously and honours later settings changes', () => {
@@ -76,5 +91,68 @@ test('cached decorations return within the model-change callback, including host
   h.first.switchTo('file:a');
   assert.equal(h.first.width(), 10);
   assert.equal(h.first.calls.length, cleared, 'disabled blame must not replay cached labels');
+  h.api.dispose();
+});
+
+test('opt-in sidebar restoration and gutter layout finish within the native model change', () => {
+  const h = harness();
+  h.api.setDocuments([{ uri: 'file:a', width: '43ch', keys: [], autoHideSidebar: true, restoreSidebar: true }]);
+  assert.deepEqual(h.sidebarChanges, [], 'toggles still use the existing captured-frame commands');
+  h.first.switchTo('file:b');
+  assert.equal(h.first.width(), 10);
+  assert.deepEqual(h.sidebarChanges, [{ hidden: false, part: 'workbench.parts.sidebar' }]);
+  h.first.switchTo('file:a');
+  assert.equal(h.first.width(), '43ch');
+  assert.deepEqual(h.sidebarChanges.at(-1), { hidden: true, part: 'workbench.parts.sidebar' });
+  h.api.dispose();
+});
+
+test('the default path never resolves the sidebar service or changes its visibility', () => {
+  const h = harness();
+  h.api.setDocuments([{ uri: 'file:a', width: '43ch', keys: [] }]);
+  h.first.switchTo('file:b');
+  h.first.switchTo('file:a');
+  assert.equal(h.layoutRequests(), 0);
+  assert.deepEqual(h.sidebarChanges, []);
+  h.api.dispose();
+});
+
+test('sidebar changes follow focus between split editors and ignore background model changes', () => {
+  const h = harness();
+  h.api.setDocuments([{ uri: 'file:a', width: '43ch', keys: [], autoHideSidebar: true, restoreSidebar: true }]);
+  const second = h.editor('file:b');
+  second.switchTo('file:c');
+  h.focus(h.first);
+  assert.deepEqual(h.sidebarChanges, [], 'background activity must preserve a manually reopened sidebar');
+  h.focus(second);
+  assert.equal(h.sidebarChanges.at(-1).hidden, false);
+  h.focus(h.first);
+  assert.equal(h.sidebarChanges.at(-1).hidden, true);
+  h.api.dispose();
+});
+
+test('blame files share restoration and diff retains sidebar ownership', () => {
+  const h = harness();
+  h.api.setDocuments([
+    { uri: 'file:a', width: '43ch', keys: [], autoHideSidebar: true, restoreSidebar: true },
+    { uri: 'file:b', width: '43ch', keys: [], autoHideSidebar: true, restoreSidebar: false },
+  ]);
+  h.first.switchTo('file:b');
+  assert.deepEqual(h.sidebarChanges, [], 'another blame file must retain the hidden sidebar');
+  h.editorService.activeTextEditorControl = { getModifiedEditor() {} };
+  h.first.switchTo('git:revision');
+  assert.deepEqual(h.sidebarChanges, [], 'opening a diff must retain the hidden sidebar');
+  h.editorService.activeTextEditorControl = undefined;
+  h.first.switchTo('file:c');
+  assert.equal(h.sidebarChanges.at(-1).hidden, false);
+  h.api.dispose();
+});
+
+test('blame opened with a hidden sidebar never requests restoration', () => {
+  const h = harness();
+  h.api.setDocuments([{ uri: 'file:a', width: '43ch', keys: [], autoHideSidebar: true, restoreSidebar: false }]);
+  h.first.switchTo('file:b');
+  h.first.switchTo('file:a');
+  assert.deepEqual(h.sidebarChanges, []);
   h.api.dispose();
 });

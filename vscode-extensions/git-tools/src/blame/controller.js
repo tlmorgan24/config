@@ -51,6 +51,9 @@ exports.register = (
             .filter(([, state]) => state.prepared)
             .map(([uri, state]) => ({
               uri,
+              ...(sidebar.enabled()
+                ? { autoHideSidebar: true, restoreSidebar: !!state.restoreSidebar }
+                : {}),
               keys: [
                 state.prepared.layout.key,
                 ...[...state.prepared.groups.keys()].map((type) => type.key),

@@ -1,11 +1,43 @@
 // Installed once in the workbench renderer. Keep this function self-contained.
-function installEditorGutters(key, service, environment = globalThis) {
+function installEditorGutters(key, service, environment = globalThis, getLayout) {
   if (environment[key]) return;
   let documents = new Map();
   const editors = new Map();
   const cached = new Map();
   let replaying = false;
+  let layout;
+  let restoreSidebar = false;
+  let sidebarEditor;
+  let sidebarDocument;
   const uri = (editor) => editor.getModel()?.uri.toString();
+
+  function syncSidebar() {
+    // Resolve the layout service only for the opt-in path. Keep sidebar changes
+    // in the model/active-editor event, before the destination editor can paint.
+    const active = service.getActiveCodeEditor?.();
+    const document = active && uri(active);
+    const changed = active !== sidebarEditor || document !== sidebarDocument;
+    sidebarEditor = active;
+    sidebarDocument = document;
+    const blame = documents.get(document);
+    if (blame?.autoHideSidebar && !layout) {
+      try {
+        layout = getLayout?.(active);
+      } catch {
+        // The extension-host sidebar commands remain the fallback.
+      }
+    }
+    if (!layout) return;
+    // A diff shares sidebar ownership with blame; leave its layout to that owner.
+    if (service.editorService?.activeTextEditorControl?.getModifiedEditor) return;
+    if (blame?.autoHideSidebar) {
+      restoreSidebar ||= blame.restoreSidebar;
+      if (changed && blame.restoreSidebar) layout.setPartHidden(true, 'workbench.parts.sidebar');
+    } else if (restoreSidebar) {
+      restoreSidebar = false;
+      if (changed) layout.setPartHidden(false, 'workbench.parts.sidebar');
+    }
+  }
 
   function attach(editor) {
     if (editors.has(editor)) return;
@@ -45,7 +77,10 @@ function installEditorGutters(key, service, environment = globalThis) {
         return original[name].apply(this, args);
       };
     }
-    state.model = editor.onDidChangeModel(() => apply(editor));
+    state.model = editor.onDidChangeModel(() => {
+      apply(editor);
+      syncSidebar();
+    });
     apply(editor);
   }
 
@@ -69,11 +104,13 @@ function installEditorGutters(key, service, environment = globalThis) {
   }
 
   const added = service.onCodeEditorAdd(attach);
+  const activeChanged = service.editorService?.onDidActiveEditorChange(syncSidebar);
   const removed = service.onCodeEditorRemove((editor) => {
     editors.get(editor)?.model.dispose();
     editors.delete(editor);
   });
   service.listCodeEditors().forEach(attach);
+  syncSidebar();
   environment[key] = {
     setDocuments(entries) {
       documents = new Map(entries.map((entry) => [entry.uri, entry]));
@@ -88,10 +125,12 @@ function installEditorGutters(key, service, environment = globalThis) {
         }
       }
       editors.forEach((_, editor) => apply(editor));
+      syncSidebar();
     },
     dispose() {
       added.dispose();
       removed.dispose();
+      activeChanged?.dispose();
       documents.clear();
       for (const [editor, state] of editors) {
         state.model.dispose();
