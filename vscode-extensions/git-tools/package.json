@@ -18,6 +18,7 @@
     "test:layout": "node test/visual/layout-runner.cjs",
     "test:presentation": "node test/visual/presentation-runner.cjs",
     "test:diff-scroll": "node test/visual/diff-scroll-runner.cjs",
+    "test:staging": "node test/visual/staging-runner.cjs",
     "test:snapshot": "node test/visual/snapshot-runner.cjs"
   },
   "contributes": {

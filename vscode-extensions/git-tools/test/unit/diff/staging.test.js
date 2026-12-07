@@ -1,7 +1,3 @@
-const { createRequire } = require('node:module');
-const sourceRequire = createRequire(
-  require('node:path').resolve(__dirname, '../../../src/diff/staging.js'),
-);
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -21,7 +17,7 @@ function harness(t) {
   let text = original.replace('line 10\n', 'working\n');
   let state = { head: original, index: original };
   const commands = {};
-  const warnings = [];
+  const errors = [];
   const staged = [];
   const events = {};
   let stageable = [];
@@ -54,8 +50,8 @@ function harness(t) {
         onDidChangeTabGroups: subscribe('groups'),
       },
       onDidChangeActiveTextEditor: subscribe('editor'),
-      async showWarningMessage(message) {
-        warnings.push(message);
+      async showErrorMessage(message) {
+        errors.push(message);
       },
     },
     workspace: {
@@ -80,7 +76,6 @@ function harness(t) {
   const sandbox = {
     exports: {},
     require(id) {
-      if (id === '../history/operations') return sourceRequire(id);
       if (id === 'vscode') {
         return vscode;
       }
@@ -112,7 +107,7 @@ function harness(t) {
     document,
     input,
     staged,
-    warnings,
+    errors,
     selectedContent: sandbox.exports.selectedContent,
     refresh: () => events.editor(),
     stageable: () => stageable,
@@ -150,7 +145,7 @@ test('native staging is enabled for an unambiguous comparison and stages only th
 
   await h.click(h.payload(desired));
   assert.equal(h.staged[0], desired);
-  assert.equal(h.warnings.length, 0);
+  assert.equal(h.errors.length, 0);
 });
 
 test('Stage Selection applies only the selected change, even within a larger changed block', async (t) => {
@@ -161,7 +156,37 @@ test('Stage Selection applies only the selected change, even within a larger cha
 
   await h.click(h.payload(desired), true);
   assert.equal(h.staged[0], desired);
-  assert.equal(h.warnings.length, 0);
+  assert.equal(h.errors.length, 0);
+});
+
+test('explicit HEAD, commit refs and the empty index ref get custom staging; native index staging is left to VS Code', async (t) => {
+  const h = harness(t);
+
+  for (const ref of ['HEAD', 'HEAD^', 'abc123', '']) {
+    h.input.original.query = JSON.stringify({ ref, path: h.document.uri.fsPath });
+    await h.refresh();
+    assert.equal(h.stageable().length, 2, ref);
+    await h.click(h.payload(h.original.replace('line 10\n', 'working\n')));
+  }
+  assert.equal(h.staged.length, 4);
+  assert.deepEqual(h.errors, []);
+  h.input.original.query = JSON.stringify({ ref: '~', path: h.document.uri.fsPath });
+  await h.refresh();
+  assert.deepEqual(h.stageable(), []);
+});
+
+test('native end-of-line sentinel columns stage a block with lines of different lengths', async (t) => {
+  const h = harness(t);
+  const desired = h.original.replace('line 10\nline 11\n', 'first working\nsecond working\n');
+
+  h.text(desired);
+  // Captured from a real diffEditor/gutter/hunk click, after command marshalling.
+  await h.click(h.payload(desired, [{
+    originalRange: range(10, 1, 11, Number.MAX_SAFE_INTEGER),
+    modifiedRange: range(10, 1, 11, Number.MAX_SAFE_INTEGER),
+  }]));
+  assert.equal(h.staged[0], desired);
+  assert.deepEqual(h.errors, []);
 });
 
 test('character selections, insertions, deletions and disjoint selections use native ranges', (t) => {
@@ -206,7 +231,7 @@ test('uncertain blocks keep staging controls visible; ordinary editors hide them
   assert.deepEqual(h.stageable(), []);
 });
 
-test('a safe block stages even when another displayed block is uncertain', async (t) => {
+test('an unstaged block stages independently; an already committed block is a no-op', async (t) => {
   const h = harness(t);
   const committed = h.original.replace('line 18\n', 'committed change\n');
 
@@ -218,7 +243,7 @@ test('a safe block stages even when another displayed block is uncertain', async
 
   await h.click(h.payload(desired));
   assert.equal(h.staged[0], committed.replace('line 10\n', 'working\n'));
-  assert.equal(h.warnings.length, 0);
+  assert.equal(h.errors.length, 0);
   const uncertain = h.payload(committed, [
     {
       originalRange: range(18, 1, 19, 1),
@@ -228,25 +253,37 @@ test('a safe block stages even when another displayed block is uncertain', async
 
   await h.click(uncertain);
   assert.equal(h.staged.length, 1);
-  assert.deepEqual(h.warnings, []);
+  assert.deepEqual(h.errors, []);
 });
 
-test('native block and selection clicks recheck index state and stale context', async (t) => {
+test('native clicks use the current index, overwrite the selected staged version and reject stale context', async (t) => {
   const h = harness(t);
   const desired = h.original.replace('line 10\n', 'working\n');
   const payload = h.payload(desired);
 
   h.state({ head: h.original, index: h.original.replace('line 10\n', 'concurrent\n') });
   await h.click(payload);
-  assert.equal(h.staged.length, 0);
-  assert.deepEqual(h.warnings, []);
+  assert.equal(h.staged.length, 1);
+  assert.equal(h.staged[0], desired);
+  assert.deepEqual(h.errors, []);
   h.text(h.original.replace('line 10\n', 'newer edit\n'));
   await h.click(payload, true);
-  assert.equal(h.staged.length, 0);
-  assert.deepEqual(h.warnings, []);
+  assert.equal(h.staged.length, 1);
+  assert.match(h.errors[0], /block or selection has changed/);
   h.normal();
   await h.click(payload);
+  assert.equal(h.staged.length, 1);
+  assert.match(h.errors[1], /comparison has changed/);
+});
+
+test('already staged blocks succeed without another index write', async (t) => {
+  const h = harness(t);
+  const desired = h.original.replace('line 10\n', 'working\n');
+
+  h.state({ index: desired });
+  await h.click(h.payload(desired));
   assert.equal(h.staged.length, 0);
+  assert.deepEqual(h.errors, []);
 });
 
 test('menu labels and icons match VS Code and custom revert controls are absent', () => {

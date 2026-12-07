@@ -53,76 +53,86 @@ function parseHunks(patch) {
   });
 }
 
-function uniquePosition(haystack, needle) {
-  if (!needle.length) {
-    return;
-  }
-  let found;
-
-  for (let i = 0; i <= haystack.length - needle.length; i++) {
-    if (!needle.every((line, j) => haystack[i + j] === line)) {
-      continue;
-    }
-    if (found !== undefined) {
-      return;
-    }
-    found = i;
-  }
-
-  return found;
+function intersects(a, b) {
+  if (a.start === a.end && b.start === b.end) return a.start === b.start;
+  if (a.start === a.end) return b.start < a.start && a.start < b.end;
+  if (b.start === b.end) return a.start < b.start && b.start < a.end;
+  return a.start < b.end && b.start < a.end;
 }
 
-function stagePlan(original, working, head, index, hunk) {
-  return stageChanges(original, working, head, index, [hunk]);
+async function characterChanges(before, after, gitPath) {
+  // One encoded UTF-16 code unit per line lets Git supply character offsets
+  // without a second diff implementation or dependencies.
+  const encode = (text) => {
+    const tokens = [];
+    for (let i = 0; i < text.length; i++) tokens.push(text.charCodeAt(i).toString(16) + '\n');
+    return tokens.join('');
+  };
+  return parseHunks(await diffText(encode(before), encode(after), 0, gitPath));
 }
 
-function stageChanges(original, working, head, index, hunks) {
+async function stageWorkingRanges(index, working, ranges, gitPath) {
   // Raw patches bypass Git's clean filters. Restrict staging to ordinary UTF-8/LF text.
-  if ([original, working, head, index].some((text) => /[\r\0\uFFFD]/.test(text))) {
+  if ([working, index].some((text) => /[\r\0\uFFFD]/.test(text))) {
     return;
   }
-  const oldLines = lines(original);
-  const newLines = lines(working);
-  const indexLines = lines(index);
+  if (index === working) return index;
+  const selections = [...ranges];
+
+  for (const range of ranges) {
+    if (typeof range.originalText !== 'string') continue;
+    // A deletion on a block boundary belongs to that block only when the
+    // displayed change includes it. Otherwise retain staged insertions just
+    // before or after the selected working text.
+    const changes = await characterChanges(range.originalText, working.slice(range.start, range.end), gitPath);
+    for (const change of changes) {
+      const position = range.start + change.newStart;
+      if (!change.newCount && [range.start, range.end].includes(position)) {
+        selections.push({ start: position, end: position });
+      }
+    }
+  }
+  const offsets = (text) => {
+    const result = [0];
+    for (const line of lines(text)) result.push(result.at(-1) + line.length);
+    return result;
+  };
+  const oldOffsets = offsets(index);
+  const newOffsets = offsets(working);
+  const hunks = parseHunks(await diffText(index, working, 0, gitPath));
   const edits = [];
 
   for (const hunk of hunks) {
-    const start = Math.max(0, hunk.oldStart - 3);
-    const end = Math.min(oldLines.length, hunk.oldStart + hunk.oldCount + 3);
-    const context = oldLines.slice(start, end);
+    const oldStart = oldOffsets[hunk.oldStart];
+    const oldEnd = oldOffsets[hunk.oldStart + hunk.oldCount];
+    const start = newOffsets[hunk.newStart];
+    const end = newOffsets[hunk.newStart + hunk.newCount];
+    // Include touching line hunks for refinement; the character check below
+    // distinguishes an actual selected deletion from an adjacent staged edit.
+    const selected = selections.filter((range) => range.start <= end && start <= range.end);
 
-    if (uniquePosition(oldLines, context) !== start) {
-      return;
-    }
-    const inHead = uniquePosition(lines(head), context);
-    const inIndex = uniquePosition(indexLines, context);
+    if (!selected.length) continue;
+    // Refine only intersecting line hunks, preserving other edits on the same line.
+    const changes = await characterChanges(index.slice(oldStart, oldEnd), working.slice(start, end), gitPath);
 
-    if (inHead === undefined || inIndex === undefined) {
-      return;
+    for (const change of changes) {
+      const modified = { start: start + change.newStart, end: start + change.newStart + change.newCount };
+      if (selected.some((range) => intersects(range, modified))) {
+        // As with VS Code's selection toolbar, include the whole intersecting
+        // change when a replacement cannot be divided into smaller edits.
+        edits.push({
+          start: oldStart + change.oldStart,
+          end: oldStart + change.oldStart + change.oldCount,
+          content: working.slice(modified.start, modified.end),
+        });
+      }
     }
-    edits.push({
-      start: inIndex + hunk.oldStart - start,
-      count: hunk.oldCount,
-      replacement: newLines.slice(hunk.newStart, hunk.newStart + hunk.newCount),
-    });
   }
 
-  edits.sort((a, b) => b.start - a.start);
+  let result = index;
 
-  for (let i = 0; i < edits.length; i++) {
-    const edit = edits[i];
-    const previous = edits[i - 1];
-
-    if (previous && (edit.start === previous.start || edit.start + edit.count > previous.start)) {
-      return;
-    }
-    indexLines.splice(edit.start, edit.count, ...edit.replacement);
-  }
-
-  const result = indexLines.join('');
-
-  if (result === index) {
-    return;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) {
+    result = result.slice(0, edit.start) + edit.content + result.slice(edit.end);
   }
 
   return result;
@@ -160,12 +170,9 @@ async function indexState(uri, gitPath) {
     }
   }
 
-  const [head, index] = await Promise.all([
-    runGit(['show', `HEAD:${relative}`], options),
-    runGit(['show', `:${relative}`], options),
-  ]);
+  const index = await runGit(['show', `:${relative}`], options);
 
-  return { root, relative, head, index };
+  return { root, relative, index };
 }
 
 async function stageHunk(state, content, gitPath, stillCurrent = () => true) {
@@ -194,8 +201,7 @@ module.exports = {
   diffText,
   lines,
   parseHunks,
-  stagePlan,
-  stageChanges,
+  stageWorkingRanges,
   indexState,
   stageHunk,
 };

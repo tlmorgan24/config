@@ -1,39 +1,48 @@
 const vscode = require('vscode');
-const { report } = require('../history/operations');
-const { diffText, parseHunks, stageChanges, indexState, stageHunk } = require('../git/patches');
+const { stageWorkingRanges, indexState, stageHunk } = require('../git/patches');
+
+function offset(text, line, column) {
+  const lines = text.split('\n');
+
+  if (
+    !Number.isInteger(line) ||
+    !Number.isInteger(column) ||
+    line < 1 ||
+    line > lines.length ||
+    column < 1
+  ) {
+    throw new Error('The comparison has changed. Try staging again.');
+  }
+
+  // Native block ranges use Number.MAX_SAFE_INTEGER for the end of a line.
+  // Match Monaco's range validation by clamping columns to the actual text.
+  return (
+    lines.slice(0, line - 1).reduce((total, value) => total + value.length + 1, 0) +
+    Math.min(column - 1, lines[line - 1].length)
+  );
+}
+
+function range(text, value) {
+  const start = offset(text, value.startLineNumber, value.startColumn);
+  const end = offset(text, value.endLineNumber, value.endColumn);
+
+  if (end < start) {
+    throw new Error('Invalid comparison range.');
+  }
+
+  return { start, end };
+}
+
+function stagingRange(text, value) {
+  const selected = range(text, value);
+  // Whole-line toolbar ranges end before the final line break. Include it when
+  // staging the line so an intermediate index version cannot retain another EOL.
+  if (value.endColumn === Number.MAX_SAFE_INTEGER && text[selected.end] === '\n') selected.end++;
+  return selected;
+}
 
 // The native toolbar supplies character ranges for precisely the block or selection clicked.
 function selectedContent(original, working, mapping) {
-  function offset(text, line, column) {
-    const lines = text.split('\n');
-
-    if (
-      !Number.isInteger(line) ||
-      !Number.isInteger(column) ||
-      line < 1 ||
-      line > lines.length ||
-      column < 1 ||
-      column > lines[line - 1].length + 1
-    ) {
-      throw new Error('The comparison has changed. Try staging again.');
-    }
-
-    return (
-      lines.slice(0, line - 1).reduce((total, value) => total + value.length + 1, 0) + column - 1
-    );
-  }
-
-  function range(text, value) {
-    const start = offset(text, value.startLineNumber, value.startColumn);
-    const end = offset(text, value.endLineNumber, value.endColumn);
-
-    if (end < start) {
-      throw new Error('Invalid comparison range.');
-    }
-
-    return { start, end };
-  }
-
   if (!Array.isArray(mapping?.innerChanges) || !mapping.innerChanges.length) {
     throw new Error('The comparison does not contain a stageable selection.');
   }
@@ -79,8 +88,9 @@ exports.register = (context) => {
 
     try {
       const data = JSON.parse(input.original.query);
-      // Leave the ordinary index/working-tree comparison to VS Code's own controls.
-      if (!data.ref || ['~', 'HEAD'].includes(data.ref)) {
+      // VS Code contributes native staging buttons only for its '~' index URI.
+      // Explicit HEAD, commit refs and the older empty index ref need our controls.
+      if (typeof data.ref !== 'string' || data.ref === '~') {
         return;
       }
 
@@ -134,25 +144,25 @@ exports.register = (context) => {
       if (desired !== nativeContext.originalWithModifiedChanges) {
         throw new Error('The block or selection has changed. Try staging again.');
       }
-      const [patch, state] = await Promise.all([
-        diffText(original, desired, 0, gitPath()),
-        indexState(document.uri, gitPath()),
-      ]);
+      const state = await indexState(document.uri, gitPath());
+      const ranges = nativeContext.mapping.innerChanges.map((change) => {
+        const selected = stagingRange(working, change.modifiedRange);
+        const before = stagingRange(original, change.originalRange);
+        return { ...selected, originalText: original.slice(before.start, before.end) };
+      });
+      const content = state && await stageWorkingRanges(state.index, working, ranges, gitPath());
 
       if (!unchanged()) {
         throw new Error('The file has changed. Try staging again.');
       }
-      const content =
-        state && stageChanges(original, desired, state.head, state.index, parseHunks(patch));
-
       if (content === undefined) {
         throw new Error(
-          'This block or selection cannot be staged unambiguously against HEAD and the staging area. Use Source Control to stage the changes.',
+          'This file cannot be staged from this comparison. Staging requires an ordinary tracked UTF-8 file with LF line endings and no Git content filters. Use Source Control to stage it.',
         );
       }
-      await stageHunk(state, content, gitPath(), unchanged);
+      if (content !== state.index) await stageHunk(state, content, gitPath(), unchanged);
     } catch (error) {
-      report(vscode, error, 'Cannot stage changes');
+      void vscode.window.showErrorMessage(`Cannot stage changes: ${error.message}`);
     }
   }
 
