@@ -26,6 +26,12 @@ class TabInputTextDiff {
   }
 }
 
+class TabInputTextMultiDiff {
+  constructor(textDiffs) {
+    this.textDiffs = textDiffs;
+  }
+}
+
 class Range {
   constructor(start, end) {
     Object.assign(this, { start, end });
@@ -65,10 +71,11 @@ function harness(sidebarVisible = false, autoHideSidebar = true, settled = async
     },
   };
 
-  function activate(input, originalSide = false) {
+  function activate(input, originalSide = false, entry = 0) {
+    const diff = input.textDiffs?.[entry] || input;
     window.tabGroups.activeTabGroup.activeTab = { input };
     window.activeTextEditor = {
-      document: { uri: input.uri || (originalSide ? input.original : input.modified) },
+      document: { uri: input.uri || (originalSide ? diff.original : diff.modified) },
       selection: { active: { line: 12, character: 0 } },
       viewColumn: 2,
       revealRange(selection) {
@@ -82,6 +89,7 @@ function harness(sidebarVisible = false, autoHideSidebar = true, settled = async
     workspace: { getConfiguration: () => ({ get: () => autoHideSidebar }) },
     window,
     TabInputTextDiff,
+    TabInputTextMultiDiff,
     Range,
     TextEditorRevealType: { InCenter: 0 },
     commands: {
@@ -213,6 +221,51 @@ test('the original pane and renamed files use the modified revision’s working 
   h.activate(new TabInputTextDiff(v1, v2), true);
   await h.toggle();
   assert.equal(h.input().original, v1);
+  assert.equal(h.input().modified.toString(), file('new').toString());
+});
+
+for (const originalSide of [false, true]) {
+  test(`a commit overview uses the selected file's parent from the ${originalSide ? 'original' : 'modified'} pane`, async () => {
+    const h = harness(true);
+    const parent = revision('parent', 'old');
+    const commit = revision('commit', 'new');
+    const selected = new TabInputTextDiff(parent, commit);
+    const unrelated = new TabInputTextDiff(revision('other-parent'), revision('other-commit'));
+    h.activate(new TabInputTextMultiDiff([unrelated, selected]), originalSide, 1);
+    const selection = h.window.activeTextEditor.selection;
+
+    await h.toggle();
+    assert.equal(h.input().original, parent);
+    assert.equal(h.input().modified.toString(), file('new').toString());
+    assert.equal(h.window.activeTextEditor.selection, selection);
+    assert.equal(h.window.activeTextEditor.revealed.start, selection.active);
+    assert.equal(h.sidebarVisible(), true, 'an overview must retain the Source Control layout');
+    assert.equal(h.calls.some(([id]) => id === 'workbench.action.closeSidebar'), false);
+
+    await h.toggle();
+    assert.equal(h.input().uri.toString(), file('new').toString());
+    await h.toggle();
+    assert.equal(h.input().original, parent);
+    assert.equal(h.input().modified.toString(), file('new').toString());
+  });
+}
+
+test('opening a standalone file from an overview compares the displayed commit with the working tree', async () => {
+  const h = harness();
+  const commit = revision('commit');
+  h.activate(new TabInputTextMultiDiff([new TabInputTextDiff(revision('parent'), commit)]));
+  h.activate({ uri: commit });
+  await h.toggle();
+  assert.equal(h.input().original, commit);
+});
+
+test('an overview never borrows a different file’s parent when the active revision has no pair', async () => {
+  const h = harness();
+  const commit = revision('unpaired', 'new');
+  h.activate(new TabInputTextMultiDiff([new TabInputTextDiff(revision('parent'), revision('commit'))]));
+  h.window.activeTextEditor.document.uri = commit;
+  await h.toggle();
+  assert.equal(h.input().original, commit);
   assert.equal(h.input().modified.toString(), file('new').toString());
 });
 

@@ -10,17 +10,27 @@ exports.register = (context, sidebar, snapshots, blame) => {
   let pending = Promise.resolve();
   let lookup;
   const workingUri = (uri) => gitWorkingUri(uri) || blame.workingUri?.(uri);
+  const isMultiDiff = (input) =>
+    vscode.TabInputTextMultiDiff && input instanceof vscode.TabInputTextMultiDiff;
+  const isDiff = (input) => input instanceof vscode.TabInputTextDiff || isMultiDiff(input);
+
+  function focusedDiff(input, editor = vscode.window.activeTextEditor) {
+    if (input instanceof vscode.TabInputTextDiff) return input;
+    if (!isMultiDiff(input)) return;
+    const uri = editor?.document.uri.toString();
+    // Match either pane of the selected file, including its old path after a rename.
+    return input.textDiffs.find((diff) =>
+      [diff.original, diff.modified].some((side) => side.toString() === uri),
+    );
+  }
 
   function resetOnFileChange() {
     lookup?.abort();
-    if (
-      !transitioning &&
-      !(vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff)
-    ) {
+    const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+    if (!transitioning && !isDiff(input)) {
       void sidebar.release('diff');
     }
-    const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
-    const uri = input instanceof vscode.TabInputTextDiff ? input.modified : input?.uri;
+    const uri = focusedDiff(input)?.modified || input?.uri;
 
     if (uri && workingUri(uri)?.toString() !== comparison?.working.toString()) {
       comparison = undefined;
@@ -47,19 +57,20 @@ exports.register = (context, sidebar, snapshots, blame) => {
 
     const selection = editor.selection;
     const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+    const diff = focusedDiff(input, editor);
     // Supply the selection while opening: a later reveal can be overwritten by
     // the diff's initial layout or a previously saved viewport.
     const options = { viewColumn: editor.viewColumn, preview: true, selection };
 
-    if (input instanceof vscode.TabInputTextDiff) {
-      const working = workingUri(input.modified);
+    if (diff) {
+      const working = workingUri(diff.modified);
 
       if (!working) {
         return;
       }
-      const next = { original: input.original, working };
+      const next = { original: diff.original, working };
 
-      if (input.modified.scheme !== 'file') {
+      if (diff.modified.scheme !== 'file') {
         // Keep the left-hand revision and compare it with the editable working file.
         await vscode.commands.executeCommand(
           'vscode.diff',
@@ -123,7 +134,7 @@ exports.register = (context, sidebar, snapshots, blame) => {
         const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
         // A diff opened from Source Control has not hidden the sidebar. Leaving
         // that diff must preserve its layout without hiding and reopening it.
-        const layout = !(input instanceof vscode.TabInputTextDiff)
+        const layout = !isDiff(input)
           ? sidebar.acquire('diff', sidebarVisible)
           : Promise.resolve();
 
@@ -131,12 +142,7 @@ exports.register = (context, sidebar, snapshots, blame) => {
       } finally {
         try {
           transitioning = false;
-          if (
-            !(
-              vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof
-              vscode.TabInputTextDiff
-            )
-          ) {
+          if (!isDiff(vscode.window.tabGroups.activeTabGroup.activeTab?.input)) {
             await sidebar.release('diff');
           }
           await blame.settled({ navigation: false });

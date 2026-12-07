@@ -10,7 +10,8 @@
     "onStartupFinished"
   ],
   "enabledApiProposals": [
-    "contribDiffEditorGutterToolBarMenus"
+    "contribDiffEditorGutterToolBarMenus",
+    "tabInputMultiDiff"
   ],
   "scripts": {
     "test": "node --test \"test/unit/**/*.test.js\" \"test/integration/**/*.test.js\"",
