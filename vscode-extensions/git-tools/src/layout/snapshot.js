@@ -155,6 +155,7 @@ exports.debuggingPort = debuggingPort;
 exports.create = (vscode, context) => {
   const nonce = randomUUID().replaceAll('-', '');
   const key = `gitToolsSnapshot_${nonce}`;
+  const guttersKey = `gitToolsGutters_${nonce}`;
   let marker;
   let connection;
   let connecting;
@@ -163,6 +164,9 @@ exports.create = (vscode, context) => {
   let warned = false;
   let retryAfter = 0;
   let held;
+  let gutters;
+  let guttersFailed = false;
+  let documentsSignature;
 
   function unavailable(error) {
     retryAfter = error.code === 'SNAPSHOTS_NOT_CONFIGURED' ? Infinity : Date.now() + 30000;
@@ -329,6 +333,24 @@ exports.create = (vscode, context) => {
   }
 
   return {
+    async setBlameDocuments(documents) {
+      if (disposed || guttersFailed || Date.now() < retryAfter) return false;
+      try {
+        const client = await renderer();
+        gutters ||= require('./editor-service').install(client, vscode, guttersKey);
+        await gutters;
+        const signature = JSON.stringify(documents);
+        if (signature !== documentsSignature) {
+          await evaluate(client, `globalThis[${JSON.stringify(guttersKey)}].setDocuments(${signature})`);
+          documentsSignature = signature;
+        }
+        return true;
+      } catch (error) {
+        guttersFailed = true;
+        console.error('Per-editor blame gutters are inactive:', error);
+        return false;
+      }
+    },
     async prepare() {
       if (disposed || Date.now() < retryAfter) {
         return;
@@ -380,6 +402,7 @@ exports.create = (vscode, context) => {
 
       try {
         if (connection && !connection.closed) {
+          await evaluate(connection, `globalThis[${JSON.stringify(guttersKey)}]?.dispose()`);
           await evaluate(connection, `globalThis[${JSON.stringify(key)}]?.dispose()`, world);
         }
       } catch {

@@ -1,7 +1,8 @@
 const { COLUMN_WIDTH } = require('./formatting');
 
-exports.create = (vscode, context, sidebar, activeState) => {
-  // Reserve actual gutter space so every visual row starts at the code margin.
+exports.create = (vscode, context, sidebar, activeState, snapshots) => {
+  // Prefer native editor options. Keep the global setting as a fallback when
+  // the local renderer connection is unavailable.
   const gutter = () => vscode.workspace.getConfiguration('editor');
   const annotationWidth = COLUMN_WIDTH + 1; // Leave one cell between the bar and text.
   const gutterWidth = `${annotationWidth + 2}ch`; // Retain room for native gutter controls.
@@ -9,6 +10,7 @@ exports.create = (vscode, context, sidebar, activeState) => {
   let savedWidth;
   let gutterActive = false;
   let gutterPending = Promise.resolve();
+  let native = false;
   const saveRecovery = (value) => context.globalState?.update(recoveryKey, value);
   const interrupted = context.globalState?.get(recoveryKey);
 
@@ -33,7 +35,11 @@ exports.create = (vscode, context, sidebar, activeState) => {
         }
         return;
       }
-      if (enabled) {
+      if (native) {
+        await (enabled
+          ? sidebar.acquire('blame', !!activeState()?.restoreSidebar)
+          : sidebar.release('blame'));
+      } else if (enabled) {
         savedWidth = gutter().inspect('lineDecorationsWidth').globalValue;
         await saveRecovery({ value: savedWidth });
         await Promise.all([
@@ -59,5 +65,19 @@ exports.create = (vscode, context, sidebar, activeState) => {
     return operation;
   }
 
-  return { setEnabled: setGutter, settled: () => gutterPending, isActive: () => gutterActive };
+  return {
+    async prepare(documents) {
+      await gutterPending;
+      if (!documents.length && !native) return;
+      if (snapshots?.setBlameDocuments) {
+        native = await snapshots.setBlameDocuments(
+          documents.map((document) => ({ ...document, width: gutterWidth })),
+        );
+      }
+    },
+    isNative: () => native,
+    setEnabled: setGutter,
+    settled: () => gutterPending,
+    isActive: () => gutterActive,
+  };
 };

@@ -33,6 +33,12 @@ exports.create = (vscode, formatting = require('./formatting')) => {
     }
     editor.setDecorations(prepared.layout, prepared.ranges);
     prepared.groups.forEach((entries, decoration) => editor.setDecorations(decoration, entries));
+    // Publish replacement labels before retiring the previous generation.
+    for (const decoration of prepared.retired) {
+      decoration.dispose();
+      decorations.delete(decoration);
+    }
+    prepared.retired.length = 0;
     applied.set(editor, prepared);
   }
 
@@ -270,24 +276,25 @@ exports.create = (vscode, formatting = require('./formatting')) => {
       groups.set(decoration, empty);
     }
 
+    const retired = state.prepared?.retired || [];
     for (const [svg, decoration] of state.decorations) {
       if (groups.get(decoration)?.length) {
         continue;
       }
-      decoration.dispose();
-      decorations.delete(decoration);
+      retired.push(decoration);
       state.decorations.delete(svg);
       groups.delete(decoration);
     }
 
-    state.prepared = { lines: state.lines, signature, layout: layout.decoration, ranges, groups };
+    state.prepared = { lines: state.lines, signature, layout: layout.decoration, ranges, groups, retired };
     if (apply) {
       applyPaint(editor, state.prepared);
     }
   }
 
   function disposeState(state) {
-    for (const decoration of state.decorations?.values() || []) {
+    const retained = [...(state.decorations?.values() || []), ...(state.prepared?.retired || [])];
+    for (const decoration of retained) {
       decoration.dispose();
       decorations.delete(decoration);
     }

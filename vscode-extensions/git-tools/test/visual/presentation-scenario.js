@@ -1,0 +1,42 @@
+const vscode = require('vscode');
+const assert = require('node:assert/strict');
+const { createSignals, pause } = require('./support/signals');
+
+exports.run = async () => {
+  const root = process.env.BLAME_LAYOUT_CHECK_DIR;
+  const signals = createSignals(root);
+  const context = await vscode.extensions.getExtension('tlmorgan24.blame-layout-check').activate();
+  const controller = require('../../src/extension').activate(context);
+  const config = vscode.workspace.getConfiguration('editor');
+  const normalWidth = config.inspect('lineDecorationsWidth').globalValue;
+  await config.update('cursorBlinking', 'solid', true);
+  await config.update('wordWrap', 'on', true);
+  await vscode.commands.executeCommand('workbench.action.closeSidebar');
+  await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
+  let editor = await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/file.js'), { preview: false });
+  await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/other.js'), { preview: false });
+  editor = await vscode.window.showTextDocument(editor.document);
+  for (const autoHide of [true, false]) {
+    await vscode.workspace.getConfiguration('gitTools').update('autoHideSidebar', autoHide, true);
+    await vscode.commands.executeCommand('gitTools.toggleBlame');
+    assert.equal(vscode.workspace.getConfiguration('editor').inspect('lineDecorationsWidth').globalValue, normalWidth, 'native blame must not rewrite the global gutter setting');
+    await pause(500);
+    await editor.edit(edit => edit.insert(new vscode.Position(2, 0), '  // Save regression\n'));
+    await pause(700);
+    for (const phase of ['edit', 'save', 'away', 'back']) {
+      const name = `${autoHide}-${phase}`;
+      signals.send(name + '-ready');
+      await signals.wait(name + '-start');
+      if (phase === 'edit') await editor.edit(edit => edit.replace(new vscode.Range(0, 0, 0, editor.document.lineAt(0).text.length), `function renamedExample${autoHide}() {`));
+      if (phase === 'save') await editor.document.save();
+      if (phase === 'away') await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/other.js'));
+      if (phase === 'back') editor = await vscode.window.showTextDocument(editor.document);
+      await pause(1000);
+      await controller.settled();
+      signals.send(name + '-done');
+      await signals.wait(name + '-inspected');
+    }
+    await vscode.commands.executeCommand('gitTools.toggleBlame');
+  }
+  signals.send('finished');
+};

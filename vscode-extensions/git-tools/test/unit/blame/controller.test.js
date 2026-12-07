@@ -441,6 +441,47 @@ test('rapid edits coalesce into one Git refresh and disabling cancels pending wo
   assert.equal(count, 2);
 });
 
+test('saving without content changes neither clears annotations nor repeats Git attribution', async () => {
+  let loads = 0;
+  const h = harness(false, async () => {
+    loads++;
+    return attribution('Saved');
+  });
+  await h.enable();
+  const rendered = h.rendered.length;
+  h.events.change({ document: h.source.document, contentChanges: [] });
+  await pause(200);
+  assert.equal(loads, 1);
+  assert.equal(h.rendered.length, rendered);
+  h.dispose();
+});
+
+test('pending attribution retains existing labels and publishes replacements before disposing them', async () => {
+  let finish;
+  let loads = 0;
+  const h = harness(false, () => ++loads === 1 ? attribution('Before') : new Promise(resolve => { finish = resolve; }));
+  await h.enable();
+  const previous = [...h.types.filter(type => type.gutterIconPath)];
+  const rendered = h.rendered.length;
+  h.source.document.version++;
+  h.events.change({ document: h.source.document, contentChanges: [{}] });
+  await pause(200);
+  assert.equal(h.rendered.length, rendered, 'the pending lookup must retain the previous decorations');
+  assert.ok(previous.every(type => !h.disposedTypes.has(type)));
+  const render = h.source.setDecorations;
+  h.source.setDecorations = function (type, entries) {
+    assert.ok(previous.every(type => !h.disposedTypes.has(type)), 'old labels must survive until all replacement decorations are published');
+    return render.call(this, type, entries);
+  };
+  finish(attribution('After'));
+  await new Promise(resolve => setImmediate(resolve));
+  await h.controller.settled();
+  assert.ok(h.rendered.length > rendered);
+  assert.ok(h.rendered.slice(rendered).every(entries => entries.length), 'replacement must not clear the gutter');
+  assert.ok(previous.some(type => h.disposedTypes.has(type)));
+  h.dispose();
+});
+
 test('closing an unrelated document during activation leaves the blame gutter enabled', async () => {
   const h = harness();
   const enabling = h.enable();

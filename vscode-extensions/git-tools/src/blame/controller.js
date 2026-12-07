@@ -18,7 +18,7 @@ exports.register = (
   let preloadTimer;
   let disposed = false;
   const annotations = require('./annotations').create(vscode);
-  const gutter = require('./gutter').create(vscode, context, sidebar, () => activeState());
+  const gutter = require('./gutter').create(vscode, context, sidebar, () => activeState(), snapshots);
   const paint = (...args) => annotations.paint(...args);
   const clearPaint = (...args) => annotations.clear(...args);
   const key = (document) => document.uri.toString();
@@ -46,6 +46,17 @@ exports.register = (
         if (disposed) {
           return;
         }
+        await gutter.prepare(
+          [...states]
+            .filter(([, state]) => state.prepared)
+            .map(([uri, state]) => ({
+              uri,
+              keys: [
+                state.prepared.layout.key,
+                ...[...state.prepared.groups.keys()].map((type) => type.key),
+              ],
+            })),
+        );
         clearAnnotations?.();
         const context =
           enabled === presentationEnabled
@@ -62,7 +73,7 @@ exports.register = (
           if (!state?.lines) {
             continue;
           }
-          if (enabled) {
+          if (enabled || gutter.isNative()) {
             paint(editor, state);
           } else {
             clearPaint(editor, state);
@@ -311,6 +322,9 @@ exports.register = (
       }
     }),
     vscode.workspace.onDidChangeTextDocument((event) => {
+      // Saving changes dirty state without changing attribution. Keep the current
+      // decorations while actual edits are attributed in the background as well.
+      if (event.contentChanges?.length === 0) return;
       const state = retainedState(event.document);
 
       if (!state) {
@@ -321,11 +335,6 @@ exports.register = (
       }
       state.lookup?.abort();
       state.prepared = undefined;
-      if (states.has(key(event.document))) {
-        vscode.window.visibleTextEditors
-          .filter((e) => e.document === event.document)
-          .forEach((e) => clearPaint(e, state));
-      }
       clearTimeout(state.timer);
       if (
         states.has(key(event.document)) ||
