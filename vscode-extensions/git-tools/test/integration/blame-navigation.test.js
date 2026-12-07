@@ -172,7 +172,12 @@ async function harness(t, r, buffer, { holdWarnings = false, watchHead = false, 
       activeTextEditor: editor,
       visibleTextEditors: [editor],
       activeColorTheme: { kind: 2 },
-      tabGroups: { activeTabGroup: { activeTab: { input: { uri } } } },
+      tabGroups: {
+        activeTabGroup: { viewColumn: 1, activeTab: { input: { uri } } },
+        get all() { return [this.activeTabGroup]; },
+        onDidChangeTabs: event('tabs'),
+        onDidChangeTabGroups: event('groups'),
+      },
       createTextEditorDecorationType(options) {
         types.push(options);
         return { dispose() {} };

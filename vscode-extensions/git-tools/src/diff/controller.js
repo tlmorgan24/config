@@ -2,32 +2,14 @@ const vscode = require('vscode');
 const { report } = require('../history/operations');
 const { withGitContext } = require('../git/commands');
 const { createController } = require('../history/operations');
+const { workingUri: gitWorkingUri } = require('../git/uris');
 
 exports.register = (context, sidebar, snapshots, blame) => {
   let transitioning = false;
   let comparison;
   let pending = Promise.resolve();
   let lookup;
-
-  function workingUri(uri) {
-    if (uri.scheme === 'file') {
-      return uri;
-    }
-    if (uri.scheme !== 'git') {
-      return;
-    }
-
-    try {
-      // Git URIs can have a display suffix; the query holds the actual path.
-      const { path } = JSON.parse(uri.query);
-
-      if (typeof path === 'string' && path.startsWith('/')) {
-        return uri.with({ scheme: 'file', path, query: '', fragment: '' });
-      }
-    } catch {
-      // An unfamiliar URI must not open an unrelated working file.
-    }
-  }
+  const workingUri = (uri) => gitWorkingUri(uri) || blame.workingUri?.(uri);
 
   function resetOnFileChange() {
     lookup?.abort();
@@ -75,7 +57,7 @@ exports.register = (context, sidebar, snapshots, blame) => {
       }
       const next = { original: input.original, working };
 
-      if (input.modified.scheme === 'git') {
+      if (input.modified.scheme !== 'file') {
         // Keep the left-hand revision and compare it with the editable working file.
         await vscode.commands.executeCommand(
           'vscode.diff',
@@ -88,7 +70,7 @@ exports.register = (context, sidebar, snapshots, blame) => {
         await vscode.window.showTextDocument(working, options);
       }
       comparison = next;
-    } else if (editor.document.uri.scheme === 'git') {
+    } else if (['git', 'blame-revision'].includes(editor.document.uri.scheme)) {
       const original = editor.document.uri;
       const working = workingUri(original);
 

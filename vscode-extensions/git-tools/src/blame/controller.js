@@ -3,6 +3,7 @@ const { blame, revisionPair } = require('../git/blame');
 const { BlockHistoryStore } = require('../history/block-history-store');
 const { withGitContext } = require('../git/commands');
 const { report, createController } = require('../history/operations');
+const { workingUri } = require('../git/uris');
 
 exports.register = (
   context,
@@ -19,12 +20,24 @@ exports.register = (
   let disposed = false;
   const annotations = require('./annotations').create(vscode);
   const gutter = require('./gutter').create(vscode, context, sidebar, () => activeState(), snapshots);
-  const paint = (...args) => annotations.paint(...args);
+  const paint = (editor, state, apply = true) =>
+    annotations.paint(editor, state, apply && !isDiffEditor(editor));
   const clearPaint = (...args) => annotations.clear(...args);
   const key = (document) => document.uri.toString();
+  const visibleTabs = () => vscode.window.tabGroups.all.map((group) => group.activeTab);
+  const isDiffEditor = (editor) => vscode.window.tabGroups.all.some((group) => {
+    const input = group.activeTab?.input;
+    return (
+      input instanceof vscode.TabInputTextDiff &&
+      (editor.viewColumn === undefined || editor.viewColumn === group.viewColumn) &&
+      [input.original, input.modified].some((uri) => uri.toString() === key(editor.document))
+    );
+  });
   const activeState = () => {
     const editor = vscode.window.activeTextEditor;
-    const state = editor && states.get(key(editor.document));
+    const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+    const state = editor && !(input instanceof vscode.TabInputTextDiff)
+      ? states.get(key(editor.document)) : undefined;
 
     return state?.lines ? state : undefined;
   };
@@ -71,12 +84,16 @@ exports.register = (
                 });
 
         for (const editor of vscode.window.visibleTextEditors) {
-          const state = states.get(key(editor.document));
+          const state = retainedState(editor.document);
 
           if (!state?.lines) {
             continue;
           }
-          if (enabled || gutter.isNative()) {
+          if (
+            states.has(key(editor.document)) &&
+            !isDiffEditor(editor) &&
+            (enabled || gutter.isNative())
+          ) {
             paint(editor, state);
           } else {
             clearPaint(editor, state);
@@ -108,6 +125,26 @@ exports.register = (
   });
 
   const retainedState = (document) => states.get(key(document)) || cache.get(key(document));
+
+  function syncDiffs() {
+    const tabs = visibleTabs();
+    revisionDiff.syncTabs(tabs);
+    for (const tab of tabs) {
+      const input = tab?.input;
+      if (!(input instanceof vscode.TabInputTextDiff) || revisionDiff.owns(tab)) continue;
+      for (const uri of [input.original, input.modified]) {
+        const working = workingUri(uri) || revisionDiff.workingUri(uri);
+        const state = working && states.get(working.toString());
+        if (state) void clear(state.document);
+      }
+    }
+  }
+
+  function editorsChanged() {
+    syncDiffs();
+    void syncPresentation();
+    schedulePreload();
+  }
 
   function disposeState(state) {
     state.lookup?.abort();
@@ -142,6 +179,7 @@ exports.register = (
     clearTimeout(state.timer);
     state.timer = undefined;
     states.delete(key(document));
+    revisionDiff.forget(document);
     retain(document, state);
 
     return syncPresentation(() => {
@@ -251,7 +289,7 @@ exports.register = (
     clearTimeout(preloadTimer);
     const editor = vscode.window.activeTextEditor;
 
-    if (disposed || !editor || editor.document.uri.scheme !== 'file') {
+    if (disposed || !editor || editor.document.uri.scheme !== 'file' || isDiffEditor(editor)) {
       return;
     }
     // Wait for tab switching to settle before doing background Git and SVG work.
@@ -310,9 +348,10 @@ exports.register = (
       for (const [uri, state] of [...states, ...cache]) {
         if (!active || uri !== key(active)) state.lookup?.abort();
       }
-      void syncPresentation();
-      schedulePreload();
+      editorsChanged();
     }),
+    vscode.window.tabGroups.onDidChangeTabs(editorsChanged),
+    vscode.window.tabGroups.onDidChangeTabGroups(editorsChanged),
     vscode.window.onDidChangeActiveColorTheme(() => {
       if (activeState()) {
         for (const editor of vscode.window.visibleTextEditors) {
@@ -372,7 +411,7 @@ exports.register = (
       cache.delete(key(document));
     }),
     vscode.window.onDidChangeVisibleTextEditors((editors) => {
-      void syncPresentation();
+      editorsChanged();
       editors.forEach((editor) => {
         const state = states.get(key(editor.document));
 
@@ -386,11 +425,12 @@ exports.register = (
   async function queueToggle(sidebarVisible) {
     const editor = vscode.window.activeTextEditor;
 
-    if (!editor || editor.document.uri.scheme !== 'file') return;
+    if (!editor || editor.document.uri.scheme !== 'file' || isDiffEditor(editor)) return;
     clearTimeout(preloadTimer);
     if (states.has(key(editor.document))) return clear(editor.document);
     const state = cache.get(key(editor.document)) || {};
 
+    state.document = editor.document;
     state.restoreSidebar = sidebarVisible;
     cache.delete(key(editor.document));
     states.set(key(editor.document), state);
@@ -447,6 +487,10 @@ exports.register = (
         navigation ? blockNavigation.settled() : undefined,
         sidebar.settled(),
       ]),
-    toggleDiff: (editor) => revisionDiff.toggle(editor),
+    toggleDiff: (editor) => {
+      syncDiffs();
+      return revisionDiff.toggle(editor);
+    },
+    workingUri: (uri) => revisionDiff.workingUri(uri),
   };
 };

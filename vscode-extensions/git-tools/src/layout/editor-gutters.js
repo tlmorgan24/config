@@ -10,6 +10,7 @@ function installEditorGutters(key, service, environment = globalThis, getLayout)
   let sidebarEditor;
   let sidebarDocument;
   const uri = (editor) => editor.getModel()?.uri.toString();
+  const isDiff = (editor) => !!editor.getRawOptions().inDiffEditor;
 
   function syncSidebar() {
     // Resolve the layout service only for the opt-in path. Keep sidebar changes
@@ -52,7 +53,7 @@ function installEditorGutters(key, service, environment = globalThis, getLayout)
       if (Object.hasOwn(options, 'lineDecorationsWidth')) {
         state.width = options.lineDecorationsWidth;
       }
-      const blame = documents.get(uri(editor));
+      const blame = !isDiff(editor) && documents.get(uri(editor));
       return original.updateOptions.call(
         this,
         blame ? { ...options, lineDecorationsWidth: blame.width } : options,
@@ -66,6 +67,12 @@ function installEditorGutters(key, service, environment = globalThis, getLayout)
         const decorationKey = documents.get(document)?.keys.find(
           (key) => type === key || type.endsWith('-' + key),
         );
+        // Diff panes share file models with ordinary editors, but must never
+        // receive or replay their blame layout and annotations.
+        if (decorationKey && isDiff(editor)) {
+          args[name === 'setDecorationsByType' ? 2 : 1] = [];
+          return original[name].apply(this, args);
+        }
         if (!replaying && decorationKey) {
           let entries = cached.get(document);
           if (!entries) {
@@ -87,7 +94,7 @@ function installEditorGutters(key, service, environment = globalThis, getLayout)
   function apply(editor) {
     const state = editors.get(editor);
     const document = uri(editor);
-    const blame = documents.get(document);
+    const blame = !isDiff(editor) && documents.get(document);
     state.original.updateOptions.call(editor, {
       lineDecorationsWidth: blame ? blame.width : state.width,
     });

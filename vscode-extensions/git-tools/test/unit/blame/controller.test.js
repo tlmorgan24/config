@@ -29,9 +29,19 @@ function harness(
   const commands = new Map();
   const calls = [];
   const disposable = { dispose() {} };
+  const subscribe = (name, handler) => {
+    const previous = events[name];
+    events[name] = (...args) => {
+      previous?.(...args);
+      handler(...args);
+    };
+    return disposable;
+  };
   const uri = (value) => ({
-    scheme: value.startsWith('file:') ? 'file' : 'blame-revision',
+    scheme: value.split(':')[0],
     fsPath: '/repo/file.js',
+    query: value.startsWith('git:') ? JSON.stringify({ path: '/repo/file.js', ref: value.slice(4) }) : '',
+    with: ({ scheme, path }) => uri(`${scheme}:${path}`),
     toString: () => value,
   });
 
@@ -58,7 +68,10 @@ function harness(
     setDecorations(type, entries) {
       assert.ok(!type.disposed, 'disposed decorations must never be reapplied');
       rendered.push(entries);
-      visualChanges.push({ frozen, entries });
+      visualChanges.push({
+        frozen, entries,
+        diff: window.tabGroups.activeTabGroup.activeTab?.input instanceof TabInputTextDiff,
+      });
     },
     revealRange() {
       throw new Error('Returning must preserve native view state without revealing a range');
@@ -68,7 +81,12 @@ function harness(
     activeTextEditor: source,
     visibleTextEditors: [source],
     activeColorTheme: { kind: 2 },
-    tabGroups: { activeTabGroup: { activeTab: { input: { uri: source.document.uri } } } },
+    tabGroups: {
+      activeTabGroup: { viewColumn: 2, activeTab: { input: { uri: source.document.uri } } },
+      get all() { return [this.activeTabGroup]; },
+      onDidChangeTabs: (handler) => subscribe('tabs', handler),
+      onDidChangeTabGroups: (handler) => subscribe('groups', handler),
+    },
     createTextEditorDecorationType: (options) => {
       types.push(options);
       return {
@@ -82,10 +100,7 @@ function harness(
       events.visible = handler;
       return disposable;
     },
-    onDidChangeActiveTextEditor: (handler) => {
-      events.active = handler;
-      return disposable;
-    },
+    onDidChangeActiveTextEditor: (handler) => subscribe('active', handler),
     onDidChangeActiveColorTheme: (handler) => {
       events.theme = handler;
       return disposable;
@@ -94,11 +109,15 @@ function harness(
       throw new Error(message);
     },
     async showTextDocument(target, options) {
-      assert.equal(target, source.document.uri);
+      assert.equal(target.toString(), source.document.uri.toString());
       assert.equal(options.viewColumn, 2);
       assert.ok(!('selection' in options));
       window.activeTextEditor = source;
-      window.tabGroups.activeTabGroup.activeTab.input = { uri: target };
+      window.visibleTextEditors = [source];
+      window.tabGroups.activeTabGroup.activeTab = { input: { uri: target } };
+      events.active();
+      events.visible(window.visibleTextEditors);
+      events.tabs();
 
       return source;
     },
@@ -126,6 +145,7 @@ function harness(
     window,
     Range,
     TabInputTextDiff,
+    TextEditorRevealType: { InCenter: 0 },
     ConfigurationTarget: { Global: 1 },
     ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
     Uri: { parse: uri, from: ({ scheme, path }) => uri(`${scheme}:${path}`) },
@@ -152,7 +172,10 @@ function harness(
           },
         };
       },
-      registerTextDocumentContentProvider: () => disposable,
+      registerTextDocumentContentProvider: (scheme, provider) => {
+        events.content = provider.provideTextDocumentContent;
+        return disposable;
+      },
       onDidChangeTextDocument: (handler) => {
         events.change = handler;
         return disposable;
@@ -196,8 +219,7 @@ function harness(
         const original = name === 'vscode.diff' ? args[0] : uri('git:HEAD');
         const modified = name === 'vscode.diff' ? args[1] : source.document.uri;
 
-        window.tabGroups.activeTabGroup.activeTab.input = new TabInputTextDiff(original, modified);
-        window.activeTextEditor = { document: { uri: modified }, viewColumn: 2 };
+        activateDiff(original, modified);
       },
     },
   };
@@ -276,6 +298,29 @@ function harness(
     sandbox,
   );
   const controller = sandbox.exports.register({ subscriptions });
+  const diffSandbox = { ...sandbox, exports: {} };
+  vm.runInNewContext(
+    fs.readFileSync(path.join(__dirname, '../../../src/diff/controller.js'), 'utf8'),
+    diffSandbox,
+  );
+  const diff = diffSandbox.exports.register(
+    { subscriptions },
+    { enabled: () => false, acquire: async () => {}, release: async () => {} },
+    {},
+    controller,
+  );
+
+  function activateDiff(original, modified, event = 'active') {
+    const editor = modified.scheme === 'file'
+      ? { ...source, document: modified.toString() === source.document.uri.toString()
+        ? source.document : { ...source.document, uri: modified } }
+      : { document: { uri: modified }, viewColumn: 2, selection: source.selection };
+    window.tabGroups.activeTabGroup.activeTab = { input: new TabInputTextDiff(original, modified) };
+    window.activeTextEditor = editor;
+    window.visibleTextEditors = [editor];
+    if (event) events[event](window.visibleTextEditors);
+    return editor;
+  }
 
   return {
     source,
@@ -288,6 +333,10 @@ function harness(
     types,
     disposedTypes,
     controller,
+    uri,
+    activateDiff,
+    normalToggle: () => commands.get('gitTools.toggleDiff')(),
+    diff,
     frozen: () => frozen,
     captures: () => captures,
     formats: () => formats,
@@ -367,6 +416,161 @@ for (const uncommitted of [false, true]) {
     assert.equal(h.calls.filter((name) => name === 'workbench.action.keepEditor').length, 10);
   });
 }
+
+for (const uncommitted of [false, true]) {
+  test(`Cmd+D preserves blame only for its own ${uncommitted ? 'working tree' : 'commit'} diff`, async () => {
+    const h = harness(uncommitted);
+    await h.enable();
+
+    for (let trip = 0; trip < 3; trip++) {
+      await h.normalToggle();
+      await h.diff.settled();
+      assert.ok(h.window.tabGroups.activeTabGroup.activeTab.input.modified);
+      assert.equal(h.widths.at(-1), 12, 'the diff must release the blame layout');
+      await h.normalToggle();
+      await h.diff.settled();
+      assert.equal(h.window.activeTextEditor, h.source);
+      assert.equal(h.widths.at(-1), '43ch', 'the retained file must return to blame');
+    }
+
+    assert.ok(h.visualChanges.filter(change => change.diff).every(change => !change.entries.length));
+    h.dispose();
+  });
+}
+
+for (const event of ['active', 'visible', 'tabs', 'groups']) {
+  test(`a historical diff disables file blame on a ${event} event and Cmd+D keeps the chosen comparison`, async () => {
+    const h = harness();
+    h.source.revealRange = () => {};
+    await h.enable();
+    h.source.preview = false;
+    const original = h.uri('git:parent');
+    h.activateDiff(original, h.uri('git:commit'), event);
+    await h.controller.settled();
+    await h.normalToggle();
+    await h.diff.settled();
+    assert.equal(h.window.tabGroups.activeTabGroup.activeTab.input.original, original);
+    assert.equal(h.window.tabGroups.activeTabGroup.activeTab.input.modified.scheme, 'file');
+    assert.equal(h.widths.at(-1), 12);
+    assert.equal(await h.toggle(), false, 'a working tree diff must not start a blame comparison');
+    await h.enable();
+    assert.equal(await h.toggle(), false, 'Cmd+B inside a diff must leave blame disabled');
+    for (let trip = 0; trip < 3; trip++) {
+      await h.normalToggle();
+      assert.equal(h.window.activeTextEditor, h.source);
+      assert.equal(await h.toggle(), false, 'returning to the file must leave blame disabled');
+      await h.normalToggle();
+      assert.equal(h.window.tabGroups.activeTabGroup.activeTab.input.original, original);
+    }
+    h.events.theme();
+    await pause(200);
+    assert.ok(h.visualChanges.filter(change => change.diff).every(change => !change.entries.length));
+    assert.equal(h.calls.filter(name => name === 'workbench.action.keepEditor').length, 0);
+    h.dispose();
+  });
+}
+
+for (const reuseTab of [false, true]) {
+  test(`a ${reuseTab ? 'revisited' : 'separately opened'} diff of the same working file cannot inherit a blame return path`, async () => {
+    const h = harness(true);
+    await h.enable();
+    await h.toggle();
+    const tab = h.window.tabGroups.activeTabGroup.activeTab;
+    const { original, modified } = tab.input;
+    await h.toggle();
+    h.activateDiff(original, modified, null);
+    if (reuseTab) h.window.tabGroups.activeTabGroup.activeTab = tab;
+    h.events.tabs();
+    await h.controller.settled();
+    assert.equal(await h.toggle(), false);
+    assert.equal(h.widths.at(-1), 12);
+    h.dispose();
+  });
+}
+
+test('reopening an old commit diff uses the ordinary file/diff toggle with blame disabled', async () => {
+  const h = harness();
+  h.source.revealRange = () => {};
+  await h.enable();
+  await h.toggle();
+  const tab = h.window.tabGroups.activeTabGroup.activeTab;
+  const editor = h.window.activeTextEditor;
+  editor.revealRange = () => {};
+  await h.toggle();
+  h.window.tabGroups.activeTabGroup.activeTab = tab;
+  h.window.activeTextEditor = editor;
+  h.window.visibleTextEditors = [editor];
+  h.events.tabs();
+  await h.normalToggle();
+  assert.equal(h.window.tabGroups.activeTabGroup.activeTab.input.original, tab.input.original);
+  assert.equal(h.window.tabGroups.activeTabGroup.activeTab.input.modified.scheme, 'file');
+  h.events.close({ uri: tab.input.original });
+  h.events.close({ uri: tab.input.modified });
+  assert.equal(h.events.content(tab.input.original), 'old');
+  assert.equal(h.events.content(tab.input.modified), 'new');
+  await h.normalToggle();
+  assert.equal(h.window.activeTextEditor, h.source);
+  assert.equal(await h.toggle(), false);
+  await h.normalToggle();
+  assert.equal(h.window.tabGroups.activeTabGroup.activeTab.input.original, tab.input.original);
+  assert.ok(h.visualChanges.filter(change => change.diff).every(change => !change.entries.length));
+  h.dispose();
+});
+
+test('leaving a blame diff for another tab ends its special return path', async () => {
+  const h = harness(true);
+  await h.enable();
+  await h.toggle();
+  const tab = h.window.tabGroups.activeTabGroup.activeTab;
+  const editor = h.window.activeTextEditor;
+  const other = { uri: h.uri('file:/repo/other.js') };
+  h.window.tabGroups.activeTabGroup.activeTab = { input: other };
+  h.window.activeTextEditor = { ...h.source, document: other };
+  h.events.tabs();
+  h.window.tabGroups.activeTabGroup.activeTab = tab;
+  h.window.activeTextEditor = editor;
+  h.events.tabs();
+  await h.controller.settled();
+  assert.equal(await h.toggle(), false);
+  h.dispose();
+});
+
+for (const side of ['original', 'modified']) {
+  test(`a working file in the ${side} diff pane loses blame without affecting other files`, async () => {
+    const h = harness();
+    await h.enable();
+    const file = h.source.document.uri;
+    const other = h.uri('file:/repo/other.js');
+    h.activateDiff(side === 'original' ? other : h.uri('other:revision'), other, 'tabs');
+    await h.controller.settled();
+    h.window.activeTextEditor = h.source;
+    h.window.visibleTextEditors = [h.source];
+    h.window.tabGroups.activeTabGroup.activeTab = { input: { uri: file } };
+    h.events.tabs();
+    await h.controller.settled();
+    assert.equal(h.widths.at(-1), '43ch', 'an unrelated diff must preserve file blame');
+    h.activateDiff(side === 'original' ? file : other, side === 'modified' ? file : other, 'tabs');
+    await h.controller.settled();
+    assert.equal(await h.toggle(), false);
+    assert.equal(h.widths.at(-1), 12);
+    h.dispose();
+  });
+}
+
+test('opening an external diff during attribution prevents a late result from restoring blame', async () => {
+  let finish;
+  const h = harness(false, () => new Promise(resolve => { finish = resolve; }));
+  const enabling = h.enable();
+  await new Promise(resolve => setImmediate(resolve));
+  h.activateDiff(h.uri('git:parent'), h.source.document.uri, 'visible');
+  finish(attribution('Too late'));
+  await enabling;
+  await h.controller.settled();
+  assert.equal(await h.toggle(), false);
+  assert.equal(h.rendered.length, 0);
+  assert.equal(h.widths.length, 0);
+  h.dispose();
+});
 
 test('blame reserves the gutter, renders the age bar first and restores the width', async () => {
   const h = harness();

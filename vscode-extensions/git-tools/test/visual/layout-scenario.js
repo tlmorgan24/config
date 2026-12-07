@@ -302,6 +302,63 @@ exports.run = async () => {
   await pending;
   await controller.settled();
   signals.send('history-done');
+
+  // Follow the same file through blame, its own diff, and a Source Control diff.
+  const inspectBlameDiff = async (name) => {
+    await controller.settled();
+    await pause(150);
+    signals.send('blame-diff-' + name);
+    await signals.wait('blame-diff-' + name + '-inspected');
+  };
+  const fileUri = vscode.Uri.file(root + '/fixture/file.js');
+  const revision = (ref) => fileUri.with({
+    scheme: 'git', path: fileUri.path + '.git',
+    query: JSON.stringify({ path: fileUri.fsPath, ref }),
+  });
+  for (const autoHide of [false, true]) {
+    await vscode.workspace.getConfiguration('gitTools').update('autoHideSidebar', autoHide, true);
+    editor = await vscode.window.showTextDocument(fileUri, { preview: false });
+    editor.selection = new vscode.Selection(0, 0, 0, 0);
+    await vscode.commands.executeCommand('gitTools.toggleBlame');
+    await inspectBlameDiff(autoHide + '-blame');
+    await vscode.commands.executeCommand('gitTools.toggleDiff');
+    const blameDiff = vscode.window.tabGroups.activeTabGroup.activeTab.input;
+    await inspectBlameDiff(autoHide + '-commit');
+    await vscode.commands.executeCommand('gitTools.toggleDiff');
+    await inspectBlameDiff(autoHide + '-return');
+    await vscode.commands.executeCommand('vscode.diff', blameDiff.original, blameDiff.modified);
+    await inspectBlameDiff(autoHide + '-reopened');
+    await vscode.commands.executeCommand('gitTools.toggleDiff');
+    assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab.input.modified.scheme, 'file');
+    await inspectBlameDiff(autoHide + '-reopened-working');
+    await vscode.commands.executeCommand('gitTools.toggleDiff');
+    await inspectBlameDiff(autoHide + '-reopened-file');
+    await vscode.commands.executeCommand('gitTools.toggleDiff');
+    assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab.input.original.toString(), blameDiff.original.toString());
+    await vscode.commands.executeCommand('gitTools.toggleDiff');
+    await vscode.commands.executeCommand('gitTools.toggleBlame');
+    const original = revision('HEAD^');
+    await vscode.commands.executeCommand('vscode.diff', original, revision('HEAD'));
+    await inspectBlameDiff(autoHide + '-historical');
+    await vscode.commands.executeCommand('gitTools.toggleDiff');
+    assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab.input.original.toString(), original.toString());
+    await inspectBlameDiff(autoHide + '-working');
+    await vscode.commands.executeCommand('gitTools.toggleDiff');
+    await inspectBlameDiff(autoHide + '-file');
+    await vscode.commands.executeCommand('gitTools.toggleDiff');
+    assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab.input.original.toString(), original.toString());
+    await inspectBlameDiff(autoHide + '-last');
+    await vscode.commands.executeCommand('gitTools.toggleDiff');
+    editor = vscode.window.activeTextEditor;
+    editor.selection = new vscode.Selection(2, 0, 2, 0);
+    await vscode.commands.executeCommand('gitTools.toggleBlame');
+    await vscode.commands.executeCommand('gitTools.toggleDiff');
+    await inspectBlameDiff(autoHide + '-uncommitted');
+    await vscode.commands.executeCommand('gitTools.toggleDiff');
+    await inspectBlameDiff(autoHide + '-uncommitted-return');
+    await vscode.commands.executeCommand('gitTools.toggleBlame');
+  }
+  signals.send('blame-diff-done');
   await pause(500);
   context.subscriptions.forEach((d) => d.dispose());
 };

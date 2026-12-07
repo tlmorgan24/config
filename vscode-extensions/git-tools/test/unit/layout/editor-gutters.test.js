@@ -10,14 +10,14 @@ function harness() {
     owner[name] = handler;
     return { dispose: () => delete owner[name] };
   };
-  const editor = document => {
+  const editor = (document, inDiffEditor = false) => {
     const events = {};
     const calls = [];
     let width = 10;
     const instance = {
       document,
       getModel() { return { uri: { toString: () => this.document } }; },
-      getRawOptions: () => ({ lineDecorationsWidth: width }),
+      getRawOptions: () => ({ lineDecorationsWidth: width, inDiffEditor }),
       updateOptions(options) { if ('lineDecorationsWidth' in options) width = options.lineDecorationsWidth; },
       setDecorationsByType(...args) { calls.push(['full', ...args]); },
       setDecorationsByTypeFast(...args) { calls.push(['fast', ...args]); },
@@ -91,6 +91,35 @@ test('cached decorations return within the model-change callback, including host
   h.first.switchTo('file:a');
   assert.equal(h.first.width(), 10);
   assert.equal(h.first.calls.length, cleared, 'disabled blame must not replay cached labels');
+  h.api.dispose();
+});
+
+test('diff panes never widen the gutter or receive cached or newly published blame decorations', () => {
+  const h = harness();
+  h.api.setDocuments([{ uri: 'file:a', width: '43ch', keys: ['label', 'layout'] }]);
+  h.first.setDecorationsByType('extension', 'host-label', [{ range: 'line 1' }]);
+  h.first.setDecorationsByTypeFast('host-layout', ['whole file']);
+  const diff = h.editor('file:a', true);
+  assert.equal(diff.width(), 10);
+  assert.deepEqual(diff.calls, [], 'opening a diff must not replay the file’s cached blame');
+  diff.setDecorationsByType('extension', 'host-label', [{ range: 'line 1' }]);
+  diff.setDecorationsByTypeFast('host-layout', ['whole file']);
+  assert.deepEqual(diff.calls, [
+    ['full', 'extension', 'host-label', []],
+    ['fast', 'host-layout', []],
+  ]);
+  diff.updateOptions({ lineDecorationsWidth: 20 });
+  diff.switchTo('git:revision');
+  diff.switchTo('file:a');
+  assert.equal(diff.width(), 20);
+  assert.equal(diff.calls.length, 2, 'model changes in a diff must not replay blame either');
+  const before = h.first.calls.length;
+  h.first.switchTo('file:b');
+  h.first.switchTo('file:a');
+  assert.deepEqual(h.first.calls.slice(before), [
+    ['full', 'extension', 'host-label', [{ range: 'line 1' }]],
+    ['fast', 'host-layout', ['whole file']],
+  ], 'clearing a diff must not overwrite the ordinary editor’s cached blame');
   h.api.dispose();
 });
 

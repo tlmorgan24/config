@@ -115,6 +115,7 @@ function harness(sidebarVisible = false, autoHideSidebar = true, settled = async
     require: (id) => {
       if (id === '../history/operations') return require('../../../src/history/operations');
       if (id === '../git/commands') return require('../../../src/git/commands');
+      if (id === '../git/uris') return require('../../../src/git/uris');
       if (id === '../layout/snapshot') {
         return {
           create: () => ({

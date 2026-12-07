@@ -563,6 +563,19 @@ let ws;
   signals.send('history-empty-inspected');
   await signals.wait('history-done', 15000);
   console.log('Historical gutters, block restoration and automatic history resets on HEAD changes passed.');
+  for (const autoHide of [false, true]) {
+    for (const phase of ['blame', 'commit', 'return', 'reopened', 'reopened-working', 'reopened-file', 'historical', 'working', 'file', 'last', 'uncommitted', 'uncommitted-return']) {
+      const name = autoHide + '-' + phase;
+      await signals.wait('blame-diff-' + name, 10000);
+      const labels = await evaluate(`(() => [...document.querySelectorAll('.part.editor .monaco-editor .cgmr')]
+        .filter(icon => icon.getBoundingClientRect().width && getComputedStyle(icon).visibility === 'visible' &&
+          decodeURIComponent(getComputedStyle(icon).backgroundImage.replace(/%(?![0-9a-f]{2})/gi, '%25')).includes('<text')).length)()`);
+      assert.equal(labels > 0, ['blame', 'return', 'uncommitted-return'].includes(phase), name + ': only the retained blame editor may show labels');
+      signals.send('blame-diff-' + name + '-inspected');
+    }
+  }
+  await signals.wait('blame-diff-done', 5000);
+  console.log('Commit, uncommitted and external historical diffs hide blame; only the blame toggle restores it.');
   console.log('Live layout, file switching, blame/diff sidebar and restoration checks passed.');
   ws.close();
 })().catch((e) => {
