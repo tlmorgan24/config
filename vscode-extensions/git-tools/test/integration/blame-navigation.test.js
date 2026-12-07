@@ -156,6 +156,8 @@ async function harness(t, r, buffer, { holdWarnings = false, watchHead = false, 
     Selection,
     TabInputTextDiff: class {},
     ConfigurationTarget: { Global: 1 },
+    DecorationRangeBehavior: { ClosedClosed: 1 },
+    ThemeColor: class { constructor(id) { this.id = id; } },
     ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3 },
     Uri: { parse: (value) => ({ toString: () => value }), from: () => uri },
     MarkdownString: class {
@@ -243,14 +245,10 @@ async function harness(t, r, buffer, { holdWarnings = false, watchHead = false, 
     require: (id) =>
       id === 'vscode'
         ? vscode
-        : id === '../layout/snapshot'
+        : id === '../layout/renderer'
           ? {
-              create: () => ({
-                async freeze() {
-                  return async () => {};
-                },
-                async dispose() {},
-              }),
+              create: (api, context) => sourceRequire(id).create(api, context,
+                () => assert.fail('inline navigation must not initialise the renderer')),
             }
           : sourceRequire(id),
   };
@@ -335,8 +333,7 @@ test('editor commands implement the replacement forest, historical styling and i
   await h.left(0);
   assert.equal(h.text(), 'b1\nb2-edit\nb3\nC\nseparator\nD0\n');
   assert.ok(h.types.some((type) =>
-    type.isWholeLine &&
-    decodeURIComponent(type.gutterIconPath?.toString() || '').includes('fill-opacity="0.18"'),
+    decodeURIComponent(type.before?.contentIconPath?.toString() || '').includes('fill-opacity="0.18"'),
   ));
   assert.ok(!h.types.some((type) => type.backgroundColor === 'rgba(128, 128, 192, 0.14)'));
   await h.right(1);
@@ -354,7 +351,7 @@ test('editor commands implement the replacement forest, historical styling and i
   assert.equal(h.contexts.get('gitTools.blameActive'), false);
 });
 
-test('nested empty blocks get a gutter marker and keep annotations out of the code', async (t) => {
+test('nested empty blocks get an inline marker without inserting annotation text', async (t) => {
   const r = await repository(t);
   const h = await harness(t, r);
 
@@ -363,9 +360,9 @@ test('nested empty blocks get a gutter marker and keep annotations out of the co
   await h.left(0);
   assert.equal(h.text(), 'b2-edit\nb3\nC\nseparator\nD1\n');
   assert.ok(h.types.some((type) =>
-    decodeURIComponent(type.gutterIconPath?.toString() || '').includes('↪'),
+    decodeURIComponent(type.before?.contentIconPath?.toString() || '').includes('↪'),
   ));
-  assert.ok(h.types.every((type) => !type.after && !type.before));
+  assert.ok(h.types.every((type) => !type.after && !type.gutterIconPath && type.before));
   await h.right(0);
   assert.equal(h.text(), 'b1\nb2-edit\nb3\nC\nseparator\nD1\n');
   await h.right(0);

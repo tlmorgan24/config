@@ -6,6 +6,8 @@ exports.run = async () => {
   const root = process.env.BLAME_LAYOUT_CHECK_DIR;
   const signals = createSignals(root);
   const context = await vscode.extensions.getExtension('tlmorgan24.blame-layout-check').activate();
+  const blameLayout = process.env.BLAME_PRESENTATION_LAYOUT || 'gutter';
+  await vscode.workspace.getConfiguration('gitTools').update('blameLayout', blameLayout, true);
   const controller = require('../../src/extension').activate(context);
   const config = vscode.workspace.getConfiguration('editor');
   const normalWidth = config.inspect('lineDecorationsWidth').globalValue;
@@ -20,8 +22,9 @@ exports.run = async () => {
   let editor = await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/file.js'), { preview: false });
   await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/other.js'), { preview: false });
   editor = await vscode.window.showTextDocument(editor.document);
-  for (const autoHide of [true, false]) {
+  for (const autoHide of process.env.BLAME_SWITCHES_ONLY ? [] : [true, false]) {
     await vscode.workspace.getConfiguration('gitTools').update('autoHideSidebar', autoHide, true);
+    await controller.settled();
     await vscode.commands.executeCommand('workbench.action.focusSideBar');
     await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
     await vscode.commands.executeCommand('gitTools.toggleBlameWithSidebar');
@@ -42,6 +45,21 @@ exports.run = async () => {
       if (phase.endsWith('back')) editor = vscode.window.activeTextEditor;
       signals.send(name + '-done');
       await signals.wait(name + '-inspected');
+    }
+    await vscode.commands.executeCommand('gitTools.toggleBlame');
+  }
+  if (blameLayout === 'inline') {
+    await vscode.commands.executeCommand('gitTools.toggleBlameWithSidebar');
+    for (const mode of ['gutter', 'inline']) {
+      await vscode.workspace.getConfiguration('gitTools').update('blameLayout', mode, true);
+      await pause(500);
+      await controller.settled();
+      // Decorations are dispatched to the renderer after the extension-host work settles.
+      await pause(250);
+      assert.equal(vscode.workspace.getConfiguration('editor').inspect('lineDecorationsWidth').globalValue,
+        normalWidth, 'switching layouts must preserve the global gutter setting');
+      signals.send(`mode-${mode}-ready`);
+      await signals.wait(`mode-${mode}-inspected`);
     }
     await vscode.commands.executeCommand('gitTools.toggleBlame');
   }

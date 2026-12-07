@@ -61,3 +61,17 @@ test('a pending release hands sidebar ownership to the next view without reopeni
   await sidebar.release('diff');
   assert.equal(calls.at(-2), 'workbench.action.focusSideBar');
 });
+
+test('disabling sidebar automation restores a sidebar hidden by the current view', async () => {
+  let enabled = true;
+  const calls = [];
+  const sidebar = create({
+    workspace: { getConfiguration: () => ({ get: () => enabled }) },
+    commands: { executeCommand: async (command) => calls.push(command) },
+  });
+  await sidebar.acquire('blame', true);
+  enabled = false;
+  await sidebar.acquire('blame', true);
+  assert.deepEqual(calls, ['workbench.action.closeSidebar',
+    'workbench.action.focusSideBar', 'workbench.action.focusActiveEditorGroup']);
+});

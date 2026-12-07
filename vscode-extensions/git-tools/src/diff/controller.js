@@ -128,7 +128,8 @@ exports.register = (context, sidebar, snapshots, blame) => {
     const result = pending.then(async () => {
       lookup = createController();
       transitioning = true;
-      const release = sidebar.enabled() ? await snapshots.freeze() : async () => {};
+      const release = require('../layout/mode').resolve(vscode) === 'gutter' && sidebar.enabled()
+        ? await snapshots.freeze() : async () => {};
 
       try {
         const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;

@@ -7,6 +7,8 @@ const { createSignals, pause } = require('./support/signals');
 
 if (!process.argv.includes('--allow-visible-window')) throw new Error('Use --allow-visible-window to open the isolated VS Code test window.');
 const root = fs.mkdtempSync('/tmp/blame-presentation-');
+const blameLayout = process.argv.includes('--inline') ? 'inline' : 'gutter';
+const switchesOnly = process.argv.includes('--switch-only');
 prepareFixture(path.resolve(__dirname, '../..'), root, {});
 execFileSync('python3', [root + '/scripts/configure-runtime.py', root + '/portable/argv.json', '--enable-snapshots']);
 console.log('Presentation recordings: ' + root);
@@ -16,7 +18,9 @@ const child = spawn('/Applications/Visual Studio Code.app/Contents/MacOS/Code', 
   '--user-data-dir=' + root + '/portable/user-data', '--extensions-dir=' + root + '/extensions',
   '--extensionDevelopmentPath=' + root, '--extensionTestsPath=' + root + '/test/visual/presentation-scenario.js',
   '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust', root + '/fixture',
-], { stdio: ['ignore', log, log], env: { ...process.env, BLAME_LAYOUT_CHECK_DIR: root, VSCODE_PORTABLE: root + '/portable' } });
+], { stdio: ['ignore', log, log], env: { ...process.env, BLAME_LAYOUT_CHECK_DIR: root,
+  BLAME_PRESENTATION_LAYOUT: blameLayout, BLAME_SWITCHES_ONLY: switchesOnly ? '1' : '',
+  VSCODE_PORTABLE: root + '/portable' } });
 let socket;
 (async () => {
   let page;
@@ -53,7 +57,7 @@ let socket;
   };
   const recordings = {};
   const switches = ['away', 'back', 'click-away', 'click-back', 'key-away', 'key-back'];
-  for (const autoHide of [true, false]) {
+  for (const autoHide of switchesOnly ? [] : [true, false]) {
     for (const phase of ['edit', 'save', ...switches]) {
       const name = `${autoHide}-${phase}`;
       await signals.wait(name + '-ready', 15000);
@@ -65,14 +69,16 @@ let socket;
           const editor = [...document.querySelectorAll('.part.editor .monaco-editor')].find(e => e.getBoundingClientRect().width && e.querySelector('.view-line'));
           if (editor) {
             const code = editor.querySelector('.view-line');
-            const labels = [...editor.querySelectorAll('.cgmr')].filter(e => getComputedStyle(e).visibility === 'visible' && decodeURIComponent(getComputedStyle(e).backgroundImage.replace(/%(?![0-9a-f]{2})/gi, '%25')).includes('<text'));
+            const image = e => ${JSON.stringify(blameLayout)} === 'inline'
+              ? getComputedStyle(e, '::before').content : getComputedStyle(e).backgroundImage;
+            const labels = [...editor.querySelectorAll(${JSON.stringify(blameLayout === 'inline' ? '.view-line span' : '.cgmr')})].filter(e => getComputedStyle(e).visibility === 'visible' && decodeURIComponent(image(e).replace(/%(?![0-9a-f]{2})/gi, '%25')).includes('<text'));
             window.presentationFrames.push({
               tab: document.querySelector('.tab.active .label-name')?.textContent,
               left: Math.round(code.getBoundingClientRect().left),
               sidebar: document.querySelector('.part.sidebar')?.getBoundingClientRect().width > 0,
               offset: Math.round(code.getBoundingClientRect().left - editor.getBoundingClientRect().left),
               labels: labels.length,
-              firstLabel: labels.length ? decodeURIComponent(getComputedStyle(labels[0]).backgroundImage.replace(/%(?![0-9a-f]{2})/gi, '%25')).match(new RegExp('<text[^>]*>(.*?)</text>'))?.[1] : undefined,
+              firstLabel: labels.length ? decodeURIComponent(image(labels[0]).replace(/%(?![0-9a-f]{2})/gi, '%25')).match(new RegExp('<text[^>]*>(.*?)</text>'))?.[1] : undefined,
               held: document.documentElement.hasAttribute('data-git-tools-snapshot'),
               geometry: [...document.querySelectorAll('.part.editor, .part.editor .monaco-editor, .part.editor .minimap, .part.editor .minimap canvas, .part.panel, .part.panel .xterm-screen canvas')]
                 .filter(node => node.getClientRects().length)
@@ -105,13 +111,46 @@ let socket;
       await signals.wait(name + '-done', 10000);
       const frames = await evaluate('window.presentationRecording = false; window.presentationFrames');
       recordings[name] = frames;
+      if (blameLayout === 'inline') {
+        assert.ok(frames.every(frame => !frame.held), 'inline mode must never freeze the workbench');
+        assert.deepEqual(await evaluate("Object.keys(globalThis).filter(key => key.startsWith('gitToolsGutters_'))"), [], 'inline mode must not install internal editor overrides');
+        if (name === 'false-save') {
+          const screenshot = await send('Page.captureScreenshot', { format: 'png' });
+          fs.writeFileSync(root + '/inline.png', Buffer.from(screenshot.data, 'base64'));
+        }
+      }
       console.log(name, JSON.stringify(frames.filter((f, i) => !i || JSON.stringify(f) !== JSON.stringify(frames[i - 1]))));
       signals.send(name + '-inspected');
     }
   }
+  if (blameLayout === 'inline') {
+    for (const mode of ['gutter', 'inline']) {
+      await signals.wait(`mode-${mode}-ready`, 10000);
+      const layout = await evaluate(`(() => {
+        const editor = [...document.querySelectorAll('.part.editor .monaco-editor')].find(e => e.getBoundingClientRect().width && e.querySelector('.view-line'));
+        const decode = value => decodeURIComponent(value.replace(/%(?![0-9a-f]{2})/gi, '%25'));
+        return {
+          nativeLabels: [...editor.querySelectorAll('.cgmr')].filter(e => decode(getComputedStyle(e).backgroundImage).includes('<text')).length,
+          inlineLabels: [...editor.querySelectorAll('.view-line span')].filter(e => decode(getComputedStyle(e, '::before').content).includes('<text')).length,
+          internalServices: Object.keys(globalThis).filter(key => key.startsWith('gitToolsGutters_')).length,
+          numberTransform: getComputedStyle(editor.querySelector('.line-numbers')).transform,
+        };
+      })()`);
+      console.log('mode-' + mode, JSON.stringify(layout));
+      const screenshot = await send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(root + `/mode-${mode}.png`, Buffer.from(screenshot.data, 'base64'));
+      assert.equal(layout.nativeLabels > 0, mode === 'gutter', 'switching must replace the annotation layout');
+      assert.equal(layout.inlineLabels > 0, mode === 'inline', 'switching must retire the previous decorations');
+      if (mode === 'inline') {
+        assert.equal(layout.internalServices, 0, 'switching to inline must dispose internal editor overrides');
+        assert.equal(layout.numberTransform, 'none', 'switching to inline must restore line-number positioning');
+      }
+      signals.send(`mode-${mode}-inspected`);
+    }
+  }
   fs.writeFileSync(root + '/frames.json', JSON.stringify(recordings, null, 2));
   await signals.wait('finished', 5000);
-  for (const autoHide of [true, false]) {
+  for (const autoHide of switchesOnly ? [] : [true, false]) {
     const edit = recordings[`${autoHide}-edit`];
     assert.ok(edit.every(f => f.labels > 0), `autoHide=${autoHide}: edited blame must be replaced without an empty gutter`);
     if (autoHide) assert.notEqual(edit[0].firstLabel, edit.at(-1).firstLabel, 'the edit must actually replace the first line attribution');
@@ -124,9 +163,16 @@ let socket;
       assert.equal(target.tab, phase.endsWith('away') ? 'other.js' : 'file.js', 'the input must switch to the intended tab');
       assert.notEqual(frames[0].tab, target.tab, 'recording must start before the tab changes');
       assert.equal(target.sidebar, !autoHide || phase.endsWith('away'), 'sidebar visibility must follow the selected mode and tab');
-      assert.ok(frames.filter(f => f.tab === target.tab && !f.held).every(f => f.offset === target.offset && f.labels === target.labels && f.left === target.left && f.sidebar === target.sidebar && JSON.stringify(f.geometry) === JSON.stringify(target.geometry)),
-        `autoHide=${autoHide}: ${phase} must display the target editor with its final gutter immediately`);
+      const stable = f => f.offset === target.offset && f.labels === target.labels && f.left === target.left && f.sidebar === target.sidebar && JSON.stringify(f.geometry) === JSON.stringify(target.geometry);
+      if (blameLayout === 'gutter') {
+        assert.ok(frames.filter(f => f.tab === target.tab && !f.held).every(stable),
+          `autoHide=${autoHide}: ${phase} must display the target editor with its final gutter immediately`);
+      } else {
+        assert.equal(target.offset, frames[0].offset, 'inline blame must not resize the gutter');
+        assert.equal(target.labels > 0, phase.endsWith('back'), 'only the blame tab should show annotations');
+        assert.ok(frames.slice(-3).every(stable), 'ordinary inline updates must settle into the expected layout');
+      }
     }
   }
-  console.log('Save and tab-switch presentation regressions passed in both sidebar modes.');
+  console.log(`${blameLayout}: save and tab-switch presentation regressions passed in both sidebar modes.`);
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => { socket?.close(); child.kill(); });

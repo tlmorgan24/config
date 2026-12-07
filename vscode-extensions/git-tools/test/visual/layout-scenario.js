@@ -55,6 +55,7 @@ exports.run = async () => {
   };
 
   // Configure a real editor, minimap and terminal.
+  await vscode.workspace.getConfiguration('gitTools').update('blameLayout', 'gutter', true);
   await vscode.workspace.getConfiguration('gitTools').update('autoHideSidebar', true, true);
   const controller = await require('../../src/extension').activate(context);
   const config = vscode.workspace.getConfiguration('editor');

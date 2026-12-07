@@ -17,7 +17,7 @@ exports.create = (vscode) => {
     enabled: () => vscode.workspace.getConfiguration('gitTools').get('autoHideSidebar', false),
     acquire(owner, wasVisible) {
       if (!this.enabled()) {
-        return Promise.resolve();
+        return this.release(owner);
       }
       if (!session) {
         session = true;

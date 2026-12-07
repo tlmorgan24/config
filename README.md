@@ -379,7 +379,9 @@ Most of this functionality is implemented by my Git tools extension (`vscode-ext
   * cmd+d toggles between blame and a diff of the current line's commit against its parent. Diff views never show blame annotations. Opening a diff by another route switches off blame for that file, so cmd+d resumes its usual file/diff toggle.
   * fn+left/right applies to the blame block under the cursor. Left replaces it in the editor and displays that revision's blame on a tinted background, potentially dividing it into smaller child blocks. Right in any child restores its containing block, replacing all that parent's subdivisions. Each top-level block has an independent replacement tree. Editing a block discards return paths that would overwrite the edit, including restoration of enclosing ancestors.
 
-To save horizontal space, cmd+d and cmd+b can automatically hide the sidebar. To enable this, set `"gitTools.autoHideSidebar": true` in `settings.json`.
+Blame uses `"gitTools.blameLayout": "inline"` by default, where annotations appear after line numbers. This layout uses APIs explicitly supported by VS Code. Alternatively, set `"gitTools.blameLayout": "gutter"` for a more "hacky" solution that places annotations before line numbers using CSS workarounds.
+
+To save horizontal space, cmd+d and cmd+b can automatically hide and restore the sidebar. Set `"gitTools.autoHideSidebar": true` to enable this. If `"gitTools.blameLayout": "gutter"` is also chosen, it uses a hacky solution so that the sidebar collapse and showing of diff/blame appear to happen in one update, preventing a flickering effect.
 
 ### Intelligent copy/paste
 

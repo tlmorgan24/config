@@ -4,7 +4,7 @@ let services;
 
 exports.activate = (context) => {
   const sidebar = require('./layout/sidebar').create(vscode);
-  const snapshots = require('./layout/snapshot').create(vscode, context);
+  const snapshots = require('./layout/renderer').create(vscode, context);
   const operations = require('./history/operations').create(vscode, context);
   const blame = require('./blame/controller').register(context, sidebar, snapshots, operations);
   const diff = require('./diff/controller').register(context, sidebar, snapshots, blame);

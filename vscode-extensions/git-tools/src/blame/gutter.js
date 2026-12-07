@@ -75,7 +75,7 @@ exports.create = (vscode, context, sidebar, activeState, snapshots) => {
         );
       }
     },
-    isNative: () => native,
+    isPerEditor: () => native,
     setEnabled: setGutter,
     settled: () => gutterPending,
     isActive: () => gutterActive,

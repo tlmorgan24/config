@@ -25,10 +25,20 @@
     "configuration": {
       "title": "Git Tools",
       "properties": {
+        "gitTools.blameLayout": {
+          "type": "string",
+          "enum": ["inline", "gutter"],
+          "default": "inline",
+          "enumDescriptions": [
+            "Show display-only annotations after line numbers using supported decorations. Annotations scroll with the code and appear once per logical line.",
+            "Show annotations before line numbers using internal editor services and injected CSS. May require maintenance after VS Code updates."
+          ],
+          "description": "Blame annotation layout, independently of sidebar automation. Defaults to inline, which avoids the renderer connection even with autoHideSidebar enabled."
+        },
         "gitTools.autoHideSidebar": {
           "type": "boolean",
           "default": false,
-          "description": "Automatically hide and restore the sidebar when toggling blame or diff. Uses captured frames during layout changes when the local renderer connection is configured."
+          "description": "Automatically hide and restore the sidebar when toggling blame or diff, independently of the blame layout. Gutter mode uses captured frames when the local renderer connection is configured."
         },
         "editor.lineDecorationsWidth": {
           "type": [

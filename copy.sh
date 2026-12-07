@@ -108,9 +108,9 @@ if command -v code >/dev/null; then
     package_name="$(basename "$source_dir")"
     if [[ "$package_name" == git-tools ]]; then
       # The extension's native gutter buttons require a proposed VS Code API, which this script
-      # enables. --enable-snapshots also enables a loopback debugging port which
-      # gitTools.autoHideSidebar uses to hold the displayed frame and prevent layout flicker.
-      # The same connection keeps blame gutters and annotations attached to each editor.
+      # enables. --enable-snapshots also enables a loopback debugging port which gutter mode uses to
+      # hold the displayed frame during sidebar transitions and keep blame gutters attached to each
+      # editor. Inline mode never connects to this port.
       python3 "$source_dir/scripts/configure-runtime.py" --enable-snapshots
     fi
     mkdir "$vsix_dir/extension"

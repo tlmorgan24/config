@@ -8,7 +8,7 @@ const { workingUri } = require('../git/uris');
 exports.register = (
   context,
   sidebar = require('../layout/sidebar').create(vscode),
-  snapshots = require('../layout/snapshot').create(vscode, context),
+  snapshots = require('../layout/renderer').create(vscode, context),
   operations = require('../history/operations').create(vscode, context),
 ) => {
   const states = new Map();
@@ -18,8 +18,15 @@ exports.register = (
   const cache = new Map();
   let preloadTimer;
   let disposed = false;
-  const annotations = require('./annotations').create(vscode);
-  const gutter = require('./gutter').create(vscode, context, sidebar, () => activeState(), snapshots);
+  const { resolve } = require('../layout/mode');
+  let mode = resolve(vscode);
+  const createAnnotations = () =>
+    require(mode === 'gutter' ? './annotations' : './inline-annotations').create(vscode);
+  const createPresentation = () => require('./presentation').create(
+    mode, vscode, context, sidebar, () => activeState(), snapshots,
+  );
+  let annotations = createAnnotations();
+  let presentation = createPresentation();
   const paint = (editor, state, apply = true) =>
     annotations.paint(editor, state, apply && !isDiffEditor(editor));
   const clearPaint = (...args) => annotations.clear(...args);
@@ -47,11 +54,35 @@ exports.register = (
       if (disposed) {
         return;
       }
+      const nextMode = resolve(vscode);
+      if (nextMode !== mode) {
+        for (const editor of vscode.window.visibleTextEditors) {
+          const state = retainedState(editor.document);
+          if (state) clearPaint(editor, state);
+        }
+        await presentation.setEnabled(false);
+        await snapshots.dispose();
+        for (const state of new Set([...states.values(), ...cache.values()])) {
+          annotations.disposeState(state);
+          delete state.decorations;
+          delete state.prepared;
+        }
+        annotations.dispose();
+        mode = nextMode;
+        annotations = createAnnotations();
+        presentation = createPresentation();
+      }
+      // A hidden blamed tab may still need decorations rebuilt after a mode change.
+      // Prepare its keys before publishing the per-editor gutter documents.
+      for (const editor of vscode.window.visibleTextEditors) {
+        const state = retainedState(editor.document);
+        if (state?.lines && !state.prepared) paint(editor, state, false);
+      }
       // Re-evaluate after queued focus events have settled. A sidebar focus
       // change must not enqueue a stale request to disable the blame layout.
       const enabled = !!activeState();
       const release =
-        sidebar.enabled() && enabled !== gutter.isActive() && !disposed
+        mode === 'gutter' && sidebar.enabled() && enabled !== presentation.isActive() && !disposed
           ? await snapshots.freeze()
           : async () => {};
 
@@ -59,7 +90,7 @@ exports.register = (
         if (disposed) {
           return;
         }
-        await gutter.prepare(
+        await presentation.prepare(
           [...states]
             .filter(([, state]) => state.prepared)
             .map(([uri, state]) => ({
@@ -68,7 +99,7 @@ exports.register = (
                 ? { autoHideSidebar: true, restoreSidebar: !!state.restoreSidebar }
                 : {}),
               keys: [
-                state.prepared.layout.key,
+                ...(state.prepared.layout ? [state.prepared.layout.key] : []),
                 ...[...state.prepared.groups.keys()].map((type) => type.key),
               ],
             })),
@@ -92,7 +123,7 @@ exports.register = (
           if (
             states.has(key(editor.document)) &&
             !isDiffEditor(editor) &&
-            (enabled || gutter.isNative())
+            (enabled || presentation.isPerEditor())
           ) {
             paint(editor, state);
           } else {
@@ -100,7 +131,7 @@ exports.register = (
           }
         }
 
-        await Promise.all([gutter.setEnabled(enabled), context]);
+        await Promise.all([presentation.setEnabled(enabled), context]);
       } finally {
         await release();
       }
@@ -297,7 +328,7 @@ exports.register = (
       if (disposed || vscode.window.activeTextEditor !== editor) {
         return;
       }
-      if (sidebar.enabled()) {
+      if (mode === 'gutter' && sidebar.enabled()) {
         void snapshots.prepare();
       }
       const document = editor.document;
@@ -329,7 +360,7 @@ exports.register = (
         }
 
         void presentationPending
-          .then(() => gutter.setEnabled(false))
+          .then(() => presentation.setEnabled(false))
           .finally(async () => {
             await snapshots.dispose();
             annotations.dispose();
@@ -422,6 +453,14 @@ exports.register = (
     }),
   );
 
+  const configurationChanged = vscode.workspace.onDidChangeConfiguration?.((event) => {
+    if (event.affectsConfiguration('gitTools') || event.affectsConfiguration('editor')) {
+      void syncPresentation();
+      schedulePreload();
+    }
+  });
+  if (configurationChanged) context.subscriptions.push(configurationChanged);
+
   async function queueToggle(sidebarVisible) {
     const editor = vscode.window.activeTextEditor;
 
@@ -477,13 +516,13 @@ exports.register = (
   return {
     dispose: async () => {
       await presentationPending;
-      await gutter.setEnabled(false);
+      await presentation.setEnabled(false);
       await snapshots.dispose();
     },
     settled: ({ navigation = true } = {}) =>
       Promise.all([
         presentationPending,
-        gutter.settled(),
+        presentation.settled(),
         navigation ? blockNavigation.settled() : undefined,
         sidebar.settled(),
       ]),

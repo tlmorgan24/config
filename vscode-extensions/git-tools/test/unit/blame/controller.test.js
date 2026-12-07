@@ -14,10 +14,12 @@ function harness(
   sidebarVisible = false,
   layoutUpdate,
   autoHideSidebar = true,
+  blameLayout = 'gutter',
 ) {
   const events = {};
   const rendered = [];
   const visualChanges = [];
+  const rendererDocuments = [];
   const widths = [];
   const types = [];
   const disposedTypes = new Set();
@@ -25,6 +27,7 @@ function harness(
   let formats = 0;
   let frozen = false;
   let captures = 0;
+  let rendererStarts = 0;
   const subscriptions = [];
   const commands = new Map();
   const calls = [];
@@ -151,6 +154,8 @@ function harness(
     TabInputTextDiff,
     TextEditorRevealType: { InCenter: 0 },
     ConfigurationTarget: { Global: 1 },
+    DecorationRangeBehavior: { ClosedClosed: 1 },
+    ThemeColor: class { constructor(id) { this.id = id; } },
     ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
     Uri: { parse: uri, from: ({ scheme, path }) => uri(`${scheme}:${path}`) },
     MarkdownString: class {
@@ -162,13 +167,14 @@ function harness(
         const snapshot = width;
 
         return {
-          inspect: () => ({ globalValue: snapshot }),
+          inspect: (name) => ({ globalValue: name === 'blameLayout' ? blameLayout
+            : name === 'autoHideSidebar' ? autoHideSidebar : snapshot }),
           get: (name, fallback) =>
             name === 'lineDecorationsWidth'
               ? snapshot
               : name === 'autoHideSidebar'
                 ? autoHideSidebar
-                : fallback,
+                : name === 'blameLayout' ? blameLayout ?? fallback : fallback,
           update: async (name, value) => {
             widths.push(value);
             await layoutUpdate?.();
@@ -188,6 +194,7 @@ function harness(
         events.close = handler;
         return disposable;
       },
+      onDidChangeConfiguration: (handler) => subscribe('configuration', handler),
     },
     commands: {
       registerCommand(name, handler) {
@@ -242,10 +249,16 @@ function harness(
       if (id === 'vscode') {
         return vscode;
       }
-      if (id === '../layout/snapshot') {
+      if (id === '../layout/renderer') {
         return {
-          create: () => ({
+          create: (api, context) => sourceRequire('../layout/renderer').create(api, context, () => {
+            rendererStarts++;
+            return {
             async prepare() {},
+            async setBlameDocuments(documents) {
+              rendererDocuments.push(documents);
+              return false;
+            },
             async freeze() {
               assert.equal(frozen, false);
               frozen = true;
@@ -258,6 +271,7 @@ function harness(
             async dispose() {
               frozen = false;
             },
+            };
           }),
         };
       }
@@ -333,6 +347,7 @@ function harness(
     events,
     rendered,
     visualChanges,
+    rendererDocuments,
     widths,
     types,
     disposedTypes,
@@ -343,6 +358,7 @@ function harness(
     diff,
     frozen: () => frozen,
     captures: () => captures,
+    rendererStarts: () => rendererStarts,
     formats: () => formats,
     dispose: () => subscriptions.forEach((subscription) => subscription.dispose()),
     head: (commit) => {
@@ -355,9 +371,79 @@ function harness(
     openSidebar: () => {
       sidebarVisible = true;
     },
+    configure: async (layout, autoHide = autoHideSidebar) => {
+      blameLayout = layout;
+      autoHideSidebar = autoHide;
+      events.configuration({ affectsConfiguration: (name) => name === 'gitTools' });
+      await controller.settled();
+    },
     toggle: () => controller.toggleDiff(window.activeTextEditor),
   };
 }
+
+for (const autoHide of [false, true]) {
+  for (const layout of ['inline', null]) {
+    test(`${layout || 'default'} blame keeps the renderer disabled with autoHideSidebar=${autoHide}`, async () => {
+      const h = harness(false, undefined, true, undefined, autoHide, layout);
+      await pause(200);
+      await h.enable();
+      assert.ok(h.types.length > 0);
+      assert.ok(h.types.every((type) => type.before?.contentIconPath && !type.gutterIconPath && !type.backgroundColor));
+      assert.deepEqual(h.widths, []);
+      assert.equal(h.rendererStarts(), 0);
+      assert.equal(h.captures(), 0);
+      assert.equal(h.sidebarVisible(), !autoHide);
+      assert.ok(h.rendered.some((entries) => entries.length));
+      await h.enable();
+      assert.equal(h.sidebarVisible(), true);
+      assert.equal(h.rendererStarts(), 0);
+      h.dispose();
+    });
+  }
+}
+
+test('changing layouts restores the gutter and replaces annotations without restarting', async () => {
+  const h = harness(false, undefined, true);
+  await h.enable();
+  const oldTypes = [...h.types];
+  assert.deepEqual(h.widths, ['43ch']);
+  await h.configure('inline');
+  assert.deepEqual(h.widths, ['43ch', 12]);
+  assert.ok(oldTypes.every((type) => h.disposedTypes.has(type)));
+  assert.ok(h.types.at(-1).before?.contentIconPath);
+  const starts = h.rendererStarts();
+  await h.enable();
+  await h.enable();
+  assert.equal(h.rendererStarts(), starts);
+  await h.configure('gutter', false);
+  assert.equal(h.widths.at(-1), '43ch');
+  assert.ok(h.types.at(-1).gutterIconPath);
+  assert.equal(h.sidebarVisible(), true);
+  await h.enable();
+  assert.equal(h.widths.at(-1), 12);
+  h.dispose();
+});
+
+test('blamed tabs hidden during a layout change publish their new decoration keys on return', async () => {
+  const h = harness();
+  await h.enable();
+  const other = { ...h.source, document: { ...h.source.document, uri: h.uri('file:/repo/other.js') } };
+  const activate = (editor) => {
+    h.window.activeTextEditor = editor;
+    h.window.visibleTextEditors = [editor];
+    h.window.tabGroups.activeTabGroup.activeTab = { input: { uri: editor.document.uri } };
+    h.events.active();
+  };
+  activate(other);
+  await h.enable();
+  await h.configure('inline');
+  await h.configure('gutter');
+  activate(h.source);
+  await h.controller.settled();
+  assert.ok(h.rendererDocuments.at(-1).some((document) => document.uri === h.source.document.uri.toString()),
+    'the returning tab must be registered with the gutter service before painting');
+  h.dispose();
+});
 
 test('bursts of focus and visibility events do not resend unchanged context or annotations', async () => {
   const h = harness();
@@ -385,12 +471,13 @@ test('bursts of focus and visibility events do not resend unchanged context or a
 
 for (const visible of [false, true]) {
   test(`without opting in, blame leaves an initially ${visible ? 'visible' : 'hidden'} sidebar alone and skips snapshots`, async () => {
-    const h = harness(false, undefined, visible, undefined, false);
+    const h = harness(false, undefined, visible, undefined, false, null);
 
     await h.enable();
     assert.ok(h.rendered.some((entries) => entries.length));
     await h.enable();
-    assert.deepEqual(h.widths, ['43ch', 12]);
+    assert.deepEqual(h.widths, []);
+    assert.equal(h.rendererStarts(), 0);
     assert.equal(h.sidebarVisible(), visible);
     assert.equal(h.captures(), 0);
     assert.equal(

@@ -42,7 +42,7 @@ const file = (name = 'a') => new Uri('file', `/repo/${name}`);
 const revision = (ref, name = 'a') =>
   new Uri('git', `/repo/${name}.git`, JSON.stringify({ path: `/repo/${name}`, ref }));
 
-function harness(sidebarVisible = false, autoHideSidebar = true, settled = async () => {}) {
+function harness(sidebarVisible = false, autoHideSidebar = true, settled = async () => {}, blameLayout = 'gutter') {
   const listeners = [];
   const calls = [];
   const snapshots = [];
@@ -86,7 +86,11 @@ function harness(sidebarVisible = false, autoHideSidebar = true, settled = async
   }
 
   const vscode = {
-    workspace: { getConfiguration: () => ({ get: () => autoHideSidebar }) },
+    workspace: { getConfiguration: () => ({
+      get: (name, fallback) => name === 'autoHideSidebar' ? autoHideSidebar
+        : name === 'blameLayout' ? blameLayout ?? fallback : fallback,
+      inspect: (name) => ({ globalValue: name === 'autoHideSidebar' ? autoHideSidebar : blameLayout }),
+    }) },
     window,
     TabInputTextDiff,
     TabInputTextMultiDiff,
@@ -98,7 +102,7 @@ function harness(sidebarVisible = false, autoHideSidebar = true, settled = async
         return { dispose() {} };
       },
       async executeCommand(id, ...args) {
-        if (autoHideSidebar) {
+        if (autoHideSidebar && blameLayout === 'gutter') {
           assert.equal(frozen, true, 'command layout changes must be covered');
         }
         calls.push([id, ...args]);
@@ -149,6 +153,7 @@ function harness(sidebarVisible = false, autoHideSidebar = true, settled = async
       if (id === '../layout/sidebar') {
         return require('../../../src/layout/sidebar');
       }
+      if (id === '../layout/mode') return sourceRequire(id);
       if (id === '../blame/controller') {
         return { register: () => ({ toggleDiff: async () => false, settled }) };
       }
@@ -188,6 +193,15 @@ function harness(sidebarVisible = false, autoHideSidebar = true, settled = async
     },
   };
 }
+
+test('explicit inline mode supports automatic sidebar changes without snapshots during diff toggles', async () => {
+  const h = harness(true, true, undefined, 'inline');
+  await h.toggle();
+  assert.equal(h.sidebarVisible(), false);
+  await h.toggle();
+  assert.equal(h.sidebarVisible(), true);
+  assert.deepEqual(h.snapshots, []);
+});
 
 test('historical diff becomes editable, then toggles while retaining v1 and the cursor', async () => {
   const h = harness();

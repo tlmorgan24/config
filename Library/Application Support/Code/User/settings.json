@@ -222,8 +222,12 @@
   "commentFormat.liveReflow": true,
   "commentFormat.actions": true,
 
-  // Hide sidebar to save horizontal space when toggling diff/blame views with cmd+d/cmd+b.
-  "gitTools.autoHideSidebar": true,
+  // Set to true to hide sidebar to save horizontal space when toggling diff/blame views with
+  // cmd+d/cmd+b.
+  "gitTools.autoHideSidebar": false,
+  // Set to "gutter" to use hacky approach to put blame information before line numbers and to hide
+  // reduce flickering with autoHideSidebar.
+  "gitTools.blameLayout": "inline",
 
   // Go Semantic highlighting from the language server, rather than simple regex-based textmate, so
   // that e.g. parameters stay maroon italic inside the function body, not just in the declaration
