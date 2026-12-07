@@ -395,6 +395,8 @@ I instead make cmd+c, cmd+x, and cmd+v do indent-aware copy/cut/paste as follows
 
 Full example: imagine `\txxx\n\tyyy\n\t\tzzz`. You select all three lines, copy (normalises to `\txxx\n\tyyy\n\t\tzzz` regardless whether you selected it with the first line’s leading `\t` or not -> common whitespace stripped to become `xxx\nyyy\n\tzzz`). Then, you move your cursor to a 3x-indented part of the codebase (i.e. `\t\t\t|`). After pasting, the three lines look like `\t\t\txxx\n\t\t\tyyy\n\t\t\t\tzzz`.
 
+When pasting over a selection that starts at or before its first text character, the destination supplies the selected block's minimum common indentation. This replaces the first line's indentation with that baseline before applying the usual paste rules.
+
 Cut: deletes the normalised text from step 1 and copies the stripped text from step 2 (the clipboard is the same for both copy and cut). If the normalised range starts at column 0 and ends partway through a line (so leaves some leftover text), the cut's deletion preserves the first line's indentation (e.g. for range `<START>\txxx\n\tyyy\n\t\t<END>zzz`, cutting leaves behind `\tzzz`).
 
 With no selection, cmd+c/cmd+x copies/cuts the entire current line, and the same intelligent rules apply.
@@ -412,6 +414,8 @@ While code simply has one "indentation", comments have an "comment mark indentat
      2. Else: do the above, ensuring that the line's existing comment text ends up directly before/after the start/end of the pasted content (without a line break).
 
 This is extended even further to recognise the language copied from and pasted into, such that the comment marks are changed accordingly (e.g. copying `# python comment` can paste as `// java comment`).
+
+Unlike for code, we still intervene if the selection starts partway through a comment line: the common indentation is measured to include the entirety of the first line, preventing unwanted indentation of continuation lines.
 
 If copying/cutting a mixture of comments and code, or pasting something that was copied from outside VS Code (even if it "looks like" it has comment marks), the standard code rules apply, rather than the special comment rules.
 

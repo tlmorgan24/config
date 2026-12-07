@@ -734,7 +734,7 @@ for (const [name, source, from, destination, to, expected] of [
   ['first source marker is deeper', '    # |first\n  # second|', 'python', '|    // existing', 'javascript', '      // first\n    // second\n    // existing'],
   ['Python marker', '// |first\n// second|', 'javascript', '  |# existing', 'python', '  # first\n  # second\n  # existing'],
   ['Rust documentation marker', '# |first\n# second|', 'python', '|//! existing', 'rust', '//! first\n//! second\n//! existing'],
-  ['selection removes the comment context', '# |first\n# second|', 'python', '|    // old|existing', 'javascript', '# first\n# secondexisting'],
+  ['selection preserves the destination comment context', '# |first\n# second|', 'python', '|    // old|existing', 'javascript', '    // first\n    // secondexisting'],
   ['CRLF and tabs', '# |first\r\n# second|', 'python', '\t|// existing\r\nnext();', 'javascript', '\t// first\r\n\t// second\r\n\t// existing\r\nnext();'],
 ]) test(`pasting before a line-comment marker inserts above: ${name}`, async () => {
   const h = session(); h.set(source, from); await h.run('copy');
@@ -760,24 +760,24 @@ const replacementSources = [
 ];
 const replacementDestinations = [
   ['mixed selection leaves a comment body', '// before |old\nrun();|after'],
-  ['whole comment becomes a blank code line', '|// old comment|'],
+  ['whole comment retains its prefix', '|// old comment|', '// |'],
   ['removing a marker leaves code', '|// |run();'],
   ['code remains on both sides', 'before |old\n// old comment| after'],
   ['deleting a string opener exposes a comment', '|const value = `\n|// existing'],
   ['deleting a quote leaves a string context', 'const value = `before|`;\n|// existing'],
   ['whole block becomes a blank code line', '|/** old comment */|'],
   ['partial delimiters join into a line comment', '/|** old *|/existing'],
-  ['deleting a preceding comment leaves a marker', '|// remove\n|  // existing'],
+  ['replacing a preceding comment retains its prefix', '|// remove\n|  // existing', '// |// existing'],
   ['selection ends at the next line start', '// |old\n|// existing'],
   ['Unicode before the selection', '// 🙂 before |old\nrun();|after'],
   ['CRLF before and inside selection', '// header\r\n// |old\r\nrun();|after'],
   ['cursor is before a marker after deletion', '  |old text|// existing'],
-  ['indentation survives ordinary deletion', '    |old\n// old|'],
+  ['later lines establish the common indentation', '    |old\n// old|', '|'],
   ['closing delimiter remains selected in part', '/**\n * before |old\n * next*|/after'],
 ];
 
-for (const source of replacementSources) for (const [name, target] of replacementDestinations) {
-  test(`selection replacement equals delete then paste: ${source.name}; ${name}`, async () => {
+for (const source of replacementSources) for (const [name, target, normalised] of replacementDestinations) {
+  test(`selection replacement uses the destination context: ${source.name}; ${name}`, async () => {
     const direct = session(), reference = session();
     for (const h of [direct, reference]) {
       if (source.source) {
@@ -786,7 +786,7 @@ for (const source of replacementSources) for (const [name, target] of replacemen
     }
     direct.set(target);
     const first = target.indexOf('|'), last = target.indexOf('|', first + 1);
-    reference.set(target.slice(0, first + 1) + target.slice(last + 1));
+    reference.set(normalised ?? target.slice(0, first + 1) + target.slice(last + 1));
     const editsBefore = direct.editCount();
     await direct.run('paste'); await reference.run('paste');
     assert.equal(direct.document.text, reference.document.text);
@@ -858,4 +858,149 @@ test('a rejected combined edit leaves the selected text intact', async () => {
   const h = session(); h.external('replacement'); h.set('before |selected| after'); h.rejectEdit();
   await h.run('paste');
   assert.equal(h.document.text, 'before selected after');
+});
+
+for (const [name, input, language = 'javascript'] of [
+  ['JSON settings', '|  "dropdown.border": "#6c7086",  // Default: "#cba6f7"\n  "inputOption.activeBackground":"#585b70",  // Default: "#585b70"\n  "inputOption.activeBorder": "#cba6f7", // Default: "#cba6f7"\n  "focusBorder": "#9399b2",  // Default: "#cba6f7"|', 'jsonc'],
+  ['code from column zero', '|  first();\n    second();|'],
+  ['code from within indentation', ' | first();\n    second();|'],
+  ['code from the first text character', '  |first();\n    second();|'],
+  ['code with the least indentation on a later line', '|    nested();\n  outer();|'],
+  ['code whose baseline precedes the selection start', '   | nested();\n  outer();|'],
+  ['code starting at text deeper than its baseline', '    |nested();\n  outer();|'],
+  ['code with blank lines', '|  first();\n\n    second();|'],
+  ['code starting with a blank line', '|\n  first();\n    second();|'],
+  ['code starting with a whitespace-only line', '|   \n  first();\n    second();|'],
+  ['code with a trailing newline', '|  first();\n    second();\n|following();'],
+  ['code before an unselected indented line', '|  first();\n    second();\n|    following();'],
+  ['code before an unselected comment', '|  first();\n    second();\n|    // following'],
+  ['tabs and CRLF', '\t|\tfirst();\r\n\tsecond();|\r\nfollowing();'],
+  ['mixed code and comments', '|  first();\n    // second|'],
+  ['comment-looking text in a string', 'const value = `\n|  // first\n    // second|\n`;'],
+  ['line comments from column zero', '|  //   first\n    //     second|'],
+  ['line comments from inside a marker', '  /|/   first\n    //     second|'],
+  ['line comments from inside separator whitespace', '  // |  first\n    //     second|'],
+  ['line comments from the body boundary', '  //   |first\n    //     second|'],
+  ['independent comment indentation baselines', '|    //     first\n  //   second|'],
+  ['comment baselines preceding the selection start', '    //    | first\n  //   second|'],
+  ['marker-only comment line', '|  //   first\n  //\n    //     second|'],
+  ['initial marker-only comment line', '|  //\n  //   first\n    //     second|'],
+  ['initial marker-only line with deeper indentation', '|    //\n  //   first\n    //     second|'],
+  ['comment before unselected code', '|  // first\n  // second\n|run();'],
+  ['comment before an unselected comment', '|  // first\n  // second\n|    // following'],
+  ['CRLF comment before unselected code', '|\t// first\r\n\t// second\r\n|run();'],
+  ['Python comments', '|  #   first\n    #     second|', 'python'],
+  ['Rust documentation comments', '|  //!   first\n    //!     second|', 'rust'],
+  ['legacy comment syntax', '|  #   first\n    #     second|', 'yaml'],
+  ['comments with tabs and CRLF', '\t|\t//\t\tfirst\r\n\t//\tsecond|'],
+  ['block body from column zero', '  /**\n|   *   first\n     *     second|\n   */'],
+  ['block body from its text boundary', '  /**\n   *   |first\n     *     second|\n   */'],
+  ['block body with independent baselines', '  /**\n|     *    first\n   *  second|\n   */'],
+  ['unselected block opener and closer', '  /** |first\n   * second|\n   */'],
+  ['inline block body', '  /* |first| */'],
+  ['HTML comment body', '  <!--\n|    first\n      second|\n  -->', 'html'],
+]) test(`copying and replacing preserves destination indentation: ${name}`, async () => {
+  const h = session(); h.set(input, language);
+  const original = h.document.text;
+  await h.run('copy'); await h.run('paste');
+  assert.equal(h.document.text, original);
+  assert.deepEqual(h.errors, []);
+});
+
+for (const [name, destination, clipboard, expected, language = 'javascript'] of [
+  ['untracked text keeps its own indentation', '|  old\n  text|', '  new\n  text', '    new\n    text'],
+  ['external text replaces a comment body', '|  //   old\n    //     text|', 'new\ntext', '  //   new\n  //   text'],
+  ['external marker-looking text stays literal', '|  //   old\n  //   text|', '# new\n# text', '  //   # new\n  //   # text'],
+  ['partial comment suffix survives', '|    //     old\n  //   te|xt', 'new\ntext', '  //   new\n  //   textxt'],
+  ['mid-code selection keeps ordinary replacement', '  before |old\n    text| after', 'new\ntext', '  before new\ntext after'],
+  ['mid-comment selection keeps ordinary replacement', '    // before |old\n  // text| after', 'new\ntext', '    // before new\n    // text after'],
+  ['whitespace selection stays literal', '|  |existing', 'new', 'newexisting'],
+  ['whitespace-only multi-line selection stays literal', '|  \n  |existing', 'new', 'newexisting'],
+  ['prefix-only comment selection still removes its marker', '|  // |existing', 'new', '  newexisting'],
+  ['a whole block keeps normal comment conversion', '|  /** first\n   * second\n   */|', 'new\ntext', '  new\n  text'],
+  ['an empty clipboard removes indentation', '|  // old\n  // text|', '', ''],
+]) test(`replacement normalisation boundaries: ${name}`, async () => {
+  const h = session(); h.external(clipboard); h.set(destination, language); await h.run('paste');
+  assert.equal(h.document.text, expected);
+  assert.deepEqual(h.errors, []);
+});
+
+test('normalised comment replacement adopts the destination syntax and both indentation baselines', async () => {
+  const h = session(); h.set('    #     |first\n  #   second|', 'python'); await h.run('copy');
+  h.set('|      //!      old\n    //!    text|', 'rust'); await h.run('paste');
+  assert.equal(h.document.text, '      //!      first\n    //!    second');
+  assert.deepEqual(h.errors, []);
+});
+
+test('normalised code and comment replacements share one edit and preserve every cursor', async () => {
+  const h = session(); h.external('new\nnext');
+  h.set('|    old\n  text|\nkeep();\n|    //     old\n  //   text|');
+  await h.run('paste');
+  assert.equal(h.document.text, '  new\n  next\nkeep();\n  //   new\n  //   next');
+  assert.deepEqual(Array.from(h.editor.selections, ({ start }) => [start.line, start.character]), [[1, 6], [4, 11]]);
+  assert.equal(h.editCount(), 1);
+  assert.equal(h.editOptions()[0].undoStopBefore, true);
+  assert.equal(h.editOptions()[0].undoStopAfter, true);
+  assert.deepEqual(h.errors, []);
+});
+
+test('stale original syntax analysis cannot replace the real selection', async () => {
+  let release;
+  const h = session({ engine: { clipboard: () => new Promise((resolve) => { release = resolve; }) } });
+  h.external('new'); h.set('|  old|');
+  const pending = h.run('paste'); await new Promise(setImmediate);
+  h.set('  |keep'); release({ lines: {}, ranges: [] }); await pending;
+  assert.equal(h.document.text, '  keep'); assert.equal(h.editCount(), 0);
+});
+
+const partialCommentParagraph = [
+  'Open with cmd+shift+v.',
+  'The shortcut is a Carbon key code (9 = V) plus modifiers summed (cmd = 256, shift = 512, alt =',
+  '2048, ctrl = 4096).',
+];
+for (const language of ['bash', 'python']) for (const [name, destination, target, prefix, suffix = ''] of [
+  ['blank line', '|', language, '# '],
+  ['indented blank line', '    |', language, '    # '],
+  ['existing comment', '# before |after', language, '# ', 'after'],
+  ['another language', '|', 'javascript', '// '],
+  ['block-comment body', '/**\n * |\n */', 'javascript', ' * ', '\n */'],
+  ['selected comment body', '|  # old\n  # text|', language, '  # '],
+]) test(`mid-prose comment copy preserves the paragraph margin: ${language}; ${name}`, async () => {
+  const h = session();
+  h.set("  # Writing Maccy's preferences requires Full Disk Access, as with Safari. |"
+    + partialCommentParagraph.join('\n  # ') + '|', language);
+  await h.run('copy');
+  assert.equal(h.clipboard(), partialCommentParagraph.join('\n  # '));
+  h.set(destination, target); await h.run('paste');
+  let expected = partialCommentParagraph.map((line) => prefix + line).join('\n') + suffix;
+  if (name === 'existing comment') expected = expected.replace('# Open', '# before Open');
+  if (name === 'block-comment body') expected = '/**\n' + expected;
+  assert.equal(h.document.text, expected);
+  assert.deepEqual(h.errors, []);
+});
+
+for (const [name, source, language, destination, target, expected] of [
+  ['relative body indentation', '  #   before |first\n  #     second\n  #   third|', 'python', '|', 'python', '# first\n#   second\n# third'],
+  ['first body has deeper indentation', '  #     before |first\n  #   second|', 'python', '|', 'python', '#   first\n# second'],
+  ['relative marker indentation', '    # before |first\n  # second|', 'python', '|', 'python', '  # first\n# second'],
+  ['block decoration and Markdown bullets', '/**\n * before |first\n * * second\n * third|\n */', 'javascript', '|', 'python', '# first\n# * second\n# third'],
+  ['block opening line', '/** before |first\n * second|\n */', 'javascript', '|', 'python', '# first\n# second'],
+  ['single-line selection', '# before |first| after', 'python', '|', 'python', '# first'],
+  ['zero source separator', '#before |first\n#second|', 'python', '|', 'python', '# first\n# second'],
+  ['selected whitespace inside prose', '# before| first\n# second|', 'python', '|', 'python', '#  first\n# second'],
+  ['tabs and CRLF', '\t#\tbefore |first\r\n\t#\t\tsecond|', 'python', '\t|\r\n', 'javascript', '\t// first\r\n\t// \tsecond\r\n'],
+]) test(`mid-prose comment copy retains relative indentation: ${name}`, async () => {
+  const h = session(); h.set(source, language); await h.run('copy');
+  h.set(destination, target); await h.run('paste');
+  assert.equal(h.document.text, expected);
+  assert.deepEqual(h.errors, []);
+});
+
+test('mid-prose comment cut keeps its literal range and supplies a normalised paste margin', async () => {
+  const h = session(); h.set('  # Before |first\n  # second| after', 'python'); await h.run('cut');
+  assert.equal(h.document.text, '  # Before  after');
+  assert.equal(h.clipboard(), 'first\n  # second');
+  h.set('|', 'python'); await h.run('paste');
+  assert.equal(h.document.text, '# first\n# second');
+  assert.deepEqual(h.errors, []);
 });

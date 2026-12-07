@@ -91,10 +91,13 @@ function extractBody(source, context, range) {
     if (/\S/.test(outside.join(""))) return null;
     const bodyStart = info && start <= info.contentStart ? info.start : start;
     const content = info ? text.slice(Math.max(bodyStart, info.start), Math.min(end, info.end)) : "";
+    // A mid-prose selection omits the source separator, rather than establishing a zero body
+    // margin. Restore it only in the logical body so common spacing is measured consistently.
+    const gap = info && start > info.contentStart ? info.prefix.slice(info.start) : "";
     // Empty delimiter lines are source containers, not paragraph breaks.
     const trailing = line === range.end.line && line > range.start.line && start === end;
     if (!delimiter || /\S/.test(content)) result.push({
-      indent: info && !trailing ? info.indentation ?? "" : null, body: content, trailing,
+      indent: info && !trailing ? info.indentation ?? "" : null, body: gap + content, trailing,
     });
   }
   if (!sawComment) return null;
@@ -200,6 +203,50 @@ function moveOffset(offset, edit) {
   if (offset < edit.start) return offset;
   if (offset > edit.end) return offset + edit.text.length - (edit.end - edit.start);
   return edit.start + edit.text.length;
+}
+
+// Replacement uses the same content boundary as copying. The destination contributes the
+// common indentation that copying removes, rather than the first line's relative indentation.
+function normalisedReplacement(document, source, syntax, { start, end }) {
+  const ordinary = { start: sourceOffset(source, start), end: sourceOffset(source, end), text: "" };
+  if (ordinary.start === ordinary.end || !/\S/.test(source.slice(ordinary.start, ordinary.end))) return ordinary;
+  const last = end.line - (end.character === 0 && end.line > start.line ? 1 : 0);
+  const lines = Array.from({ length: last - start.line + 1 }, (_, i) => {
+    const line = start.line + i;
+    const text = document.lineAt(line).text;
+    return { text: line === end.line ? text.slice(0, end.character) : text, info: syntax.lines[line] };
+  });
+  const first = lines[0], info = first.info;
+  const commentsOnly = info && lines.every(({ text, info }) => info || !/\S/.test(text));
+  const contentStart = commentsOnly ? info.contentStart : first.text.search(/\S|$/);
+  if (start.character > contentStart) return ordinary;
+
+  if (commentsOnly) {
+    // A body replacement may retain its container. Selected delimiters must still be deleted
+    // normally, so whole comments and partial delimiters keep the existing conversion rules.
+    const selectsDelimiter = syntax.ranges.some((region) => [region.opening, region.closing].some((span) =>
+      span && ordinary.start < sourceOffset(source, span.end) && ordinary.end > sourceOffset(source, span.start)));
+    const bodies = !selectsDelimiter && extractBody(source, syntax, { start, end });
+    if (bodies && bodies.some(({ body }) => /\S/.test(body))) {
+      const indents = bodies.filter(({ indent }) => indent !== null).map(({ indent }) => indent.length);
+      const gaps = bodies.filter(({ body }) => /\S/.test(body)).map(({ body }) => body.match(/^[ \t]*/)[0]);
+      const indentation = (info.indentation ?? "").slice(0, Math.min(...indents));
+      const gap = gaps[0].slice(0, Math.min(...gaps.map((gap) => gap.length)));
+      const head = info.prefix.slice(0, info.start);
+      const prefix = (info.opening ? head : indentation + head.slice(head.match(/^[ \t]*/)[0].length)) + gap;
+      const continuation = info.opening
+        ? indentation + info.continuation.trim() + gap : prefix;
+      return { start: ordinary.start - start.character, end: ordinary.end, text: prefix,
+        normalised: true, comment: { prefix, continuation } };
+    }
+  }
+
+  const indentation = document.lineAt(start.line).text.match(/^[ \t]*/)[0];
+  if (start.character > indentation.length) return ordinary;
+  const indents = lines.filter(({ text }) => /\S/.test(text)).map(({ text }) => text.match(/^[ \t]*/)[0]);
+  const common = Math.min(...indents.map((indent) => indent.length));
+  return { start: ordinary.start - start.character, end: ordinary.end,
+    text: (indentation.length >= common ? indentation : indents[0]).slice(0, common), normalised: true };
 }
 
 // Copies keep their visible markers for use outside the editor. Only whitespace after confirmed
@@ -329,26 +376,38 @@ function activate(context, { engine, languageFor, reportError = () => {} }) {
     // Untracked clipboard text stays literal. Only copy/cut provenance establishes comment bodies.
     const fragment = lastCopy?.text === text ? lastCopy.fragment : null;
     const original = document.getText(), buffer = new VirtualText(original);
-    const deletionRanges = editor.selections.map(({ start, end }) => ({
-      start: sourceOffset(original, start), end: sourceOffset(original, end),
-    })).sort((a, b) => a.start - b.start || a.end - b.end);
+    const eol = document.eol === (vscode.EndOfLine?.CRLF ?? 2) ? "\r\n" : "\n";
+    const hasSelection = editor.selections.some(({ start, end }) =>
+      start.line !== end.line || start.character !== end.character);
+    const originalSyntax = text && hasSelection ? await getContext(document) : null;
+    if (!current()) return;
+    const deletionRanges = editor.selections.map((selection) => originalSyntax
+      ? normalisedReplacement(document, original, originalSyntax, selection) : {
+      start: sourceOffset(original, selection.start), end: sourceOffset(original, selection.end), text: "",
+    }).sort((a, b) => a.start - b.start || b.end - a.end);
     const deletions = [];
     for (const range of deletionRanges) {
       const previous = deletions.at(-1);
       if (previous && range.start <= previous.end) previous.end = Math.max(previous.end, range.end);
       else deletions.push({ ...range });
     }
-    // Ordinary deletion, with no cut normalisation or indentation preservation.
-    for (const range of deletions.slice().reverse()) buffer.replace(range.start, range.end, "");
-    const cursors = [...new Set(editor.selections.map(({ start }) => {
-      const offset = sourceOffset(original, start);
-      const removed = deletions.reduce((total, range) => total
-        + Math.max(0, Math.min(offset, range.end) - range.start), 0);
-      return offset - removed;
-    }))];
+    for (const range of deletions.slice().reverse()) {
+      // A copied trailing newline restores the boundary before the unselected next line. Keep
+      // that line separate during analysis too, so its code or comment prefix is not absorbed.
+      range.separator = range.normalised && text.endsWith("\n")
+        && sourcePosition(original, range.end).character === 0 ? eol : "";
+      range.text += range.separator;
+      buffer.replace(range.start, range.end, range.text);
+    }
+    const afterDeletion = (offset) => deletions.reduceRight((at, range) =>
+      at >= range.start && at <= range.end ? range.start + range.text.length - range.separator.length
+        : moveOffset(at, range), offset);
+    const destinations = new Map(deletions.filter(({ normalised }) => normalised).map((range) =>
+      [afterDeletion(range.start), range]));
+    const cursors = [...new Set(editor.selections.map(({ start }) => afterDeletion(sourceOffset(original, start))))];
     const source = buffer.text;
     let syntax;
-    if (source === original) syntax = await getContext(document);
+    if (source === original) syntax = originalSyntax || await getContext(document);
     else {
       try {
         syntax = language ? await engine.clipboardText(source, language.scanner)
@@ -356,13 +415,14 @@ function activate(context, { engine, languageFor, reportError = () => {} }) {
       } catch (error) { reportError(error); syntax = { lines: {}, ranges: [] }; }
     }
     if (!syntax || !current()) return;
-    const eol = document.eol === (vscode.EndOfLine?.CRLF ?? 2) ? "\r\n" : "\n";
     const physicalLines = source.split(/\r?\n/);
     const plans = [];
     for (const cursor of cursors) {
       const position = sourcePosition(source, cursor);
       const line = physicalLines[position.line], before = line.slice(0, position.character);
-      const info = syntax.lines[position.line];
+      const destination = destinations.get(cursor);
+      const scanned = syntax.lines[position.line];
+      const info = scanned && { ...scanned, ...destination?.comment };
       const comment = info && position.character <= info.end ? info : null;
       let plan = { start: cursor, end: cursor, text: text.replace(/\r?\n/g, eol) };
       if (comment) {
@@ -386,10 +446,12 @@ function activate(context, { engine, languageFor, reportError = () => {} }) {
           const end = Math.max(position.character, info.contentStart);
           const suffix = line.slice(end, info.end);
           plan.text = renderComment(lines, info.continuation, /\S/.test(suffix), eol);
-          if (position.character < info.contentStart || lines[0]?.indent) {
+          const blankFirst = destination?.comment && lines.length > 1 && !/\S/.test(lines[0].body);
+          if (position.character < info.contentStart || lines[0]?.indent || blankFirst) {
             plan.start = cursor - position.character;
             plan.end = plan.start + end;
-            plan.text = offsetPrefix(position.character < info.contentStart ? info.prefix : before,
+            const prefix = position.character < info.contentStart ? info.prefix : before;
+            plan.text = offsetPrefix(blankFirst ? prefix.replace(/[ \t]+$/, "") : prefix,
               lines[0]?.indent || "") + plan.text;
           }
         }
@@ -412,7 +474,10 @@ function activate(context, { engine, languageFor, reportError = () => {} }) {
             })) { plan.text = candidate; break; }
           }
         }
+        // Copying preserves blank physical lines verbatim, including the first line's spaces.
+        if (destination && /^[ \t]*\r?\n/.test(plan.text)) plan.start = cursor - before.length;
       }
+      if (destination?.separator) plan.end = Math.max(plan.end, cursor + destination.separator.length);
       plans.push(plan);
     }
     plans.sort((a, b) => b.start - a.start || b.end - a.end);
