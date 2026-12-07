@@ -16,7 +16,6 @@ async function fixture(t) {
   const forest = new ReplacementForest([
     {
       text: 'local work\n',
-      disk: 'saved work\n',
       blame: [{ commit: '0'.repeat(40), filename: 'file.txt', originalLine: 0 }],
     },
   ]);
@@ -30,7 +29,7 @@ async function fixture(t) {
   let buffer = forest.text();
   const document = { uri: { fsPath: file }, getText: () => buffer };
 
-  await fs.writeFile(file, forest.disk());
+  await fs.writeFile(file, 'saved work\n');
   await git(directory, ['init', '-q', '-b', 'main']);
   await git(directory, ['add', '.']);
   await git(directory, [
@@ -53,22 +52,21 @@ async function fixture(t) {
   };
 }
 
-test('an interrupted write reaching the editor resumes the desired forest', async (t) => {
+test('an interrupted edit reaching the editor resumes the desired forest', async (t) => {
   const h = await fixture(t);
 
   await h.store.prepare(h.file, h.model, h.next);
-  await fs.writeFile(h.file, h.next.disk());
   h.buffer(h.next.text());
   const resumed = await new BlockHistoryStore(h.directory).get(h.document);
 
   assert.equal(resumed.forest.text(), 'older\n');
   resumed.forest.right(0);
   assert.equal(resumed.forest.text(), 'local work\n');
-  assert.equal(resumed.forest.disk(), 'saved work\n');
+  assert.equal(await fs.readFile(h.file, 'utf8'), 'saved work\n');
   assert.ok(!JSON.parse(await fs.readFile(h.store.filename(h.file))).pending);
 });
 
-test('an interrupted write before replacement retains the original working state', async (t) => {
+test('an interrupted edit before replacement retains the original working state', async (t) => {
   const h = await fixture(t);
 
   await h.store.prepare(h.file, h.model, h.next);
@@ -94,10 +92,10 @@ test('an incompatible interrupted snapshot is discarded without changing editor 
   const h = await fixture(t);
 
   await h.store.prepare(h.file, h.model, h.next);
-  await fs.writeFile(h.file, h.next.disk());
+  h.buffer('unrelated edit\n');
   assert.equal(await new BlockHistoryStore(h.directory).get(h.document), undefined);
-  assert.equal(h.document.getText(), 'local work\n');
-  assert.equal(await fs.readFile(h.file, 'utf8'), h.next.disk());
+  assert.equal(h.document.getText(), 'unrelated edit\n');
+  assert.equal(await fs.readFile(h.file, 'utf8'), 'saved work\n');
   await assert.rejects(fs.stat(h.store.filename(h.file)), { code: 'ENOENT' });
 });
 
@@ -121,7 +119,7 @@ test('resetting a repository removes its block sessions and leaves other reposit
 test('a structurally invalid forest is discarded before it can break navigation', async (t) => {
   const h = await fixture(t);
   await h.store.write(h.file, {
-    file: h.file, root: h.directory, head: h.model.head,
+    mode: 'buffer', file: h.file, root: h.directory, head: h.model.head,
     roots: [{ text: 'old\n', disk: 'old\n', blame: [null] }],
   });
 

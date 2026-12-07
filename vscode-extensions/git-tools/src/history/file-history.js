@@ -57,7 +57,7 @@ function revisions(log, head, file) {
 }
 
 function equal(a, b) {
-  return a.disk === b.disk && a.text === b.text && a.dirty === b.dirty;
+  return a.disk === b.disk && a.text === b.text;
 }
 
 class FileHistory {
@@ -77,10 +77,10 @@ class FileHistory {
 
   async load(file) {
     const valid = (state) => state && typeof state.text === 'string' &&
-      typeof state.disk === 'string' && typeof state.dirty === 'boolean' &&
+      typeof state.disk === 'string' &&
       Buffer.from(state.disk, 'base64').toString('base64') === state.disk;
 
-    return this.cache.read(file, (value) => value.file === file &&
+    return this.cache.read(file, (value) => value.mode === 'buffer' && value.file === file &&
       typeof value.root === 'string' && typeof value.head === 'string' &&
       Array.isArray(value.entries) && value.entries.every((entry) =>
         /^[a-f0-9]{40,64}$/.test(entry.commit) && typeof entry.path === 'string') &&
@@ -111,16 +111,9 @@ class FileHistory {
     if (!session) {
       return;
     }
-    let index = session.index;
+    // A pending replacement may have reached the buffer before journalling finished.
+    const index = session.pending?.index ?? session.index;
 
-    if (session.pending) {
-      // A replacement may have reached disk before an interrupted editor reload.
-      const disk = await fs.readFile(file);
-
-      if (disk.toString('base64') === session.pending.state.disk) {
-        index = session.pending.index;
-      }
-    }
     this.routes.set(file, {
       file,
       root: session.root,
@@ -142,7 +135,7 @@ class FileHistory {
 
     text(disk);
 
-    return { disk: disk.toString('base64'), ...editor.read() };
+    return { disk: disk.toString('base64'), text: editor.read().text };
   }
 
   async content(root, revision) {
@@ -153,15 +146,25 @@ class FileHistory {
     }
     const bytes = await git(root, 'cat-file', '--filters', `${revision.commit}:${revision.path}`);
 
-    return { disk: bytes.toString('base64'), text: text(bytes), dirty: false };
+    return { text: text(bytes) };
   }
 
   async step(file, direction, editor) {
     let session = await this.load(file);
     const current = await this.capture(file, editor);
+    const normalise = editor.normalise || ((value) => value);
 
     if (session && session.file !== file) {
       throw new Error('The file history snapshot belongs to another file.');
+    }
+    // Saving the visible revision changes disk contents and dirty state, but keeps
+    // its navigation position. Returning later must leave that explicit save intact.
+    if (session) {
+      for (const state of [session.expected, session.pending?.state].filter(Boolean)) {
+        if (current.text === state.text && text(Buffer.from(current.disk, 'base64')) === current.text) {
+          state.disk = current.disk;
+        }
+      }
     }
     if (session?.pending && !equal(current, session.expected) && !equal(current, session.pending.state)) {
       await this.discard(file);
@@ -178,7 +181,7 @@ class FileHistory {
       const route = this.routes.get(file);
 
       if (route && (await git(route.root, 'rev-parse', 'HEAD')).toString().trim() === route.head) {
-        session = { ...route, original: current, expected: current };
+        session = { mode: 'buffer', ...route, original: current, expected: current };
       } else {
         this.routes.delete(file);
       }
@@ -206,11 +209,11 @@ class FileHistory {
       );
       const entries = revisions(log, head, relative);
       const tip = await this.content(root, entries[0]);
-      // A clean file already shows HEAD, so the first Left should reach an older revision.
-      if (equal(current, tip)) {
+      // Skip HEAD when it is already visible, regardless of the saved contents.
+      if (current.text === normalise(tip.text)) {
         entries.shift();
       }
-      session = { file, root, head, entries, index: -1, original: current, expected: current };
+      session = { mode: 'buffer', file, root, head, entries, index: -1, original: current, expected: current };
     }
     if (session.file !== file) {
       throw new Error('The file history snapshot belongs to another file.');
@@ -251,8 +254,9 @@ class FileHistory {
     if (index < -1 || index >= session.entries.length) {
       return index < -1 ? 'Already at the working copy' : 'Already at the oldest file revision';
     }
-    const state =
+    const target =
       index === -1 ? session.original : await this.content(session.root, session.entries[index]);
+    const state = { text: normalise(target.text), disk: current.disk };
     // Check again after asynchronous Git reads, so typing during a lookup cannot be overwritten.
     if (!equal(current, await this.capture(file, editor))) {
       throw new Error('The file changed during history lookup. Try again.');
@@ -278,13 +282,18 @@ class FileHistory {
 
       if (!actual || (!equal(actual, current) && !equal(actual, state))) {
         error.code = 'CONTENTS_UNCERTAIN';
-        error.message = 'The file replacement did not finish. Check the editor and saved file contents.';
+        error.message = 'The editor replacement did not finish. Check the editor contents.';
       }
       throw error;
     }
-    if (!equal(state, await this.capture(file, editor))) {
+    const actual = await this.capture(file, editor);
+    // Auto Save or an explicit save may have run after the editor edit completed.
+    if (actual.text === state.text && text(Buffer.from(actual.disk, 'base64')) === actual.text) {
+      state.disk = actual.disk;
+    }
+    if (!equal(state, actual)) {
       await this.discard(file);
-      throw Object.assign(new Error('The file replacement did not finish. Check the editor and saved file contents.'), {
+      throw Object.assign(new Error('The editor replacement did not finish. Check the editor contents.'), {
         code: 'CONTENTS_UNCERTAIN',
       });
     }
@@ -367,14 +376,16 @@ function register(vscode, context, operations = require('./operations').create(v
       return operations.run(file, async (job) => {
         try {
           const message = await history.step(file, direction, {
-            read: () => ({ text: document.getText(), dirty: document.isDirty }),
+            read: () => ({ text: document.getText() }),
+            normalise: (value) => value.replace(/\r?\n/g,
+              document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n'),
             async replace(state, expected) {
               replacing.add(file);
               const cursor = editor.selection.active;
 
               try {
                 await replace(vscode, editor, {
-                  disk: Buffer.from(state.disk, 'base64'), text: state.text,
+                  text: state.text,
                 }, { disk: Buffer.from(expected.disk, 'base64'), text: expected.text }, job);
                 if (vscode.window.activeTextEditor?.document === document) {
                   const position = document.validatePosition(cursor);

@@ -17,14 +17,13 @@ function attribution(commit, text, start = 0) {
 
 const value = (commit, text, start = 0) => ({
   text,
-  disk: text,
   blame: attribution(commit, text, start),
 });
 
 async function tree() {
   const a = 'A1\nA2\nA3\n';
   const d = 'D1\nD2\n';
-  const forest = await ReplacementForest.create(a + d, a + d, [
+  const forest = await ReplacementForest.create(a + d, [
     ...attribution('a', a),
     ...attribution('d', d),
   ]);
@@ -103,25 +102,21 @@ test('empty replacements retain an anchor and Right restores the vanished block'
   assert.equal(forest.text(), a + d);
 });
 
-test('returning one dirty block preserves the saved/unsaved distinction in its neighbours', async () => {
+test('returning one block preserves unsaved contents in its neighbours', async () => {
   const text = 'local A\nD1\nD2\n';
-  const disk = 'saved A\nD1\nD2\n';
-  const forest = await ReplacementForest.create(text, disk, [
+  const forest = await ReplacementForest.create(text, [
     ...attribution('0', 'local A\n'),
     ...attribution('d', 'D1\nD2\n'),
   ]);
 
   await forest.left(1, async () => value('5', 'older D\n'));
   assert.equal(forest.text(), 'local A\nolder D\n');
-  assert.equal(forest.disk(), 'saved A\nolder D\n');
   forest.right(1);
   assert.equal(forest.text(), text);
-  assert.equal(forest.disk(), disk);
   await forest.left(0, async () => value('a', 'committed A\n'));
-  assert.equal(forest.disk(), 'committed A\nD1\nD2\n');
+  assert.equal(forest.text(), 'committed A\nD1\nD2\n');
   forest.right(0);
   assert.equal(forest.text(), text);
-  assert.equal(forest.disk(), disk);
 });
 
 test('a typed edit discards its enclosing forward tree but preserves an independent root', async () => {
@@ -133,7 +128,7 @@ test('a typed edit discards its enclosing forward tree but preserves an independ
   const edited = 'typed\nb2\nb3\nC\nold D\n';
   const data = [...attribution('0', 'typed\n'), ...forest.attribution().slice(1)];
 
-  await forest.reconcile(edited, forest.disk(), data);
+  await forest.reconcile(edited, data);
   assert.equal(forest.text(), edited);
   assert.equal(forest.right(0), undefined);
   assert.ok(!JSON.stringify(forest).includes('A1'));
@@ -156,7 +151,7 @@ test('editing B prunes its ancestors while an expanded sibling C keeps its own r
   assert.equal(forest.text(), 'b1\nb2\nb3\nold C\nD1\nD2\n');
   const text = forest.text().replace('b1', 'typed');
 
-  await forest.reconcile(text, forest.disk(), [
+  await forest.reconcile(text, [
     ...attribution('0', 'typed\n'),
     ...forest.attribution().slice(1),
   ]);
@@ -218,7 +213,7 @@ test('real Git: a predecessor splits into historical blame and can recurse by ea
   const third = await r.commit('all new one\nall new two\nend\n', 'Replace both');
   const text = await fs.readFile(r.file, 'utf8');
   const data = await blame(r.file, text);
-  const forest = await ReplacementForest.create(text, text, data.lines);
+  const forest = await ReplacementForest.create(text, data.lines);
   const load = (node) => predecessor(r.root, node);
 
   await forest.left(0, load);
@@ -243,7 +238,7 @@ test('real Git: inserted blocks disappear and root-commit blocks have an empty p
   await r.commit('top\ninserted\nbottom\n', 'Insert');
   const text = await fs.readFile(r.file, 'utf8');
   const data = await blame(r.file, text);
-  const forest = await ReplacementForest.create(text, text, data.lines);
+  const forest = await ReplacementForest.create(text, data.lines);
 
   await forest.left(1, (node) => predecessor(r.root, node));
   assert.equal(forest.text(), 'top\nbottom\n');
@@ -263,7 +258,6 @@ test('real Git: uncommitted blocks revert to HEAD without touching the neighbour
   const data = await blame(r.file, text);
   const forest = await ReplacementForest.create(
     text,
-    await fs.readFile(r.file, 'utf8'),
     data.lines,
   );
 
@@ -293,7 +287,7 @@ test('real Git: predecessor paths follow renames', async (t) => {
   ]);
   const text = await fs.readFile(file, 'utf8');
   const data = await blame(file, text);
-  const forest = await ReplacementForest.create(text, text, data.lines);
+  const forest = await ReplacementForest.create(text, data.lines);
 
   await forest.left(1, (node) => predecessor(r.root, node));
   assert.equal(forest.text(), 'top\nold\nbottom\nmore context\n');
@@ -309,7 +303,7 @@ test('an ambiguous partial many-to-many replacement leaves the forest unchanged'
   await r.commit('later one\nnew two\n', 'Change first');
   const text = await fs.readFile(r.file, 'utf8');
   const data = await blame(r.file, text);
-  const forest = await ReplacementForest.create(text, text, data.lines);
+  const forest = await ReplacementForest.create(text, data.lines);
 
   await assert.rejects(
     forest.left(1, (node) => predecessor(r.root, node)),
@@ -329,7 +323,7 @@ for (const [oldText, newText] of [
     await r.commit(oldText, 'Initial');
     await r.commit(newText, 'Replace');
     const data = await blame(r.file, newText);
-    const forest = await ReplacementForest.create(newText, newText, data.lines);
+    const forest = await ReplacementForest.create(newText, data.lines);
 
     await forest.left(0, (node) => predecessor(r.root, node));
     assert.equal(forest.text(), oldText);

@@ -51,9 +51,8 @@ function sameBlock(a, b) {
   );
 }
 
-function blocks(text, attribution, disk = text, changes = [], working) {
+function blocks(text, attribution, working) {
   const source = lines(text);
-  const saved = lines(disk);
   const result = [];
 
   for (let start = 0; start < source.length;) {
@@ -63,11 +62,8 @@ function blocks(text, attribution, disk = text, changes = [], working) {
       end++;
     }
 
-    const [a, b] = range(changes, start, end, saved.length, source.length);
-
     result.push({
       text: source.slice(start, end).join(''),
-      disk: saved.slice(a, b).join(''),
       blame: attribution.slice(start, end),
       working:
         working && /^0+$/.test(attribution[start]?.commit || '')
@@ -146,7 +142,7 @@ async function predecessor(root, node) {
       !parent ||
       !(await git(root, ['--literal-pathspecs', 'ls-tree', '-z', parent, '--', filename]))
     ) {
-      return { text: '', disk: '', blame: [] };
+      return { text: '', blame: [] };
     }
     before = (await historical(root, parent, filename)).text;
     after = working.text;
@@ -161,7 +157,7 @@ async function predecessor(root, node) {
     end = start + count(node);
   }
   if (!parent || filename === undefined) {
-    return { text: '', disk: '', blame: [] };
+    return { text: '', blame: [] };
   }
   if (/[\0\uFFFD]/.test(before) || /[\0\uFFFD]/.test(after)) {
     throw new Error('This predecessor is not ordinary UTF-8 text.');
@@ -176,7 +172,7 @@ async function predecessor(root, node) {
   const data = b > a ? await historical(root, parent, filename) : { blame: [] };
   const text = oldLines.slice(a, b).join('');
 
-  return { text, disk: text, blame: data.blame.slice(a, b) };
+  return { text, blame: data.blame.slice(a, b) };
 }
 
 class ReplacementForest {
@@ -184,23 +180,21 @@ class ReplacementForest {
     this.roots = roots;
   }
 
-  static async create(text, disk, attribution) {
+  static async create(text, attribution) {
     return new ReplacementForest(
-      blocks(text, attribution, disk, await hunks(disk, text), { text }),
+      blocks(text, attribution, { text }),
     );
   }
 
   leaves() {
     const result = [];
     let start = 0;
-    let diskStart = 0;
     const visit = (node, parent, path) => {
       if (node.children) {
         node.children.forEach((child, i) => visit(child, node, [...path, i]));
       } else {
-        result.push({ node, parent, path, start, diskStart });
+        result.push({ node, parent, path, start });
         start += count(node);
-        diskStart += lines(node.disk).length;
       }
     };
 
@@ -212,11 +206,6 @@ class ReplacementForest {
   text() {
     return this.leaves()
       .map(({ node }) => node.text)
-      .join('');
-  }
-  disk() {
-    return this.leaves()
-      .map(({ node }) => node.disk)
       .join('');
   }
   attribution() {
@@ -261,7 +250,7 @@ class ReplacementForest {
     }
     const children = blocks(text, before.blame);
     // A vanished block is still a child, so Right knows which parent to restore.
-    target.node.children = children.length ? children : [{ text: '', disk: '', blame: [] }];
+    target.node.children = children.length ? children : [{ text: '', blame: [] }];
 
     return { line: target.start, empty: !text };
   }
@@ -288,29 +277,10 @@ class ReplacementForest {
   // as independent roots, because their own restoration cannot overwrite the edit.
   // Rebuilt blocks retain historical attribution on unchanged lines and get a local
   // predecessor for newly typed lines; the abandoned forward contents are not retained.
-  async reconcile(text, disk, liveBlame) {
+  async reconcile(text, liveBlame) {
     const oldText = this.text();
 
     if (text === oldText) {
-      if (disk === this.disk()) {
-        return;
-      }
-      const changes = await hunks(disk, text);
-      const saved = lines(disk);
-      const total = lines(text).length;
-
-      for (const leaf of this.leaves()) {
-        const [a, b] = range(
-          changes,
-          leaf.start,
-          leaf.start + count(leaf.node),
-          saved.length,
-          total,
-        );
-
-        leaf.node.disk = saved.slice(a, b).join('');
-      }
-
       return;
     }
     const changes = await hunks(oldText, text);
@@ -395,7 +365,7 @@ class ReplacementForest {
 
     this.roots.forEach(promote);
     if (!spans.length) {
-      this.roots = blocks(text, attribution, disk, await hunks(disk, text), { text });
+      this.roots = blocks(text, attribution, { text });
       return;
     }
     const reverse = changes.map((h) => ({
@@ -404,8 +374,6 @@ class ReplacementForest {
       newStart: h.oldStart,
       newCount: h.oldCount,
     }));
-    const savedChanges = await hunks(disk, text);
-    const saved = lines(disk);
     const roots = [];
 
     for (let i = 0; i < spans.length;) {
@@ -432,12 +400,9 @@ class ReplacementForest {
         }
       }
       const segment = newLines.slice(from, to).join('');
-      const [savedFrom, savedTo] = range(savedChanges, from, to, saved.length, newLines.length);
       const rebuilt = blocks(
         segment,
         attribution.slice(from, to),
-        saved.slice(savedFrom, savedTo).join(''),
-        await hunks(saved.slice(savedFrom, savedTo).join(''), segment),
         { text, offset: from },
       );
       let position = from;
@@ -455,7 +420,6 @@ class ReplacementForest {
           // Prior visible contents, never an ancestor's discarded forward snapshot.
           node.localBefore = {
             text: prior,
-            disk: prior,
             blame: oldBlame.slice(oldFrom, oldTo),
             working: { text: oldText, start: oldFrom, end: oldTo },
           };

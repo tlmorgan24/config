@@ -84,12 +84,11 @@ exports.create = (vscode, history, { stateFor, refresh, paint, operations }) => 
           throw new Error('The file changed before block replacement. Try again.');
         }
         const wanted = forest.text();
-        const saved = forest.disk();
 
         job.check();
         state.applying = true;
         await replace(vscode, editor, {
-          disk: Buffer.from(disk.bom + saved), text: wanted,
+          text: wanted,
         }, { disk: Buffer.from(disk.bom + disk.text), text: original }, job);
         await history.current(model);
         model.forest = forest;

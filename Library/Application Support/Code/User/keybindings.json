@@ -545,7 +545,8 @@
     "when": "editorTextFocus"
   },
 
-  // macOS sends Fn+Left/Right as Home/End. Step through this file's Git history on disk.
+  // macOS sends Fn+Left/Right as Home/End. Step through this file's Git history
+  // in the editor without saving.
   {
     "key": "home",
     "command": "gitTools.previousFileRevision",

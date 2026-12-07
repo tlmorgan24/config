@@ -236,15 +236,18 @@ exports.run = async () => {
   await vscode.commands.executeCommand('gitTools.toggleBlame');
   const step = async (direction, line) => {
     editor.selection = new vscode.Selection(line, 0, line, 0);
+    const saved = fs.readFileSync(historyFile);
     await vscode.commands.executeCommand(
       direction < 0 ? 'gitTools.previousBlameRevision' : 'gitTools.nextBlameRevision',
     );
     await controller.settled();
+    assert.deepEqual(fs.readFileSync(historyFile), saved, 'history navigation must not save');
   };
 
   for (const line of [0, 1]) {
     await step(-1, line);
     assert.equal(editor.document.getText(), older + inserted + tail);
+    assert.equal(editor.document.isDirty, true, 'a historical revision must be an unsaved edit');
     await step(1, line);
     assert.equal(editor.document.getText(), newer + inserted + tail);
   }
@@ -259,6 +262,22 @@ exports.run = async () => {
   await signals.wait('history-empty-inspected');
   await step(1, 2);
   await step(1, 1);
+  assert.equal(editor.document.getText(), newer + inserted + tail);
+  assert.equal(fs.readFileSync(historyFile, 'utf8'), newer + inserted + tail);
+
+  // Saving a historical block keeps its return tree and later navigation stays unsaved.
+  await step(-1, 1);
+  await editor.document.save();
+  assert.equal(fs.readFileSync(historyFile, 'utf8'), older + inserted + tail);
+  await step(1, 1);
+  assert.equal(editor.document.getText(), newer + inserted + tail);
+  assert.equal(editor.document.isDirty, true);
+  await editor.document.save();
+
+  // Editor undo restores a navigation edit without writing the file.
+  await step(-1, 1);
+  await vscode.commands.executeCommand('undo');
+  await controller.settled();
   assert.equal(editor.document.getText(), newer + inserted + tail);
   assert.equal(fs.readFileSync(historyFile, 'utf8'), newer + inserted + tail);
 
@@ -287,6 +306,16 @@ exports.run = async () => {
   assert.equal(editor.document.getText(), rebased);
   await vscode.commands.executeCommand('gitTools.nextFileRevision');
   assert.equal(editor.document.getText(), newer + inserted + tail);
+
+  // Whole-file navigation also edits the buffer and remains available to editor undo.
+  await vscode.commands.executeCommand('gitTools.previousFileRevision');
+  assert.equal(editor.document.getText(), rebased);
+  assert.equal(editor.document.isDirty, true);
+  assert.equal(fs.readFileSync(historyFile, 'utf8'), newer + inserted + tail);
+  await vscode.commands.executeCommand('undo');
+  await controller.settled();
+  assert.equal(editor.document.getText(), newer + inserted + tail);
+  assert.equal(fs.readFileSync(historyFile, 'utf8'), newer + inserted + tail);
 
   // A pending operation on another file must not hold blame or diff commands.
   let releaseOther;

@@ -53,7 +53,7 @@ async function repository(t) {
   return { root, storage, file, a, head, commit };
 }
 
-async function harness(t, r, buffer, { holdWarnings = false, watchHead = false, writeFile } = {}) {
+async function harness(t, r, buffer, { holdWarnings = false, watchHead = false, applyEdit } = {}) {
   buffer ??= (await fs.readFile(r.file, 'utf8')).replace(/^\uFEFF/, '');
   let dirty = buffer !== (await fs.readFile(r.file, 'utf8')).replace(/^\uFEFF/, '');
   const listeners = new Map();
@@ -205,10 +205,9 @@ async function harness(t, r, buffer, { holdWarnings = false, watchHead = false, 
       registerTextDocumentContentProvider: () => ({ dispose() {} }),
       onDidChangeTextDocument: event('change'),
       onDidCloseTextDocument: event('close'),
-      fs: { writeFile: (uri, bytes) => writeFile
-        ? writeFile(uri, bytes, { vscode, document, editor, edit: replace, focus })
-        : fs.writeFile(uri.fsPath, bytes) },
+      fs: { writeFile() { assert.fail('navigation must not write to disk'); } },
       async applyEdit(edit) {
+        if (applyEdit) return applyEdit(edit, { vscode, document, editor, edit: replace, focus });
         replace(edit.text);
         return true;
       },
@@ -283,10 +282,12 @@ async function harness(t, r, buffer, { holdWarnings = false, watchHead = false, 
     if (line !== undefined) {
       editor.selection = new Selection(new Position(line, 0), new Position(line, 0));
     }
+    const saved = await fs.readFile(r.file);
     await commands.get(
       direction < 0 ? 'gitTools.previousBlameRevision' : 'gitTools.nextBlameRevision',
     )();
     assert.deepEqual(warnings, []);
+    assert.deepEqual(await fs.readFile(r.file), saved, 'navigation must leave disk contents untouched');
   };
 
   return {
@@ -403,13 +404,14 @@ test('an unavailable step is silent and releases navigation, refresh and subsequ
   assert.equal(h.text(), 'typed one\nnew two\n');
 });
 
-test('a failed disk write releases the file and permits the very next navigation command', async (t) => {
+test('a failed editor edit releases the file and permits the very next navigation command', async (t) => {
   const r = await repository(t);
   let fail = true;
   const h = await harness(t, r, undefined, {
-    async writeFile(uri, bytes) {
-      if (fail) { fail = false; throw new Error('Write failed'); }
-      await fs.writeFile(uri.fsPath, bytes);
+    async applyEdit(edit, env) {
+      if (fail) { fail = false; return false; }
+      env.edit(edit.text);
+      return true;
     },
   });
   const original = h.text();
@@ -423,28 +425,28 @@ test('a failed disk write releases the file and permits the very next navigation
   assert.equal(h.text(), original);
 });
 
-test('switching tabs during a disk write cancels cleanly without reverting the newly active editor', async (t) => {
+test('switching tabs during an editor edit leaves the newly active editor untouched', async (t) => {
   const r = await repository(t);
   let once = true;
   const h = await harness(t, r, undefined, {
-    async writeFile(uri, bytes, env) {
-      await fs.writeFile(uri.fsPath, bytes);
+    async applyEdit(edit, env) {
+      const uri = env.document.uri;
+      env.edit(edit.text);
       if (once) {
         once = false;
         await env.focus({ ...env.editor, document: { ...env.document,
           uri: { ...uri, fsPath: uri.fsPath + '.other', toString: () => uri.toString() + '.other' },
         } });
       }
+      return true;
     },
   });
   const original = h.text();
 
   await h.left(0);
-  assert.equal(h.text(), original);
+  assert.notEqual(h.text(), original);
   assert.equal(await fs.readFile(r.file, 'utf8'), original);
   await h.focus();
-  await h.left(0);
-  assert.notEqual(h.text(), original);
   await h.right(1);
   assert.equal(h.text(), original);
 });
@@ -454,20 +456,21 @@ test('an uncertain replacement reports once without waiting for dismissal or loc
   let once = true;
   const h = await harness(t, r, undefined, {
     holdWarnings: true,
-    async writeFile(uri, bytes, env) {
-      await fs.writeFile(uri.fsPath, bytes);
-      if (once) { once = false; env.edit('typing during the write\n'); }
+    async applyEdit(edit, env) {
+      env.edit(edit.text);
+      if (once) { once = false; env.edit('typing during the edit\n'); }
+      return true;
     },
   });
 
   await h.command('gitTools.previousBlameRevision');
   assert.equal(h.warnings.length, 1);
-  assert.match(h.warnings[0], /Check the editor and saved file/);
+  assert.match(h.warnings[0], /Check the editor contents/);
   assert.deepEqual(await h.snapshots(), []);
   h.warnings.length = 0;
   await h.left(0);
   await h.right(0);
-  assert.equal(h.text(), 'typing during the write\n');
+  assert.equal(h.text(), 'typing during the edit\n');
 });
 
 test('block navigation keeps working with an unwritable history cache', async (t) => {
@@ -518,7 +521,7 @@ for (const depth of [1, 2]) {
       const expected = depth === 1 || line === 3 ? original : first;
 
       assert.equal(h.text(), expected);
-      assert.equal(await fs.readFile(r.file, 'utf8'), expected);
+      assert.equal(await fs.readFile(r.file, 'utf8'), original);
     });
   }
 }
@@ -536,7 +539,7 @@ test('unsaved neighbouring contents, staged changes and nested history survive c
   await h.left(0);
   await h.left(0);
   assert.equal(h.text(), 'b1\nb2-edit\nb3\nC\nseparator\nunsaved D\n');
-  assert.equal(await fs.readFile(r.file, 'utf8'), 'b1\nb2-edit\nb3\nC\nseparator\nD1\n');
+  assert.equal(await fs.readFile(r.file, 'utf8'), original);
   h.dispose();
   const resumed = await harness(t, r, h.text());
 
@@ -655,5 +658,30 @@ for (const action of ['toggle', 'close']) {
     await h.settled();
     assert.deepEqual(await h.snapshots(), []);
     assert.deepEqual(h.warnings, []);
+  });
+}
+
+for (const depth of [1, 2]) {
+  test(`saving a historical block at depth ${depth} preserves its return tree after reload`, async (t) => {
+    const r = await repository(t);
+    const original = await fs.readFile(r.file, 'utf8');
+    const h = await harness(t, r, original.replace('D1', 'unsaved neighbour'));
+
+    await h.left(0);
+    if (depth === 2) await h.left(0);
+    const saved = h.text();
+
+    // A save changes the file, without changing the visible editor text.
+    await fs.writeFile(r.file, saved);
+    h.dispose();
+    const resumed = await harness(t, r, saved);
+
+    await resumed.right(0);
+    if (depth === 2) await resumed.right(0);
+    assert.equal(resumed.text(), original.replace('D1', 'unsaved neighbour'));
+    assert.equal(await fs.readFile(r.file, 'utf8'), saved);
+    assert.equal(resumed.document.isDirty, true);
+    assert.equal(await git(r.root, ['show', ':file.txt']), original);
+    assert.deepEqual(await resumed.snapshots(), []);
   });
 }

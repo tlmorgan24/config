@@ -6,7 +6,7 @@ const { head, changed } = require('./repository');
 const { SessionCache } = require('./cache');
 
 const validNode = (node) => node && typeof node.text === 'string' &&
-  typeof node.disk === 'string' && Array.isArray(node.blame) &&
+  Array.isArray(node.blame) &&
   node.blame.every((entry) => entry && /^[a-f0-9]{40,64}$/.test(entry.commit) &&
     typeof entry.filename === 'string' && Number.isInteger(entry.originalLine) && entry.originalLine >= 0) &&
   (!node.localBefore || validNode(node.localBefore)) &&
@@ -68,7 +68,7 @@ class BlockHistoryStore {
 
     if (!this.checked.has(file)) {
       const saved = await this.cache.read(file, (value) =>
-        value.file === file && typeof value.root === 'string' && typeof value.head === 'string' &&
+        value.mode === 'buffer' && value.file === file && typeof value.root === 'string' && typeof value.head === 'string' &&
         Array.isArray(value.roots) && value.roots.every(validNode) &&
         (!value.pending || (Array.isArray(value.pending) && value.pending.every(validNode))),
       );
@@ -82,16 +82,15 @@ class BlockHistoryStore {
           this.checked.add(file);
           return;
         }
-        const disk = (await readDisk(file)).text;
         const text = document.getText();
         let forest = new ReplacementForest(saved.roots);
 
         if (saved.pending) {
           const next = new ReplacementForest(saved.pending);
 
-          if (next.text() === text && next.disk() === disk) {
+          if (next.text() === text) {
             forest = next;
-          } else if (forest.text() !== text || forest.disk() !== disk) {
+          } else if (forest.text() !== text) {
             await this.discard(file);
             return;
           }
@@ -118,7 +117,6 @@ class BlockHistoryStore {
       data = await blame(document.uri.fsPath, document.getText());
       const forest = await ReplacementForest.create(
         document.getText(),
-        (await readDisk(document.uri.fsPath)).text,
         data.lines,
       );
       // Resolve local blocks once, so snapshots never retain an unrelated full-file
@@ -194,14 +192,12 @@ class BlockHistoryStore {
     const text = document.getText();
 
     await this.current(model);
-    const disk = (await readDisk(document.uri.fsPath)).text;
-
-    if (model.forest.text() === text && model.forest.disk() === disk) {
+    if (model.forest.text() === text) {
       return model.forest;
     }
     const forest = new ReplacementForest(JSON.parse(JSON.stringify(model.forest.roots)));
 
-    await forest.reconcile(text, disk, data.lines);
+    await forest.reconcile(text, data.lines);
 
     for (const { node } of forest.leaves()) {
       if (node.localBefore) {
@@ -220,6 +216,7 @@ class BlockHistoryStore {
 
   async prepare(file, model, forest) {
     await this.write(file, {
+      mode: 'buffer',
       file,
       root: model.root,
       head: model.head,
@@ -233,6 +230,7 @@ class BlockHistoryStore {
       file,
       forest.active()
         ? {
+            mode: 'buffer',
             file,
             root: model.root,
             head: model.head,
