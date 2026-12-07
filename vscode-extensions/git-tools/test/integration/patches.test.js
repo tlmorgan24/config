@@ -143,6 +143,32 @@ test('selections preserve staged changes on the same line and neighbouring lines
   );
 });
 
+test('selected indentation insertions stage even when Git aligns them after the existing spaces', async () => {
+  const working = '    # Description\n    value=new\n';
+  const ranges = [
+    { start: 0, end: 2, originalText: '' },
+    { start: 18, end: 20, originalText: '' },
+  ];
+
+  for (const indentation of ['  ', '   ', '     ']) {
+    const index = `${indentation}# Description\n${indentation}value=staged\n`;
+    assert.equal(await stageWorkingRanges(index, working, ranges),
+      '    # Description\n    value=staged\n');
+  }
+});
+
+test('selected indentation deletions stage even when Git aligns them at the other end', async () => {
+  assert.equal(await stageWorkingRanges('    value=staged\n', '  value=working\n', [
+    { start: 0, end: 0, originalText: '  ' },
+  ]), '  value=staged\n');
+});
+
+test('equivalent insertions in repeated text preserve adjacent staged edits', async () => {
+  assert.equal(await stageWorkingRanges('aa value=staged\n', 'aaaa value=working\n', [
+    { start: 0, end: 2, originalText: '' },
+  ]), 'aaaa value=staged\n');
+});
+
 test('staged insertions immediately outside a selected working line are preserved', async () => {
   const working = 'chosen=30\n';
 

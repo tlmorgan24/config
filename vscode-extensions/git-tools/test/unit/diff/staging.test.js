@@ -12,8 +12,7 @@ const range = (startLineNumber, startColumn, endLineNumber, endColumn) => ({
   endColumn,
 });
 
-function harness(t) {
-  const original = Array.from({ length: 20 }, (_, i) => `line ${i + 1}\n`).join('');
+function harness(t, original = Array.from({ length: 20 }, (_, i) => `line ${i + 1}\n`).join('')) {
   let text = original.replace('line 10\n', 'working\n');
   let state = { head: original, index: original };
   const commands = {};
@@ -157,6 +156,26 @@ test('Stage Selection applies only the selected change, even within a larger cha
   await h.click(h.payload(desired), true);
   assert.equal(h.staged[0], desired);
   assert.equal(h.errors.length, 0);
+});
+
+test('Stage Selection includes native indentation ranges in HEAD and historical comparisons', async (t) => {
+  for (const ref of ['HEAD', 'parent']) {
+    const h = harness(t, '  value=old\nother=old\n');
+    const desired = '    value=old\nother=old\n';
+    h.input.original.query = JSON.stringify({ ref, path: h.document.uri.fsPath });
+    h.state({ index: '  value=staged\nother=staged\n' });
+    h.text('    value=working\nother=working\n');
+
+    // VS Code places the inserted spaces before the existing indentation;
+    // Git places the equivalent insertion after it.
+    await h.click(h.payload(desired, [{
+      originalRange: range(1, 1, 1, 1),
+      modifiedRange: range(1, 1, 1, 3),
+    }]), true);
+
+    assert.equal(h.staged[0], '    value=staged\nother=staged\n');
+    assert.deepEqual(h.errors, []);
+  }
 });
 
 test('explicit HEAD, commit refs and the empty index ref get custom staging; native index staging is left to VS Code', async (t) => {

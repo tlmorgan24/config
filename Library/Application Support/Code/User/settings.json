@@ -222,6 +222,9 @@
   "commentFormat.liveReflow": true,
   "commentFormat.actions": true,
 
+  // Show indentation and trailing whitespace changes so diff staging agrees with the gutter.
+  "diffEditor.ignoreTrimWhitespace": false,
+
   // Set to true to hide sidebar to save horizontal space when toggling diff/blame views with
   // cmd+d/cmd+b.
   "gitTools.autoHideSidebar": false,

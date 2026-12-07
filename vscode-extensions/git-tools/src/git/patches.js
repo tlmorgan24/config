@@ -60,6 +60,38 @@ function intersects(a, b) {
   return a.start < b.end && b.start < a.end;
 }
 
+function equivalentRange(before, after, changes, position) {
+  const change = changes[position];
+  const start = change.newStart;
+  const end = start + change.newCount;
+
+  if (change.oldCount && change.newCount) return { start, end };
+  // Diff algorithms can put the same insertion or deletion at either end of
+  // repeated text. Include equivalent positions, without crossing another edit.
+  const previous = changes[position - 1];
+  const next = changes[position + 1];
+  const oldLower = previous ? previous.oldStart + previous.oldCount : 0;
+  const newLower = previous ? previous.newStart + previous.newCount : 0;
+  const oldUpper = next ? next.oldStart : before.length;
+  const newUpper = next ? next.newStart : after.length;
+  const text = change.oldCount ? before : after;
+  const from = change.oldCount ? change.oldStart : change.newStart;
+  const to = from + (change.oldCount || change.newCount);
+  let left = 0;
+  let right = 0;
+
+  while (
+    change.oldStart - left > oldLower && start - left > newLower &&
+    text[from - left - 1] === text[to - left - 1]
+  ) left++;
+  while (
+    change.oldStart + change.oldCount + right < oldUpper && end + right < newUpper &&
+    text[from + right] === text[to + right]
+  ) right++;
+
+  return { start: start - left, end: end + right };
+}
+
 async function characterChanges(before, after, gitPath) {
   // One encoded UTF-16 code unit per line lets Git supply character offsets
   // without a second diff implementation or dependencies.
@@ -113,11 +145,18 @@ async function stageWorkingRanges(index, working, ranges, gitPath) {
 
     if (!selected.length) continue;
     // Refine only intersecting line hunks, preserving other edits on the same line.
-    const changes = await characterChanges(index.slice(oldStart, oldEnd), working.slice(start, end), gitPath);
+    const before = index.slice(oldStart, oldEnd);
+    const after = working.slice(start, end);
+    const changes = await characterChanges(before, after, gitPath);
 
-    for (const change of changes) {
+    for (const [position, change] of changes.entries()) {
       const modified = { start: start + change.newStart, end: start + change.newStart + change.newCount };
-      if (selected.some((range) => intersects(range, modified))) {
+      const equivalent = equivalentRange(before, after, changes, position);
+      equivalent.start += start;
+      equivalent.end += start;
+      if (selected.some((range) => intersects(range, modified) || intersects(range, equivalent) ||
+        (!change.newCount && range.start === range.end &&
+          equivalent.start <= range.start && range.start <= equivalent.end))) {
         // As with VS Code's selection toolbar, include the whole intersecting
         // change when a replacement cannot be divided into smaller edits.
         edits.push({
