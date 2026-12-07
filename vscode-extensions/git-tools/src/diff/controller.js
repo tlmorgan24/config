@@ -47,7 +47,9 @@ exports.register = (context, sidebar, snapshots, blame) => {
 
     const selection = editor.selection;
     const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
-    const options = { viewColumn: editor.viewColumn, preview: true };
+    // Supply the selection while opening: a later reveal can be overwritten by
+    // the diff's initial layout or a previously saved viewport.
+    const options = { viewColumn: editor.viewColumn, preview: true, selection };
 
     if (input instanceof vscode.TabInputTextDiff) {
       const working = workingUri(input.modified);
@@ -95,7 +97,10 @@ exports.register = (context, sidebar, snapshots, blame) => {
 
     if (target) {
       target.selection = selection;
-      target.revealRange(selection, vscode.TextEditorRevealType.InCenter);
+      target.revealRange(
+        new vscode.Range(selection.active, selection.active),
+        vscode.TextEditorRevealType.InCenter,
+      );
     }
   }
 

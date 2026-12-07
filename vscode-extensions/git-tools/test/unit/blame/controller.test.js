@@ -111,7 +111,11 @@ function harness(
     async showTextDocument(target, options) {
       assert.equal(target.toString(), source.document.uri.toString());
       assert.equal(options.viewColumn, 2);
-      assert.ok(!('selection' in options));
+      if (options.preview === false) {
+        assert.ok(!('selection' in options), 'returning to blame must retain the saved view state');
+      } else {
+        assert.equal(options.selection, window.activeTextEditor.selection);
+      }
       window.activeTextEditor = source;
       window.visibleTextEditors = [source];
       window.tabGroups.activeTabGroup.activeTab = { input: { uri: target } };

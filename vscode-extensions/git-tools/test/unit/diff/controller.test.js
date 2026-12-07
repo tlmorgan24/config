@@ -26,6 +26,12 @@ class TabInputTextDiff {
   }
 }
 
+class Range {
+  constructor(start, end) {
+    Object.assign(this, { start, end });
+  }
+}
+
 const file = (name = 'a') => new Uri('file', `/repo/${name}`);
 const revision = (ref, name = 'a') =>
   new Uri('git', `/repo/${name}.git`, JSON.stringify({ path: `/repo/${name}`, ref }));
@@ -63,7 +69,7 @@ function harness(sidebarVisible = false, autoHideSidebar = true, settled = async
     window.tabGroups.activeTabGroup.activeTab = { input };
     window.activeTextEditor = {
       document: { uri: input.uri || (originalSide ? input.original : input.modified) },
-      selection: { line: 12 },
+      selection: { active: { line: 12, character: 0 } },
       viewColumn: 2,
       revealRange(selection) {
         this.revealed = selection;
@@ -76,6 +82,7 @@ function harness(sidebarVisible = false, autoHideSidebar = true, settled = async
     workspace: { getConfiguration: () => ({ get: () => autoHideSidebar }) },
     window,
     TabInputTextDiff,
+    Range,
     TextEditorRevealType: { InCenter: 0 },
     commands: {
       registerCommand(id, handler) {
@@ -187,8 +194,10 @@ test('historical diff becomes editable, then toggles while retaining v1 and the 
   assert.equal(h.input().original, v1);
   assert.equal(h.input().modified.toString(), file().toString());
   assert.equal(h.window.activeTextEditor.selection, selection);
-  assert.equal(h.window.activeTextEditor.revealed, selection);
+  assert.equal(h.window.activeTextEditor.revealed.start, selection.active);
+  assert.equal(h.window.activeTextEditor.revealed.end, selection.active);
   assert.equal(h.calls[0][4].viewColumn, 2);
+  assert.equal(h.calls[0][4].selection, selection);
   await h.toggle();
   assert.equal(h.input().uri.toString(), file().toString());
   await h.toggle();
@@ -285,6 +294,7 @@ test('a standalone historical file opens an editable comparison and retains its 
   assert.equal(h.input().original, original);
   assert.equal(h.input().modified.toString(), file().toString());
   assert.equal(h.calls[0][4].viewColumn, 2);
+  assert.equal(h.calls[0][4].selection, selection);
   assert.equal(h.window.activeTextEditor.selection, selection);
   await h.toggle();
   assert.equal(h.input().uri.toString(), file().toString());
