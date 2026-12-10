@@ -11,6 +11,19 @@ zle_highlight=(
 )
 source /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
 
+# Recognise ~'/path with spaces' and ~"/path with spaces" as home-relative paths. The plugin
+# expands tildes before removing quotes, so move the first slash outside the quote for its check.
+# This wraps a plugin internal; an upgrade could require adjusting the override.
+functions[_config_highlight_expand_path_original]=$functions[_zsh_highlight_main_highlighter_expand_path]
+
+_zsh_highlight_main_highlighter_expand_path() {
+  local word=$1
+  if [[ $word[1,3] == "~'/" || $word[1,3] == '~"/' ]]; then
+    word="~/${word[2]}${word[4,-1]}"
+  fi
+  _config_highlight_expand_path_original "$word"
+}
+
 # Colours are from the Catppuccin Mocha palette, assigned as per Catppuccin's style guide
 # (https://github.com/catppuccin/catppuccin/blob/main/docs/style-guide.md).
 
