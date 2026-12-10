@@ -22,6 +22,13 @@ exports.run = async () => {
   let editor = await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/file.js'), { preview: false });
   await vscode.window.showTextDocument(vscode.Uri.file(root + '/fixture/other.js'), { preview: false });
   editor = await vscode.window.showTextDocument(editor.document);
+  if (blameLayout === 'inline') {
+    editor = await require('./sticky-scenario').run({ editor, controller, signals });
+  }
+  if (process.env.BLAME_STICKY_ONLY) {
+    signals.send('finished');
+    return;
+  }
   for (const autoHide of process.env.BLAME_SWITCHES_ONLY ? [] : [true, false]) {
     await vscode.workspace.getConfiguration('gitTools').update('autoHideSidebar', autoHide, true);
     await controller.settled();

@@ -68,6 +68,7 @@ function harness(
     scrollLeft: 35,
     viewColumn: 2,
     preview: true,
+    options: { lineNumbers: 1 },
     setDecorations(type, entries) {
       assert.ok(!type.disposed, 'disposed decorations must never be reapplied');
       rendered.push(entries);
@@ -153,6 +154,7 @@ function harness(
     Range,
     TabInputTextDiff,
     TextEditorRevealType: { InCenter: 0 },
+    TextEditorLineNumbersStyle: { Off: 0, On: 1, Relative: 2, Interval: 3 },
     ConfigurationTarget: { Global: 1 },
     DecorationRangeBehavior: { ClosedClosed: 1 },
     ThemeColor: class { constructor(id) { this.id = id; } },

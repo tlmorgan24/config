@@ -9,6 +9,7 @@ if (!process.argv.includes('--allow-visible-window')) throw new Error('Use --all
 const root = fs.mkdtempSync('/tmp/blame-presentation-');
 const blameLayout = process.argv.includes('--inline') ? 'inline' : 'gutter';
 const switchesOnly = process.argv.includes('--switch-only');
+const stickyOnly = process.argv.includes('--sticky-only');
 prepareFixture(path.resolve(__dirname, '../..'), root, {});
 execFileSync('python3', [root + '/scripts/configure-runtime.py', root + '/portable/argv.json', '--enable-snapshots']);
 console.log('Presentation recordings: ' + root);
@@ -20,6 +21,7 @@ const child = spawn('/Applications/Visual Studio Code.app/Contents/MacOS/Code', 
   '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust', root + '/fixture',
 ], { stdio: ['ignore', log, log], env: { ...process.env, BLAME_LAYOUT_CHECK_DIR: root,
   BLAME_PRESENTATION_LAYOUT: blameLayout, BLAME_SWITCHES_ONLY: switchesOnly ? '1' : '',
+  BLAME_STICKY_ONLY: stickyOnly ? '1' : '',
   VSCODE_PORTABLE: root + '/portable' } });
 let socket;
 (async () => {
@@ -95,6 +97,13 @@ let socket;
     }
     console.log('Inline row geometry:', JSON.stringify(rows[0]));
   };
+  if (blameLayout === 'inline') {
+    await require('./support/sticky').check({ evaluate, signals, root });
+  }
+  if (stickyOnly) {
+    await signals.wait('finished', 5000);
+    return;
+  }
   const recordings = {};
   const switches = ['away', 'back', 'click-away', 'click-back', 'key-away', 'key-back'];
   for (const autoHide of switchesOnly ? [] : [true, false]) {

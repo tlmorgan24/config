@@ -49,6 +49,10 @@ function prepareFixture(source, root, { profile }) {
       '  text.toString();\n'.repeat(60) +
       '}\n',
   );
+  fs.writeFileSync(root + '/fixture/sticky.js',
+    'function outer() {\n  function middle() {\n    function inner() {\n' +
+    '      console.log("Sticky scroll regression");\n'.repeat(160) +
+    '    }\n    inner();\n  }\n  middle();\n}\n');
   const git = (args) => execFileSync('git', args, { cwd: root + '/fixture', stdio: 'ignore' });
 
   git(['init']);

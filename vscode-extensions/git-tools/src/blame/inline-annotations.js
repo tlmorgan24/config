@@ -4,10 +4,23 @@ exports.create = (vscode, formatting = require('./formatting')) => {
   const decorations = new Set();
   const applied = new WeakMap();
 
+  function refreshStickyLines(editor) {
+    if (!vscode.workspace.getConfiguration('editor', editor.document.uri)
+      .get('stickyScroll.enabled', true)) return;
+    const { On, Interval } = vscode.TextEditorLineNumbersStyle;
+    const lineNumbers = editor.options.lineNumbers;
+    // Sticky scroll caches attachments until an editor option changes. Use the
+    // public, per-editor option and restore it immediately, without a timer or
+    // settings writes. Normal and interval numbers reserve the same gutter width.
+    editor.options = { lineNumbers: lineNumbers === Interval ? On : Interval };
+    editor.options = { lineNumbers };
+  }
+
   function clear(editor, state) {
     if (!applied.has(editor)) return;
     state.decorations?.forEach((decoration) => editor.setDecorations(decoration, []));
     applied.delete(editor);
+    refreshStickyLines(editor);
   }
 
   function applyPaint(editor, prepared) {
@@ -19,6 +32,7 @@ exports.create = (vscode, formatting = require('./formatting')) => {
     }
     prepared.retired.length = 0;
     applied.set(editor, prepared);
+    refreshStickyLines(editor);
   }
 
   function paint(editor, state, apply = true) {
