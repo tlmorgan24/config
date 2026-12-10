@@ -4,6 +4,8 @@ const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 const { prepareFixture } = require('./support/fixture');
 const { createSignals, pause } = require('./support/signals');
+const keyboard = process.argv.includes('--keyboard-only');
+if (keyboard) process.env.HUNK_COMMAND_CHECK = '1';
 const cases = require('./support/staging-cases');
 
 if (!process.argv.includes('--allow-visible-window')) {
@@ -32,7 +34,7 @@ const child = spawn(
   ],
   { stdio: ['ignore', log, log], env: { ...process.env, STAGING_CHECK_DIR: root, VSCODE_PORTABLE: root + '/portable' } },
 );
-const timer = setTimeout(() => { child.kill(); process.exitCode = 1; }, 180000);
+const timer = setTimeout(() => { child.kill(); process.exitCode = 1; }, keyboard ? 360000 : 180000);
 child.on('error', (error) => { clearTimeout(timer); throw error; });
 child.on('exit', (code) => {
   clearTimeout(timer);
@@ -66,8 +68,20 @@ child.on('exit', (code) => {
     socket.send(JSON.stringify({ id, method, params }));
   });
   try {
-    for (const { name, label } of cases) {
+    if (keyboard) await send('Page.bringToFront');
+    for (const { name, label, action } of cases) {
       await signals.wait(name + '-ready', 15000);
+      if (keyboard) {
+        const key = action === 'Stage' ? 's' : 'r';
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', modifiers: 2,
+          key, code: 'Key' + key.toUpperCase(), windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0) });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', modifiers: 2,
+          key, code: 'Key' + key.toUpperCase(), windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0) });
+        await pause(250);
+        signals.send(name + '-clicked');
+        await signals.wait(name + '-passed', 15000);
+        continue;
+      }
       let point;
       for (let i = 0; i < 100 && !point; i++) {
         const result = await send('Runtime.evaluate', {

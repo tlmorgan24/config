@@ -19,9 +19,22 @@
     "test:presentation": "node test/visual/presentation-runner.cjs",
     "test:diff-scroll": "node test/visual/diff-scroll-runner.cjs",
     "test:staging": "node test/visual/staging-runner.cjs",
+    "test:hunk": "node test/visual/staging-runner.cjs --keyboard-only",
     "test:snapshot": "node test/visual/snapshot-runner.cjs"
   },
   "contributes": {
+    "keybindings": [
+      {
+        "command": "gitTools.stage",
+        "key": "ctrl+s",
+        "when": "editorTextFocus && !editorReadonly"
+      },
+      {
+        "command": "gitTools.revert",
+        "key": "ctrl+r",
+        "when": "editorTextFocus && !editorReadonly"
+      }
+    ],
     "configuration": {
       "title": "Git Tools",
       "properties": {
@@ -51,6 +64,16 @@
       }
     },
     "commands": [
+      {
+        "command": "gitTools.stage",
+        "title": "Stage Selection or Cursor Hunk",
+        "category": "Git"
+      },
+      {
+        "command": "gitTools.revert",
+        "title": "Revert Selection or Cursor Hunk",
+        "category": "Git"
+      },
       {
         "command": "gitTools.toggleBlame",
         "title": "Toggle File Blame",

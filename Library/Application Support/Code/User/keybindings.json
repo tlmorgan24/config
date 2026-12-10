@@ -568,6 +568,26 @@
     "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !editorReadonly && gitTools.blameActive"
   },
 
+  // Stage/revert selected lines, or the cursor's hunk when there is no selection.
+  {
+    "key": "ctrl+s",
+    "command": "gitTools.stage",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  {
+    "key": "ctrl+r",
+    "command": "gitTools.revert",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  {
+    "key": "ctrl+r",
+    "command": "-workbench.action.openRecent"
+  },
+  {
+    "key": "cmd+r",
+    "command": "workbench.action.openRecent"
+  },
+
   // Toggle the open editor's diff from the editor or a sidebar tree.
   {
     "key": "cmd+d",

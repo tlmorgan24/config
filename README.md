@@ -350,6 +350,7 @@ Most of these are default, some are custom (or the keybinding was customised) an
 ### Miscellaneous
 
 * Run `code <files>` or `code <directory>` to open files/folder in VS Code (by default, files open in current window; folder opens in new window). Can use `file:number` syntax to open at specific line. If did not install VS Code through Homebrew, may have to manually add this to ~/.zprofile: `export PATH="/Applications/Visual Studio Code.app/Contents/Resources/app/bin:$PATH"`.
+* cmd+r: open recent file/folder (file = new tab in current window; folder = replace current window).
 * alt+cmd+c - copy relative path to current file, with reference to current line/selection if the editor is currently focused (e.g. `src/main.go`, `src/main.go:12` or `src/main.go:12-18`). With multiple cursors, copies one reference per line (separated by \n). If editor is focused, but still only want to copy only the file with no reference, do cmd+k then the same shortcut.
 * alt+cmd+shift+c - as above, but absolute instead of relative path.
 * alt+z: Toggle between views that wrap long lines vs let them run off the screen.
@@ -374,6 +375,7 @@ Most of this functionality is implemented by my Git tools extension (`vscode-ext
 
 * cmd+d: toggle git diff view of current file at current cursor location. From a historical diff (e.g. in the Source Control graph), the first press compares the file's left-hand revision with the editable working file. From a standalone file opened at an old commit, it compares that displayed revision with the editable working file. Further presses toggle between that comparison and the working file alone. Switching to another file resets the comparison to the default diff (working tree vs latest commit).
 * ctrl+up/down - in the editor, move to the diff patch above/below the cursor (works in both normal and git diff views); add shift to select. In the file explorer, open the previous/next Git-changed file (staged, unstaged or untracked).
+* ctrl+s/r - stage/revert the selection, or if no selection, the hunk the cursor is in (works in both normal and git diff views). Deletion-only hunks accept the cursor on either side of the deletion gap (but if the line also has a changed hunk, that takes priority).
 * fn+left/right - replace the current editor contents with the previous/next Git revision (without saving; save explicitly to apply the changes). With local changes, the first left removes those changes; returning all the way right restores them. Editing an older revision discards the forward history, including the original local changes. Staging is left untouched. macOS sends these shortcuts as Home/End, so physical Home/End keys have the same behaviour.
 * cmd+b: toggle git blame view of current file. In blame view:
   * cmd+d toggles between blame and a diff of the current line's commit against its parent. Diff views never show blame annotations. Opening a diff by another route switches off blame for that file, so cmd+d resumes its usual file/diff toggle.

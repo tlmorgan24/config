@@ -70,6 +70,21 @@ function selectedContent(original, working, mapping) {
 
 exports.selectedContent = selectedContent;
 
+async function stageRanges(document, working, ranges, gitPath, unchanged) {
+  const state = await indexState(document.uri, gitPath);
+  const content = state && await stageWorkingRanges(state.index, working, ranges, gitPath);
+
+  if (!unchanged()) throw new Error('The file has changed. Try staging again.');
+  if (content === undefined) {
+    throw new Error(
+      'This file cannot be staged from this comparison. Staging requires an ordinary tracked UTF-8 file with LF line endings and no Git content filters. Use Source Control to stage it.',
+    );
+  }
+  if (content !== state.index) await stageHunk(state, content, gitPath, unchanged);
+}
+
+exports.stageRanges = stageRanges;
+
 exports.register = (context) => {
   const gitPath = () => vscode.extensions.getExtension('vscode.git')?.exports?.getAPI(1).git.path;
   const setComparison = (uris) =>
@@ -144,23 +159,12 @@ exports.register = (context) => {
       if (desired !== nativeContext.originalWithModifiedChanges) {
         throw new Error('The block or selection has changed. Try staging again.');
       }
-      const state = await indexState(document.uri, gitPath());
       const ranges = nativeContext.mapping.innerChanges.map((change) => {
         const selected = stagingRange(working, change.modifiedRange);
         const before = stagingRange(original, change.originalRange);
         return { ...selected, originalText: original.slice(before.start, before.end) };
       });
-      const content = state && await stageWorkingRanges(state.index, working, ranges, gitPath());
-
-      if (!unchanged()) {
-        throw new Error('The file has changed. Try staging again.');
-      }
-      if (content === undefined) {
-        throw new Error(
-          'This file cannot be staged from this comparison. Staging requires an ordinary tracked UTF-8 file with LF line endings and no Git content filters. Use Source Control to stage it.',
-        );
-      }
-      if (content !== state.index) await stageHunk(state, content, gitPath(), unchanged);
+      await stageRanges(document, working, ranges, gitPath(), unchanged);
     } catch (error) {
       void vscode.window.showErrorMessage(`Cannot stage changes: ${error.message}`);
     }

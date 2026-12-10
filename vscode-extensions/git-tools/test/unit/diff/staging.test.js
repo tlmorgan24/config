@@ -305,7 +305,7 @@ test('already staged blocks succeed without another index write', async (t) => {
   assert.deepEqual(h.errors, []);
 });
 
-test('menu labels and icons match VS Code and custom revert controls are absent', () => {
+test('menu labels and icons match VS Code and custom revert toolbar controls are absent', () => {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(__dirname, '../../../package.json'), 'utf8'),
   );
@@ -323,7 +323,10 @@ test('menu labels and icons match VS Code and custom revert controls are absent'
   }
 
   assert.equal(
-    commands.some((item) => /revert/i.test(item.command)),
+    Object.entries(manifest.contributes.menus)
+      .filter(([menu]) => menu.startsWith('diffEditor/gutter/'))
+      .flatMap(([, items]) => items)
+      .some((item) => /revert/i.test(item.command)),
     false,
   );
   assert.equal(

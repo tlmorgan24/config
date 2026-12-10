@@ -240,6 +240,8 @@ module.exports = {
   diffText,
   lines,
   parseHunks,
+  characterChanges,
+  equivalentRange,
   stageWorkingRanges,
   indexState,
   stageHunk,

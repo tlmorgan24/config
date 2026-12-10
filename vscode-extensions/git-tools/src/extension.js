@@ -10,6 +10,7 @@ exports.activate = (context) => {
   const diff = require('./diff/controller').register(context, sidebar, snapshots, blame);
 
   require('./diff/staging').register(context);
+  require('./diff/hunk').register(context);
   require('./history/file-history').register(vscode, context, operations);
   require('./navigation/changed-files').register(vscode, context);
 
