@@ -1,14 +1,18 @@
 #!/bin/bash
 # Usage: `provide-contents [options] directory`
 #
-# Options are passed directly to the eza command. Dependencies: eza. For each entry in the
+# Options are passed directly to the eza command. Dependencies: eza, Python 3 (for size sorting). For each entry in the
 # directory, provide field 1 as the full path, and field 2 as the nicely formatted path. Use tabs to
 # separate, assumption being that tabs will not appear in any paths. If directory is empty, print
 # `<directory>/<TAB><NEWLINE>`, so that navigating into the directory is recoverable with
 # browse-action out.
 
+sort_size=false
+reverse=false
 options=()
 while [[ $# -gt 1 ]]; do
+  [[ "$1" == --sort=size ]] && sort_size=true
+  [[ "$1" == --reverse ]] && reverse=true
   options+=("$1")
   shift
 done
@@ -42,5 +46,10 @@ if [[ -z "$full_paths" && -z "$pretty_paths" ]]; then  # Nothing inside director
   printf '%s\t\n' "$current_path"
 else
   # Join corresponding lines together, tab-separated.
-  paste <(printf '%s\n' "$full_paths") <(printf '%s\n' "$pretty_paths")
+  paste <(printf '%s\n' "$full_paths") <(printf '%s\n' "$pretty_paths") |
+    if [[ "$sort_size" == true ]]; then
+      "$(dirname -- "$0")/sort-by-size" "$reverse" "${options[@]}"
+    else
+      cat
+    fi
 fi

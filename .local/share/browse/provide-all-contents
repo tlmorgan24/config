@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage: `provide-all-contents [options] directory`
 #
-# Dependencies: fd. Like provide-contents, but for every file and directory below the directory (at
+# Dependencies: fd, Python 3 (for size sorting). Like provide-contents, but for every file and directory below the directory (at
 # any depth), not just its own entries. Field 1 is the full path, field 2 the path relative to the
 # directory (coloured by fd), tab-separated. Hidden and git-ignored entries are left out (fd's
 # defaults). If nothing is found, print `<directory>/<TAB><NEWLINE>`, as provide-contents does, so
@@ -28,6 +28,7 @@ fd_options=()
 for (( i = 0; i < ${#options[@]}; i++ )); do
   case "${options[i]}" in
     --sort=modified) sort_order=modified ;;
+    --sort=size) sort_order=size ;;
     --reverse) reverse=true ;;
     --unsorted) unsorted=true ;;
     --hidden) fd_options+=("${options[i]}") ;;
@@ -46,7 +47,7 @@ directory=$(realpath -- "$directory")
 # many entries. The full path is the relative path with fd's colours (and the trailing / it gives
 # directories) removed, after the directory.
 fd --color=always --base-directory "$directory" "${fd_options[@]}" |
-  if [[ "$unsorted" == true ]]; then
+  if [[ "$unsorted" == true || "$sort_order" == size ]]; then
     cat
   else
     while IFS= read -r line; do
@@ -59,7 +60,7 @@ fd --color=always --base-directory "$directory" "${fd_options[@]}" |
       fi
     done
   fi |
-  if [[ "$unsorted" == true ]]; then
+  if [[ "$unsorted" == true || "$sort_order" == size ]]; then
     cat
   elif [[ "$sort_order" == modified ]]; then
     if [[ "$reverse" == true ]]; then
@@ -85,4 +86,9 @@ fd --color=always --base-directory "$directory" "${fd_options[@]}" |
       print prefix path "\t" $0
     }
     END { if (NR == 0) print prefix "\t" }
-  '
+  ' |
+  if [[ "$sort_order" == size && "$unsorted" != true ]]; then
+    "$(dirname -- "$0")/sort-by-size" "$reverse"
+  else
+    cat
+  fi

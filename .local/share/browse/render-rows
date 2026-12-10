@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Add sort details and render browse rows with a protected right-hand column."""
+
+import os
+from pathlib import Path
+import stat
+import sys
+import time
+
+
+def relative_time(seconds):
+    """Use the same units and boundaries as git-tools' blame relativeDate."""
+    days = max(0, seconds) / 86400
+    if days < 1 / 24:
+        return "now"
+    if days < 1:
+        return f"{int(days * 24)}h"
+    if days < 7:
+        return f"{int(days)}d"
+    if days < 30:
+        return f"{int(days / 7)}w"
+    if days < 365:
+        return f"{min(11, int(days / 30))}m"
+    return f"{int(days / 365)}y"
+
+
+def file_size(size):
+    """Format decimal byte units, rounded to the nearest whole unit."""
+    units = ("B", "KB", "MB", "GB", "TB", "PB", "EB")
+    unit = 0
+    divisor = 1
+    while unit < len(units) - 1 and size >= divisor * 1000:
+        unit += 1
+        divisor *= 1000
+    rounded = (size + divisor // 2) // divisor
+    if rounded == 1000 and unit < len(units) - 1:
+        rounded = 1
+        unit += 1
+    return f"{rounded}{units[unit]}"
+
+
+def annotate(rows, order, now):
+    for row in rows:
+        path, pretty = row.rstrip("\n").split("\t", 1)
+        label = ""
+        if pretty and order.startswith(("size-", "mtime-")):
+            try:
+                metadata = os.stat(path)
+                if order.startswith("mtime-"):
+                    label = relative_time(now - metadata.st_mtime)
+                elif not stat.S_ISDIR(metadata.st_mode):
+                    label = file_size(metadata.st_size)
+            except OSError:
+                pass
+        yield f"{path}\t{pretty}\t{label}\n"
+
+
+def render(rows, marks, order, columns):
+    for row in rows:
+        path, pretty, label = row.rstrip("\n").split("\t")
+        mark = "\x1b[38;2;166;227;161m┃\x1b[0m" if path in marks else "⠀"
+        display = mark + pretty
+        if order.startswith(("size-", "mtime-")) and pretty:
+            # Pad beyond the available list width; fzf clips only this name field and
+            # freezes the final field. This also works with a preview and wide glyphs.
+            display += " " * columns
+            label = "  " + label.rjust(6 if order.startswith("size-") else 3)
+        else:
+            # Keep a final field even without details, so freeze-right never freezes a name.
+            label = " "
+        # Keep the unpadded name separate for external matching and the original path for actions.
+        yield f"{path}\t{mark}\t{pretty}\t{display}\t{label}\n"
+
+
+def main():
+    state = Path(os.environ["BROWSE_STATE"])
+    order = (state / "sort").read_text().strip() if (state / "sort").exists() else ""
+    if sys.argv[1] == "annotate":
+        rows = annotate(sys.stdin, order, time.time())
+    else:
+        marks = set((state / "marks").read_text().splitlines())
+        try:
+            columns = os.get_terminal_size(2).columns
+        except OSError:
+            columns = int(os.environ.get("COLUMNS", "80"))
+        rows = render(sys.stdin, marks, order, columns)
+    sys.stdout.writelines(rows)
+
+
+if __name__ == "__main__":
+    main()

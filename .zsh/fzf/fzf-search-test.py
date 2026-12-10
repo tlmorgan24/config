@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import pty
 import re
+import runpy
 import socket
 import signal
 import sqlite3
@@ -19,6 +20,7 @@ import termios
 import threading
 import time
 import unittest
+import unicodedata
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,6 +49,14 @@ class Matching(unittest.TestCase):
         self.assertEqual(search.match(self.rows, "[", "regex", False, "4..", "history"), b"")
         self.assertEqual(search.match(self.rows, "^git", "regex", False, "4..", "history"),
                          b"".join(self.rows))
+
+    def test_sort_details_are_excluded_from_every_search_mode(self):
+        row = b"/file\tmark\tAlpha.txt\tdisplay text\t53MB\n"
+        for mode in ("fuzzy", "words", "phrase", "regex"):
+            with self.subTest(mode=mode):
+                self.assertEqual(search.match([row], "53MB", mode, False, "3", "default"), b"")
+                self.assertEqual(search.match([row], "Alpha", mode, False, "3", "default"), row)
+        self.assertEqual(search.match([row], "txt$", "regex", False, "3", "default"), row)
 
     def test_source_keeps_streaming_between_snapshots(self):
         cache = search.Cache("2..", "history")
@@ -259,6 +269,39 @@ class BrowseContents(unittest.TestCase):
             self.assertEqual(self.contents(directory / "link", "--only-dirs"),
                              [[str(directory / "link") + "/", ""]])
 
+    def test_size_sort_matches_eza_without_directory_totals(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            directory = Path(tmp).resolve()
+            for name, size in [("zero", 0), ("small file", 3), ("large", 8192)]:
+                (directory / name).write_bytes(b"x" * size)
+            (directory / "a directory").mkdir()
+            (directory / "z directory").mkdir()
+            (directory / "a directory/nested").write_bytes(b"x" * 16384)
+            (directory / "linked file").symlink_to("small file")
+            (directory / "linked directory").symlink_to("z directory")
+            for reverse in [False, True]:
+                options = ["--sort=size", *(["--reverse"] if reverse else [])]
+                with self.subTest(reverse=reverse):
+                    browse_rows = self.contents(directory, *options)
+                    result = subprocess.run(
+                        [str(ROOT / ".local/share/browse/provide-all-contents"),
+                         *options, str(directory)], capture_output=True, text=True, check=True)
+                    self.assertEqual(result.stderr, "")
+                    rows = [line.split("\t", 1) for line in result.stdout.splitlines()]
+                    def sizes(paths):
+                        return [None if Path(path).is_dir() else Path(path).stat().st_size
+                                for path in paths]
+                    # Compare size groups: eza does not guarantee name order for equal sizes.
+                    self.assertEqual(sizes(path for path, _ in browse_rows),
+                                     sizes(path for path, _ in rows
+                                           if Path(path).parent == directory))
+                    expected = ([None] * 3 + [16384, 8192, 3, 3, 0] if reverse else
+                                [0, 3, 3, 8192, 16384] + [None] * 3)
+                    self.assertEqual(sizes(path for path, _ in rows), expected)
+                    for path, pretty in rows:
+                        shown = re.sub(r"\x1b\[[0-9;]*m", "", pretty).rstrip("/")
+                        self.assertEqual(str(directory / shown), path)
+
     def test_root_paths_and_empty_relative_directory(self):
         rows = self.contents("/")
         self.assertTrue(rows)
@@ -267,6 +310,50 @@ class BrowseContents(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
             relative = os.path.relpath(tmp)
             self.assertEqual(self.contents(relative), [[str(Path(tmp)) + "/", ""]])
+
+
+class BrowseRows(unittest.TestCase):
+    helpers = runpy.run_path(str(ROOT / ".local/share/browse/render-rows"))
+
+    def test_relative_times_match_blame_boundaries(self):
+        relative_time = self.helpers["relative_time"]
+        for seconds, expected in [(-1, "now"), (0, "now"), (3599, "now"),
+                                  (3600, "1h"), (23 * 3600, "23h"), (86400, "1d"),
+                                  (7 * 86400, "1w"), (29 * 86400, "4w"),
+                                  (30 * 86400, "1m"), (364 * 86400, "11m"),
+                                  (365 * 86400, "1y"), (1095 * 86400, "3y")]:
+            with self.subTest(seconds=seconds):
+                self.assertEqual(relative_time(seconds), expected)
+
+    def test_sizes_use_whole_decimal_units(self):
+        for size, expected in [(0, "0B"), (999, "999B"), (1000, "1KB"),
+                               (1499, "1KB"), (1500, "2KB"), (999_500, "1MB"),
+                               (3_000_000, "3MB"), (53_000_000, "53MB"),
+                               (1_600_000_000, "2GB")]:
+            with self.subTest(size=size):
+                self.assertEqual(self.helpers["file_size"](size), expected)
+
+    def test_details_cache_metadata_and_keep_directory_sizes_blank(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            directory = Path(tmp)
+            file = directory / "file"
+            file.write_bytes(b"abc")
+            now = time.time()
+            os.utime(file, (now - 3 * 86400, now - 3 * 86400))
+            rows = [f"{file}\tfile\n", f"{directory}\tdirectory\n"]
+            size_rows = list(self.helpers["annotate"](rows, "size-desc", now))
+            self.assertEqual([row.rstrip("\n").split("\t")[2] for row in size_rows], ["3B", ""])
+            time_rows = list(self.helpers["annotate"](rows[:1], "mtime-asc", now))
+            self.assertEqual(time_rows[0].rstrip("\n").split("\t")[2], "3d")
+            file.unlink()
+            # Rendering cached details (for marking/resizing) does not stat the paths again.
+            output = list(self.helpers["render"](size_rows, {str(file)}, "size-desc", 80))
+            self.assertIn("┃", output[0])
+            self.assertTrue(output[0].endswith("3B\n"))
+            self.assertEqual(output[0].split("\t")[2], "file")
+            plain = list(self.helpers["render"](size_rows, set(), "name-asc", 80))
+            self.assertEqual(plain[0].split("\t")[3], "⠀file")
+            self.assertEqual(plain[0].split("\t")[4], " \n")
 
 
 class Browse(Interactive):
@@ -333,6 +420,17 @@ class Browse(Interactive):
         os.write(self.master, b"\x1bo")
         self.wait_for_file(state / "sort", "mtime-desc\n")
         self.wait_for(3)
+        for order, label in [("mtime-asc", "◷ ↑"), ("size-desc", "size ↓"),
+                             ("size-asc", "size ↑"), ("name-desc", "Z-A"),
+                             ("unsorted", None), ("name-asc", "A-Z")]:
+            os.write(self.master, b"\x1bo")
+            self.wait_for_file(state / "sort", order + "\n")
+            self.wait_for(3)
+            header = subprocess.check_output(
+                [str(ROOT / ".local/share/browse/browse-action"), "header"],
+                env={**os.environ, "BROWSE_STATE": str(state)}, text=True)
+            if label:
+                self.assertIn(label, header)
         os.write(self.master, b"\x1bt")
         self.wait_for_file(state / "type", "files\n")
         self.wait_for(2)
@@ -348,6 +446,81 @@ class Browse(Interactive):
         os.write(self.master, b"\x1bh")
         self.wait_for_file(state / "hidden", None)
         self.wait_for(3)
+
+    def test_time_details_use_blame_labels_in_both_modes(self):
+        self.wait_for(3)
+        old = time.time() - 90 * 86400
+        os.utime(self.home / "files/alpha.go", (old, old))
+        state = self.state_directory()
+        self.request("trigger(alt-o)")
+        self.wait_for_file(state / "sort", "mtime-desc\n")
+        self.wait_for(3)
+        for recursive, count in [(False, 3), (True, 4)]:
+            with self.subTest(recursive=recursive):
+                if recursive:
+                    self.request("trigger(alt-r)")
+                    self.wait_for(count)
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    rows = {Path(item["text"].split("\t")[0]).name:
+                            item["text"].split("\t") for item in self.request()["matches"]}
+                    if rows.get("alpha.go", [""] * 5)[4].strip() == "3m":
+                        break
+                    time.sleep(0.04)
+                self.assertEqual(rows["alpha.go"][4].strip(), "3m")
+                self.assertEqual(rows["child"][4].strip(), "now")
+                self.request("change-query(3m)")
+                self.wait_for(0)
+                self.request("change-query(alpha)")
+                self.wait_for(2)
+                self.request("change-query()")
+                self.wait_for(count)
+
+    def test_sort_details_stay_right_aligned_with_long_names_and_resize(self):
+        self.wait_for(3)
+        state = self.state_directory()
+        long_name = "long-" + "界" * 80 + ".txt"
+        with (self.home / "files" / long_name).open("wb") as file:
+            file.truncate(53_000_000)
+        (state / "sort").write_text("mtime-asc\n")
+        start = len(self.output)
+        self.request("trigger(alt-o)")
+        self.wait_for_file(state / "sort", "size-desc\n")
+        self.wait_for(4)
+
+        def drawn_widths(start):
+            text = self.output[start:].decode(errors="replace")
+            text = re.sub(r"\x1b\[[0-9;]*m", "", text)
+            rows = re.findall(r"\x1b\[\d+G([^\x1b]*(?:53MB|0B))", text)
+            return [(row, sum(2 if unicodedata.east_asian_width(char) in "WF" else 1
+                              for char in row)) for row in rows]
+
+        def wait_for_columns(start, width):
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                widths = drawn_widths(start)
+                if (any("53MB" in row and cells == width for row, cells in widths)
+                        and any("0B" in row and cells == width for row, cells in widths)):
+                    self.assertTrue(all(not row.startswith("  ") for row, _ in widths))
+                    return
+                time.sleep(0.04)
+            self.fail(f"Rows did not align at {width} cells: {widths}")
+
+        wait_for_columns(start, 156)
+        start = len(self.output)
+        fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 90, 0, 0))
+        wait_for_columns(start, 86)
+        self.request("change-query(53MB)")
+        self.wait_for(0)
+        self.request("change-query(long-)")
+        self.wait_for(1)
+        self.assertEqual(self.request()["current"]["text"].split("\t")[0],
+                         str((self.home / "files" / long_name).resolve()))
+        self.request("change-prompt(regex> )")
+        self.request("change-query(53MB)")
+        self.wait_for(0)
+        self.request("change-query(long-.*txt$)")
+        self.wait_for(1)
 
     def test_arrows_edit_query_without_changing_directory(self):
         self.wait_for(3, "fuzzy> ")

@@ -68,7 +68,8 @@ def match(rows, query, prompt, sensitive, nth, scheme, job=None, plain=False):
     if prompt.startswith("regex"):
         # Search the same original TSV fields as fzf, without colour escapes.
         start = int(nth.rstrip(".")) - 1
-        texts = [b"\t".join((row if plain else ANSI.sub(b"", row)).rstrip(b"\n").split(b"\t")[start:])
+        end = None if nth.endswith("..") else start + 1
+        texts = [b"\t".join((row if plain else ANSI.sub(b"", row)).rstrip(b"\n").split(b"\t")[start:end])
                  for row in rows]
         result = job.run(
             ["rg", "--no-config", "--color=never", "--line-number", "--no-heading",

@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Sort browse records by file size, treating directories as having no size."""
+
+import os
+import stat
+import sys
+
+
+reverse = sys.argv[1] == "true"
+group_directories = "--group-directories-first" in sys.argv[2:]
+
+
+def key(row):
+    path = row.split(b"\t", 1)[0]
+    try:
+        metadata = os.stat(path)
+        no_size = stat.S_ISDIR(metadata.st_mode)
+        size = 0 if no_size else metadata.st_size
+    except OSError:
+        no_size, size = True, 0
+    # Reverse only the size groups, keeping names ascending when sizes tie.
+    direction = -1 if reverse else 1
+    group = -int(no_size) if group_directories else 0
+    return group, direction * int(no_size), direction * size, path.lower(), path
+
+
+sys.stdout.buffer.writelines(sorted(sys.stdin.buffer, key=key))

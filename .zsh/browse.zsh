@@ -58,9 +58,12 @@ browse() {
   touch $BROWSE_STATE/marks
 
   local FZF_OPTS=(  # fzf options specific to this browse function, in addition to FZF_DEFAULT_OPTS
-    --delimiter=$'\t'  # fzf is provided `full_path<TAB>mark<TAB>pretty_path` fields.
-    --with-nth=2..  # Only display the mark and pretty path.
-    --nth=2  # Only search the pretty path (the 2nd field displayed).
+    --delimiter=$'\t'  # Path, mark, searchable name, display name and sort detail.
+    --with-nth=4..  # Display the marked name and sort detail.
+    --nth=1  # Search only the name, excluding the sort detail.
+    --freeze-right=1  # Keep the detail visible when a long name is truncated or scrolled.
+    --ellipsis=''  # The padded name clips cleanly before the protected detail column.
+    --pointer='' --marker=''  # Use the row's own mark without fzf's leading indent.
     --tiebreak=index  # Keep equal match scores in their original order.
     --accept-nth=1  # Only output the full path.
     --bind="alt-right:transform(browse-action in {1}),alt-left:transform(browse-action out)"
@@ -70,6 +73,7 @@ browse() {
     --bind="alt-r:transform(browse-action search)"
     --bind="start:transform-header(browse-action header),load:transform(browse-action load)"
     --bind="result:transform(browse-action result)"
+    --bind="resize:+transform(browse-action resize)"
     --preview="display-contents {1}"  # Pass the full path for displaying contents.
     # E.g. turns a PDF's pages
     --bind="shift-up,preview-scroll-up:transform(display-contents --scroll up {1})"
