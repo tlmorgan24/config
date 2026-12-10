@@ -194,10 +194,13 @@ case "$action" in
     ;;
   resize)
     # Refit the cached rows to the new terminal width, keeping the query and cursor position.
+    # This runs in bg-transform. Replace the source here rather than emitting execute-silent,
+    # which would block fzf's event loop again while resize events continue arriving.
     case "$(cat "$state/sort" 2>/dev/null)" in
       size-*|mtime-*)
         [[ -n "$FZF_POS" ]] && echo "$FZF_POS" > "$state/pos"
-        echo "$source_relist+reload-sync($query)"
+        python3 "$FZF_SEARCH_HELPER" set-source 'browse-action relist'
+        echo "reload-sync($query)"
         ;;
     esac
     ;;

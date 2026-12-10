@@ -102,6 +102,7 @@ class Matching(unittest.TestCase):
 
 class Interactive(unittest.TestCase):
     extra_functions = []
+    resize_match_count = 2
 
     def program(self):
         return r'''
@@ -201,6 +202,24 @@ _fzf_search "printf 'id\\tAlpha\\nid\\talpha\\n'" 2.. history "${opts[@]}" \
             os.close(self.master)
             os.close(self.slave)
         self.tmp.cleanup()
+
+    def test_resize_with_visible_preview_keeps_tool_responsive(self):
+        initial = self.wait_for(self.resize_match_count)
+        self.request("change-preview-window(down,50%,border-sharp)")
+        start = len(self.output)
+        for _ in range(10):
+            for columns in (90, 81, 78, 75, 72, 70, 68, 65, 70, 80, 100, 160):
+                fcntl.ioctl(self.slave, termios.TIOCSWINSZ,
+                            struct.pack("HHHH", 29, columns, 0, 0))
+                time.sleep(0.015)
+                self.assertEqual(self.request()["query"], "")
+        final = self.wait_for(self.resize_match_count)
+        self.assertEqual(final["current"]["text"], initial["current"]["text"])
+        self.assertGreater(len(self.output), start)
+        self.request("change-query(__resize_no_match__)")
+        self.wait_for(0)
+        self.request("change-query()")
+        self.wait_for(self.resize_match_count)
 
     def test_cycle_case_help_and_reload(self):
         self.wait_for(2, "fuzzy> ")
@@ -358,6 +377,7 @@ class BrowseRows(unittest.TestCase):
 
 class Browse(Interactive):
     extra_functions = ["browse"]
+    resize_match_count = 3
 
     def program(self):
         directory = self.home / "files"
@@ -420,8 +440,8 @@ class Browse(Interactive):
         os.write(self.master, b"\x1bo")
         self.wait_for_file(state / "sort", "mtime-desc\n")
         self.wait_for(3)
-        for order, label in [("mtime-asc", "◷ ↑"), ("size-desc", "size ↓"),
-                             ("size-asc", "size ↑"), ("name-desc", "Z-A"),
+        for order, label in [("mtime-asc", "\uf017 ↑"), ("size-desc", "\uf1c0 ↓"),
+                             ("size-asc", "\uf1c0 ↑"), ("name-desc", "Z-A"),
                              ("unsorted", None), ("name-asc", "A-Z")]:
             os.write(self.master, b"\x1bo")
             self.wait_for_file(state / "sort", order + "\n")
@@ -522,6 +542,41 @@ class Browse(Interactive):
         self.request("change-query(long-.*txt$)")
         self.wait_for(1)
 
+    def test_repeated_resizes_with_preview_keep_browse_responsive(self):
+        self.wait_for(3)
+        state = self.state_directory()
+        self.request("change-preview-window(right,50%,border-sharp)")
+        self.request("trigger(alt-o)")
+        self.wait_for_file(state / "sort", "mtime-desc\n")
+        self.wait_for(3)
+        # Keep the directory preview visible, as in the reported failure.
+        selected = str((self.home / "files/child").resolve())
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            current = self.request()["current"]["text"].split("\t")
+            if current[0] == selected and current[4].strip() == "now":
+                break
+            self.request("pos(1)")
+            time.sleep(0.02)
+        self.assertEqual(current[0], selected)
+        self.assertEqual(current[4].strip(), "now")
+        self.request("pos(1)")
+        start = len(self.output)
+        for _ in range(10):
+            for columns in (90, 81, 78, 75, 72, 70, 68, 65, 70, 80, 100, 160):
+                fcntl.ioctl(self.slave, termios.TIOCSWINSZ,
+                            struct.pack("HHHH", 29, columns, 0, 0))
+                time.sleep(0.015)
+                self.assertEqual(self.request()["query"], "")
+            self.wait_for(3)
+        self.assertGreater(len(self.output), start)
+        self.assertEqual(self.wait_for(3)["current"]["text"].split("\t")[0], selected)
+        self.request("change-query(child)")
+        self.assertEqual(self.wait_for(1)["current"]["text"].split("\t")[0], selected)
+        os.write(self.master, b"\x1b")
+        self.process.communicate(timeout=5)
+        self.assertEqual(self.process.returncode, 130)
+
     def test_arrows_edit_query_without_changing_directory(self):
         self.wait_for(3, "fuzzy> ")
         state = self.state_directory()
@@ -561,6 +616,7 @@ class Browse(Interactive):
 
     def test_cycle_case_help_and_reload(self):
         self.wait_for(3, "fuzzy> ")
+        state = self.state_directory()
         self.request("change-query(alpha)")
         self.wait_for(2)
         os.write(self.master, b"\x1bi")
@@ -571,6 +627,7 @@ class Browse(Interactive):
         self.request("change-query(^alpha\\.go$)")
         self.wait_for(1)
         os.write(self.master, b"\t")
+        self.wait_for_file(state / "marks", str((self.home / "files/alpha.go").resolve()) + "\n")
         self.wait_for(1)
         self.request("change-query(needle)")
         self.wait_for(0)
@@ -687,6 +744,7 @@ print -r -- "$LBUFFER"
 
 class Claude(Interactive):
     extra_functions = ["claude-search"]
+    resize_match_count = 6
 
     def program(self):
         for name, directory in [("here", str(ROOT)), ("elsewhere", "/elsewhere")]:

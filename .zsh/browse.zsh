@@ -73,7 +73,7 @@ browse() {
     --bind="alt-r:transform(browse-action search)"
     --bind="start:transform-header(browse-action header),load:transform(browse-action load)"
     --bind="result:transform(browse-action result)"
-    --bind="resize:+transform(browse-action resize)"
+    --bind="resize:+bg-transform(browse-action resize)"
     --preview="display-contents {1}"  # Pass the full path for displaying contents.
     # E.g. turns a PDF's pages
     --bind="shift-up,preview-scroll-up:transform(display-contents --scroll up {1})"
@@ -92,7 +92,8 @@ browse() {
   _fzf_help -c '[[ -e $BROWSE_STATE/searching ]] && export FZF_HELP_ACTIVE_KEYS="|⌥r|"; [[ -e $BROWSE_STATE/hidden ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌥h|"' \
     $help
   local -x BROWSE_HELP=$REPLY
-  FZF_OPTS+=(--border-label-pos=3 --bind='start,resize:+transform-border-label:browse-action help')
+  FZF_OPTS+=(--border-label-pos=3 --bind='start:+transform-border-label:browse-action help'
+    --bind='resize:+bg-transform-border-label:browse-action help')
   _fzf_search_mode_opts
   FZF_OPTS+=($reply)
 

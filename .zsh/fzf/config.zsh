@@ -33,9 +33,10 @@ export FZF_TMUX_HEIGHT=100%
 #
 # Puts in `$reply` the fzf options to show the help for an fzf tool's keys at the top of its border,
 # so each tool lists its keys in the same place. fzf runs ~/.zsh/fzf/fzf-help.zsh for the label when
-# it starts and whenever the window is resized, to fit it to the width. The binding is added to
-# (`+`) any other `start` actions the tool has (e.g. `zi`'s). The command to print the label is also
-# put in `$REPLY`, for a tool whose help changes (e.g. `browse`'s).
+# it starts and whenever the window is resized, to fit it to the width. Resize commands run in the
+# background: synchronous commands can deadlock fzf's render loop during repeated resizes. The
+# binding is added to (`+`) any other `start` actions the tool has (e.g. `zi`'s). The command to print
+# the label is also put in `$REPLY`, for a tool whose help changes (e.g. `browse`'s).
 #
 # A description that depends on the tool's state (e.g. a toggle's, saying what pressing it switches
 # to) can instead be a variable, written `$name`, which `<code>` sets from the state (e.g. from
@@ -60,7 +61,8 @@ _fzf_help() {
   REPLY="${code}"'[[ -n $FZF_SEARCH_STATE && ! -e $FZF_SEARCH_STATE/case-sensitive ]] && export FZF_HELP_ACTIVE_KEYS="${FZF_HELP_ACTIVE_KEYS:-}|⌥i|"; '"zsh -f ${(q)HOME}/.zsh/fzf/fzf-help.zsh ${(j: :)args}"
   reply=(
     --border-label-pos=3
-    --bind="start,resize:+transform-border-label:$REPLY"
+    --bind="start:+transform-border-label:$REPLY"
+    --bind="resize:+bg-transform-border-label:$REPLY"
   )
 }
 
