@@ -31,6 +31,57 @@ class OutputHighlighting(unittest.TestCase):
                     (command, r'\)', [escape, plain]),
                 ])
 
+    def test_heredocs(self):
+        delimiter = "fg=#cba6f7"
+        command = "fg=#89b4fa"
+        cases = [
+            ("cat <<EOF\nhi\nEOF", "hi", [GREEN] * 2),
+            ("cat <<EOF\nhi\nEOF", "EOF", [delimiter] * 3),
+            ("cat <<EOF\nhi", "hi", [GREEN] * 2),
+            ("cat <<EOF\n' \" # <<NOPE\nEOF\necho ok", "echo", [command] * 4),
+            ("cat <<EOF\n' \" # <<NOPE\nEOF\necho ok", "# <<NOPE", [GREEN] * 8),
+            ("cat <<EOF\n\"$USER\"\nEOF", "$USER", [FORMAT] * 5),
+            ("cat <<EOF\n$(echo hi)\nEOF", "echo", [command] * 4),
+            ("cat <<EOF\n`echo hi`\nEOF", "echo", [command] * 4),
+            ("cat <<'EOF'\n$USER $(echo hi)\nEOF", "$USER", [GREEN] * 5),
+            ('cat <<"EOF"\n$USER\nEOF', "$USER", [GREEN] * 5),
+            (r"cat <<E\OF" + "\n$USER\nEOF", "$USER", [GREEN] * 5),
+            ("cat <<-EOF\n\thi\n\tEOF\necho ok", "hi", [GREEN] * 2),
+            ("cat <<-EOF\n\thi\n\tEOF\necho ok", "echo", [command] * 4),
+            ("cat <<A <<'B'\n$USER\nA\n$USER two\nB\necho ok", "two", [GREEN] * 3),
+            ("cat <<A\n'\nA\ncat <<B\nsecond\nB", "second", [GREEN] * 6),
+            ("cat <<EOF\n EOF\nstill body\nEOF", "still body", [GREEN] * 10),
+            ("cat <<EOF\nEOF trailing\nbody\nEOF", "body", [GREEN] * 4),
+            ("echo '<<EOF'\necho ok", "ok", ['fg=#cdd6f4'] * 2),
+            ("cat <<<EOF\necho ok", "echo", [command] * 4),
+            ("(( 1 << 2 ))\necho ok", "echo", [command] * 4),
+        ]
+        self.check_cases(cases)
+        self.check_cases([("# <<EOF\necho ok", "echo", [command] * 4)],
+                         "setopt interactivecomments\n")
+
+    def test_heredoc_continuation(self):
+        script = r'''source "$1" /dev/null
+PREBUFFER=$2 BUFFER=$3 CURSOR=${#3}
+_highlight_styles
+print -rl -- $styles
+'''
+        for previous, current, colour in [
+            ("cat <<EOF\n", "hi", GREEN),
+            ("cat <<EOF\nhi\n", "EOF", "fg=#cba6f7"),
+            ("cat <<EOF\nhi\nEOF\n", "echo", "fg=#89b4fa"),
+            ("cat <<'EOF'\n", "$USER", GREEN),
+            ("cat <<EOF\n", "$USER", FORMAT),
+        ]:
+            with self.subTest(previous=previous, current=current):
+                result = subprocess.run(
+                    ["zsh", "-f", "-c", script, "zsh",
+                     str(ROOT / ".zsh/highlighting/highlight-commands.zsh"), previous, current],
+                    stdin=subprocess.DEVNULL, text=True, capture_output=True, check=True, cwd=ROOT,
+                )
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(result.stdout.splitlines(), [colour] * len(current))
+
     def test_shuffle_output_strings(self):
         cases = []
         for short, long in [('r', 'out-record-sep'), ('f', 'out-field-sep'),
@@ -150,7 +201,8 @@ class OutputHighlighting(unittest.TestCase):
             result = subprocess.run(
                 ["zsh", "-f", str(ROOT / ".zsh/highlighting/highlight-commands.zsh"),
                  "--ranges", str(context_file)],
-                input="".join("1\n" + command + "\n" for command, _, _ in cases),
+                input="".join(str(command.count("\n") + 1) + "\n" + command + "\n"
+                              for command, _, _ in cases),
                 text=True, capture_output=True, check=True, cwd=ROOT,
             )
         self.assertEqual(result.stderr, "")
@@ -160,9 +212,14 @@ class OutputHighlighting(unittest.TestCase):
             with self.subTest(command=command, token=token):
                 start = command.index(token)
                 ranges = [entry.split(":", 3) for entry in line.split()[1:]]
-                actual = [next(style for _, lo, hi, style in ranges
-                               if int(lo) <= position < int(hi))
-                          for position in range(start, start + len(expected))]
+                positions = {}
+                base = 0
+                for row, text in enumerate(command.split("\n"), 1):
+                    for range_row, lo, hi, style in ranges:
+                        if int(range_row) == row:
+                            positions.update((base + col, style) for col in range(int(lo), int(hi)))
+                    base += len(text) + 1
+                actual = [positions.get(position) for position in range(start, start + len(expected))]
                 self.assertEqual(actual, expected)
 
     def test_escape_semantics(self):

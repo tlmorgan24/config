@@ -2456,6 +2456,128 @@ _zsh_highlight_output_prompt() {
   done
 }
 
+# The plugin does not parse heredoc bodies. Hide them from its shell parser, preserving
+# character positions and newlines, then draw them as strings after the other highlighters.
+# Discovery uses the plugin's redirection and newline tokens, so quoted operators, comments,
+# here-strings and arithmetic shifts are left alone. Reparse after each body so literal quotes
+# in it cannot hide a later heredoc or change the highlighting of subsequent commands.
+functions[_zsh_highlight_heredoc_main]=$functions[_zsh_highlight_highlighter_main_paint]
+functions[_zsh_highlight_heredoc_main]=${functions[_zsh_highlight_heredoc_main]/'local start end_ style'/'_zsh_highlight_heredoc_overlays; local start end_ style'}
+functions[_zsh_highlight_heredoc_quote]=$functions[_zsh_highlight_double_quote_plain]
+functions[_zsh_highlight_heredoc_quote]=${functions[_zsh_highlight_heredoc_quote]/\(\'\"\'\)\ break/\(\'\"\'\)\ continue}
+functions[_zsh_highlight_heredoc_quote]=${functions[_zsh_highlight_heredoc_quote]//double-quoted-argument-unclosed/double-quoted-argument}
+# A backslash before a double quote is literal in a heredoc, unlike in a double-quoted string.
+functions[_zsh_highlight_heredoc_quote]=${functions[_zsh_highlight_heredoc_quote]/'\\\`\"\$'/'\\\`\$'}
+typeset -ga _zsh_highlight_heredoc_ranges
+
+_zsh_highlight_highlighter_main_paint() {
+  emulate -L zsh -o extended_glob
+  [[ $PREBUFFER$BUFFER == *'<<'* && $CONTEXT != (select|vared) ]] || {
+    _zsh_highlight_heredoc_ranges=()
+    _zsh_highlight_heredoc_main
+    return
+  }
+  local original=$PREBUFFER$BUFFER entry token word delimiter line op
+  local -i prefix=$#PREBUFFER offset start finish newline body end_ close scan paint_docs=0
+  local -a fields tokens docs
+  local -A seen next_body
+  local -h BUFFER=$original PREBUFFER=
+  while true; do
+    region_highlight=()
+    _zsh_highlight_heredoc_main
+    start=-1 newline=-1
+    for entry in $region_highlight; do
+      fields=(${(s: :)entry})
+      (( fields[1] < 0 || $+seen[$fields[1]] )) && continue
+      token=$BUFFER[fields[1]+1,fields[2]]
+      if [[ $token == ('<<'|'<<-') && ${fields[3]%,} == $ZSH_HIGHLIGHT_STYLES[redirection] ]]; then
+        start=$fields[1] finish=$fields[2] op=$token
+        break
+      fi
+    done
+    (( start >= 0 )) || break
+    seen[$start]=1
+    # The first lexer word after the operator is the delimiter, with quoting retained.
+    scan=finish+1
+    while [[ $BUFFER[scan] == (' '|$'\t') ]]; do (( scan++ )); done
+    tokens=("${(@z)BUFFER[scan,-1]}")
+    (( $#tokens )) || continue
+    word=$tokens[1]
+    [[ $word != $'\n' && $word != ';' ]] || continue
+    finish=$(( scan + $#word - 1 ))
+    for entry in $region_highlight; do
+      fields=(${(s: :)entry})
+      if (( fields[1] >= finish )) && [[ $BUFFER[fields[1]+1,fields[2]] == $'\n' ]]; then
+        newline=$fields[2]
+        break
+      fi
+    done
+    (( newline >= 0 )) || continue
+    delimiter=${(Q)word}
+    body=${next_body[$newline]:-$newline}
+    end_=$#BUFFER close=$#BUFFER offset=$#BUFFER
+    for (( scan = body + 1; scan <= $#BUFFER; scan = offset + 1 )); do
+      offset=scan
+      while (( offset <= $#BUFFER )) && [[ $BUFFER[offset] != $'\n' ]]; do (( offset++ )); done
+      line=$BUFFER[scan,offset-1]
+      [[ $op == '<<-' ]] && line=${line##$'\t'#}
+      if [[ $line == "$delimiter" ]]; then
+        end_=$(( scan - 1 )) close=$(( offset - 1 ))
+        break
+      fi
+    done
+    next_body[$newline]=$offset
+    # Body bounds, closing delimiter bounds, expansion flag, opening delimiter bounds.
+    offset=0
+    [[ $word == "$delimiter" ]] && offset=1
+    docs+=($body $end_ $close $offset $(( finish - $#word )) $finish)
+    for (( scan = body + 1; scan <= close; scan++ )); do
+      [[ $BUFFER[scan] == $'\n' ]] || BUFFER[scan]=' '
+    done
+  done
+  # Split the masked source at the original continuation prompt boundary.
+  local masked=$BUFFER
+  BUFFER=$masked[prefix+1,-1] PREBUFFER=$masked[1,prefix]
+  paint_docs=1
+  region_highlight=()
+  _zsh_highlight_heredoc_ranges=()
+  _zsh_highlight_heredoc_main
+}
+
+# Runs inside the plugin painter, where its command parsing tables are available to expansions.
+_zsh_highlight_heredoc_overlays() {
+  (( ${paint_docs:-0} )) || return 0
+  local -a saved=("${reply[@]}") overlays
+  local -i body end_ close expand open finish start_pos has_end=1
+  local arg histchars=  # History expansion does not apply to heredoc bodies.
+  for body end_ close expand open finish in $docs; do
+    overlays+=($(( open - prefix )) $(( finish - prefix )) here-doc-delimiter)
+    (( close > end_ )) && overlays+=($(( end_ - prefix )) $(( close - prefix )) here-doc-delimiter)
+    (( end_ > body )) || continue
+    overlays+=($(( body - prefix )) $(( end_ - prefix )) double-quoted-argument)
+    if (( expand )); then
+      # The helper starts after an opening quote. Quotes in the body are ordinary text;
+      # command substitutions still use the plugin's usual shell parser and quote handling.
+      arg='"'$original[body+1,end_] start_pos=$(( body - prefix - 1 ))
+      _zsh_highlight_heredoc_quote 1
+      overlays+=("${reply[@]}")
+    fi
+  done
+  _zsh_highlight_heredoc_ranges=("${overlays[@]}")
+  reply=("${saved[@]}" "${overlays[@]}")
+}
+
+ZSH_HIGHLIGHT_STYLES[here-doc-delimiter]=$ZSH_HIGHLIGHT_STYLES[reserved-word]
+_zsh_highlight_highlighter_heredoc_predicate() { _zsh_highlight_highlighter_main_predicate }
+_zsh_highlight_highlighter_heredoc_paint() {
+  local start finish style
+  for start finish style in $_zsh_highlight_heredoc_ranges; do
+    (( finish > 0 && start < finish )) || continue
+    (( start < 0 )) && start=0
+    _zsh_highlight_add_highlight $start $finish $style
+  done
+}
+
 # Give the selection a background while preserving its syntax colours. The built-in selection
 # highlighting (zle_highlight's region) cannot do this: zle draws each
 # character in the style of the last highlight covering it, rather than combining them, so a
@@ -2526,5 +2648,5 @@ _zsh_highlight_highlighter_selection_paint() {
 # rainbow's brackets, and selection last, as it needs everything else's colours).
 ZSH_HIGHLIGHT_HIGHLIGHTERS=(
   main continuation pathunderline arithmetic parameter keywords separators rainbow
-  regex output selection
+  regex output heredoc selection
 )
