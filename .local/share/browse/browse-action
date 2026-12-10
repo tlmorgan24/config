@@ -393,10 +393,10 @@ case "$action" in
     case "$(cat "$state/sort" 2>/dev/null)" in
       name-asc)   printf ' \e[38;2;203;166;247mA-Z\e[0m' ;;
       name-desc)  printf ' \e[38;2;203;166;247mZ-A\e[0m' ;;
-      mtime-desc) printf ' \e[38;2;203;166;247m◷ ↓\e[0m' ;;
-      mtime-asc)  printf ' \e[38;2;203;166;247m◷ ↑\e[0m' ;;
-      size-desc)  printf ' \e[38;2;203;166;247m⛁ ↓\e[0m' ;;
-      size-asc)   printf ' \e[38;2;203;166;247m⛁ ↑\e[0m' ;;
+      mtime-desc) printf ' \e[38;2;203;166;247m ↓\e[0m' ;;
+      mtime-asc)  printf ' \e[38;2;203;166;247m ↑\e[0m' ;;
+      size-desc)  printf ' \e[38;2;203;166;247m ↓\e[0m' ;;
+      size-asc)   printf ' \e[38;2;203;166;247m ↑\e[0m' ;;
       '')         [[ -e "$state/searching" ]] || printf ' \e[38;2;203;166;247mA-Z\e[0m' ;;
     esac
     [[ -e "$state/loading" ]] && printf ' \e[38;2;249;226;175mloading…\e[0m'
