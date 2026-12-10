@@ -3,8 +3,6 @@ exports.create = (vscode, formatting = require('./formatting')) => {
     ageColours, formatLine, ageRange } = formatting;
   const decorations = new Set();
   const applied = new WeakMap();
-  const xml = (text) => text.replace(/[&<>"']/g,
-    (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]);
 
   function clear(editor, state) {
     if (!applied.has(editor)) return;
@@ -35,7 +33,6 @@ exports.create = (vscode, formatting = require('./formatting')) => {
       if (apply) applyPaint(editor, state.prepared);
       return;
     }
-    const baseline = fontSize * 0.8;
     const dark = kind === vscode.ColorThemeKind.Dark || kind === vscode.ColorThemeKind.HighContrast;
     const colours = dark ? [...ageColours].reverse() : ageColours;
     const now = Date.now();
@@ -53,28 +50,47 @@ exports.create = (vscode, formatting = require('./formatting')) => {
         : { label: '\u00a0'.repeat(COLUMN_WIDTH), colour: null, age: null };
       const historical = !!line?.historicalRevision || removed;
       const colour = formatted.colour === null ? uncommittedColour : commitColours[formatted.colour];
-      // A supported image attachment retains the age bar and exact label colours.
-      // It occupies text-area space without adding characters to the document.
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="${fontSize}" ` +
-        `font-family="${xml(family)}" font-size="${fontSize}">` +
-        (historical ? `<rect width="100%" height="100%" fill="${dark ? '#b4befe' : '#7287fd'}" fill-opacity="0.18"/>` : '') +
-        (formatted.age === null ? '' : `<rect width="3" height="100%" fill="${colours[formatted.age]}"/>`) +
-        `<text x="1ch" y="${baseline}" fill="${colour}" xml:space="preserve">` +
-        `${xml(removed ? `↪ ${formatted.label}` : formatted.label)}</text>` +
-        '<line x1="100%" x2="100%" y1="0" y2="100%" stroke="#808080" stroke-opacity="0.45" stroke-width="2"/></svg>';
-      let decoration = state.decorations.get(svg);
+      const background = new vscode.ThemeColor('sideBar.background');
+      // Native text keeps the editor's baseline; 1lh fills its computed line height.
+      // Create the age attachment first so it precedes the label at the same anchor.
+      const ageColour = formatted.age === null ? null : colours[formatted.age];
+      const ageKey = `age:${ageColour}`;
+      let ageDecoration = state.decorations.get(ageKey);
+      if (!ageDecoration) {
+        ageDecoration = vscode.window.createTextEditorDecorationType({
+          before: {
+            contentText: '\u00a0',
+            width: '3px',
+            height: '1lh',
+            backgroundColor: ageColour || background,
+          },
+        });
+        state.decorations.set(ageKey, ageDecoration);
+        decorations.add(ageDecoration);
+        groups.set(ageDecoration, []);
+      }
+      groups.get(ageDecoration).push({ range: new vscode.Range(index, 0, index, 0) });
+      const label = `\u00a0${removed ? `↪ ${formatted.label}` : formatted.label}`;
+      const key = JSON.stringify([label, colour, ageColour, historical, dark]);
+      let decoration = state.decorations.get(key);
       if (!decoration) {
         decoration = vscode.window.createTextEditorDecorationType({
           before: {
-            contentIconPath: vscode.Uri.parse(`data:image/svg+xml,${encodeURIComponent(svg)}`),
+            contentText: label,
+            color: colour,
             width: `${COLUMN_WIDTH + 2}ch`,
-            height: `${fontSize}px`,
-            // Align the image's text baseline using the supported attachment margin.
-            margin: `0 1ch -${fontSize - baseline}px 0`,
-            backgroundColor: new vscode.ThemeColor('sideBar.background'),
+            height: '1lh',
+            backgroundColor: historical ? (dark ? '#b4befe2e' : '#7287fd2e') : background,
+          },
+          after: {
+            contentText: '\u00a0',
+            width: '1px',
+            height: '1lh',
+            margin: '0 1ch 0 0',
+            backgroundColor: '#80808073',
           },
         });
-        state.decorations.set(svg, decoration);
+        state.decorations.set(key, decoration);
         decorations.add(decoration);
         groups.set(decoration, []);
       }
@@ -90,10 +106,10 @@ exports.create = (vscode, formatting = require('./formatting')) => {
       groups.get(decoration).push({ range: new vscode.Range(index, 0, index, 0), hoverMessage: hover });
     }
     const retired = state.prepared?.retired || [];
-    for (const [svg, decoration] of state.decorations) {
+    for (const [key, decoration] of state.decorations) {
       if (groups.get(decoration)?.length) continue;
       retired.push(decoration);
-      state.decorations.delete(svg);
+      state.decorations.delete(key);
       groups.delete(decoration);
     }
     state.prepared = { lines: state.lines, signature, groups, retired };

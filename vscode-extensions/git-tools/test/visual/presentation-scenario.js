@@ -61,6 +61,19 @@ exports.run = async () => {
       signals.send(`mode-${mode}-ready`);
       await signals.wait(`mode-${mode}-inspected`);
     }
+    for (const [name, fontSize, fontFamily, lineHeight] of [
+      ['jetbrains', 13, "'JetBrainsMono Nerd Font'", 0],
+      ['relative', 17, 'monospace', 1.8],
+      ['absolute', 13, 'monospace', 31],
+    ]) {
+      await config.update('fontSize', fontSize, true);
+      await config.update('fontFamily', fontFamily, true);
+      await config.update('lineHeight', lineHeight, true);
+      await controller.settled();
+      await pause(500);
+      signals.send(`height-${name}-ready`);
+      await signals.wait(`height-${name}-inspected`);
+    }
     await vscode.commands.executeCommand('gitTools.toggleBlame');
   }
   signals.send('finished');

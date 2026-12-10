@@ -55,6 +55,46 @@ let socket;
     if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
     return result.result.value;
   };
+  const checkInlineRows = async () => {
+    const rows = await evaluate(`(() => {
+      const editor = [...document.querySelectorAll('.part.editor .monaco-editor')].find(e => e.getBoundingClientRect().width && e.querySelector('.view-line'));
+      return [...editor.querySelectorAll('.view-line')].flatMap(line => {
+        const spans = [...line.querySelectorAll('span')];
+        const attachment = (e, side) => {
+          const style = getComputedStyle(e, side);
+          return style.content !== 'none' && style.content !== 'normal' ? style : null;
+        };
+        const label = spans.find(e => parseFloat(attachment(e, '::before')?.width) > 100);
+        if (!label) return [];
+        const age = spans.find(e => attachment(e, '::before')?.width === '3px');
+        const separator = spans.find(e => attachment(e, '::after')?.width === '1px');
+        const code = spans.find(e => !e.children.length && e.textContent.length && !attachment(e, '::before') && !attachment(e, '::after'));
+        return [{ lineHeight: line.getBoundingClientRect().height,
+          labelHeight: parseFloat(attachment(label, '::before').height),
+          ageHeight: parseFloat(age && attachment(age, '::before').height),
+          separatorHeight: parseFloat(separator && attachment(separator, '::after').height),
+          ageLeft: age?.getBoundingClientRect().left,
+          labelLeft: label.getBoundingClientRect().left,
+          labelRight: label.getBoundingClientRect().right,
+          separatorLeft: separator?.getBoundingClientRect().left,
+          labelTop: label.getBoundingClientRect().top,
+          codeTop: code?.getBoundingClientRect().top,
+          image: attachment(label, '::before').content.startsWith('url('),
+        }];
+      });
+    })()`);
+    assert.ok(rows.length > 2, 'measure several visible blame rows');
+    for (const row of rows) {
+      assert.equal(row.labelHeight, row.lineHeight, 'the background must fill the computed line height');
+      assert.equal(row.ageHeight, row.lineHeight, 'the age strip must fill the computed line height');
+      assert.equal(row.separatorHeight, row.lineHeight, 'the separator must fill the computed line height');
+      assert.ok(row.ageLeft < row.labelLeft, 'the age strip must precede the commit message');
+      assert.ok(row.separatorLeft >= row.labelRight - 1, 'the separator must follow the whole commit message');
+      if (row.codeTop !== undefined) assert.ok(Math.abs(row.codeTop - row.labelTop) < 1, 'blame and code must share a text baseline');
+      assert.equal(row.image, false, 'labels must use native text without an SVG clipping boundary');
+    }
+    console.log('Inline row geometry:', JSON.stringify(rows[0]));
+  };
   const recordings = {};
   const switches = ['away', 'back', 'click-away', 'click-back', 'key-away', 'key-back'];
   for (const autoHide of switchesOnly ? [] : [true, false]) {
@@ -71,14 +111,14 @@ let socket;
             const code = editor.querySelector('.view-line');
             const image = e => ${JSON.stringify(blameLayout)} === 'inline'
               ? getComputedStyle(e, '::before').content : getComputedStyle(e).backgroundImage;
-            const labels = [...editor.querySelectorAll(${JSON.stringify(blameLayout === 'inline' ? '.view-line span' : '.cgmr')})].filter(e => getComputedStyle(e).visibility === 'visible' && decodeURIComponent(image(e).replace(/%(?![0-9a-f]{2})/gi, '%25')).includes('<text'));
+            const labels = [...editor.querySelectorAll(${JSON.stringify(blameLayout === 'inline' ? '.view-line span' : '.cgmr')})].filter(e => getComputedStyle(e).visibility === 'visible' && (${JSON.stringify(blameLayout)} === 'inline' ? parseFloat(getComputedStyle(e, '::before').width) > 100 && image(e) !== 'none' : decodeURIComponent(image(e).replace(/%(?![0-9a-f]{2})/gi, '%25')).includes('<text')));
             window.presentationFrames.push({
               tab: document.querySelector('.tab.active .label-name')?.textContent,
               left: Math.round(code.getBoundingClientRect().left),
               sidebar: document.querySelector('.part.sidebar')?.getBoundingClientRect().width > 0,
               offset: Math.round(code.getBoundingClientRect().left - editor.getBoundingClientRect().left),
               labels: labels.length,
-              firstLabel: labels.length ? decodeURIComponent(image(labels[0]).replace(/%(?![0-9a-f]{2})/gi, '%25')).match(new RegExp('<text[^>]*>(.*?)</text>'))?.[1] : undefined,
+              firstLabel: labels.length ? (${JSON.stringify(blameLayout)} === 'inline' ? image(labels[0]) : decodeURIComponent(image(labels[0]).replace(/%(?![0-9a-f]{2})/gi, '%25')).match(new RegExp('<text[^>]*>(.*?)</text>'))?.[1]) : undefined,
               held: document.documentElement.hasAttribute('data-git-tools-snapshot'),
               geometry: [...document.querySelectorAll('.part.editor, .part.editor .monaco-editor, .part.editor .minimap, .part.editor .minimap canvas, .part.panel, .part.panel .xterm-screen canvas')]
                 .filter(node => node.getClientRects().length)
@@ -131,12 +171,13 @@ let socket;
         const decode = value => decodeURIComponent(value.replace(/%(?![0-9a-f]{2})/gi, '%25'));
         return {
           nativeLabels: [...editor.querySelectorAll('.cgmr')].filter(e => decode(getComputedStyle(e).backgroundImage).includes('<text')).length,
-          inlineLabels: [...editor.querySelectorAll('.view-line span')].filter(e => decode(getComputedStyle(e, '::before').content).includes('<text')).length,
+          inlineLabels: [...editor.querySelectorAll('.view-line span')].filter(e => parseFloat(getComputedStyle(e, '::before').width) > 100 && getComputedStyle(e, '::before').content !== 'none').length,
           internalServices: Object.keys(globalThis).filter(key => key.startsWith('gitToolsGutters_')).length,
           numberTransform: getComputedStyle(editor.querySelector('.line-numbers')).transform,
         };
       })()`);
       console.log('mode-' + mode, JSON.stringify(layout));
+      if (mode === 'inline') await checkInlineRows();
       const screenshot = await send('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(root + `/mode-${mode}.png`, Buffer.from(screenshot.data, 'base64'));
       assert.equal(layout.nativeLabels > 0, mode === 'gutter', 'switching must replace the annotation layout');
@@ -146,6 +187,15 @@ let socket;
         assert.equal(layout.numberTransform, 'none', 'switching to inline must restore line-number positioning');
       }
       signals.send(`mode-${mode}-inspected`);
+    }
+  }
+  if (blameLayout === 'inline') {
+    for (const name of ['jetbrains', 'relative', 'absolute']) {
+      await signals.wait(`height-${name}-ready`, 10000);
+      await checkInlineRows();
+      const screenshot = await send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(root + `/height-${name}.png`, Buffer.from(screenshot.data, 'base64'));
+      signals.send(`height-${name}-inspected`);
     }
   }
   fs.writeFileSync(root + '/frames.json', JSON.stringify(recordings, null, 2));

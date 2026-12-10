@@ -388,7 +388,7 @@ for (const autoHide of [false, true]) {
       await pause(200);
       await h.enable();
       assert.ok(h.types.length > 0);
-      assert.ok(h.types.every((type) => type.before?.contentIconPath && !type.gutterIconPath && !type.backgroundColor));
+      assert.ok(h.types.every((type) => typeof type.before?.contentText === 'string' && !type.before.contentIconPath && !type.gutterIconPath && !type.backgroundColor));
       assert.deepEqual(h.widths, []);
       assert.equal(h.rendererStarts(), 0);
       assert.equal(h.captures(), 0);
@@ -410,7 +410,7 @@ test('changing layouts restores the gutter and replaces annotations without rest
   await h.configure('inline');
   assert.deepEqual(h.widths, ['43ch', 12]);
   assert.ok(oldTypes.every((type) => h.disposedTypes.has(type)));
-  assert.ok(h.types.at(-1).before?.contentIconPath);
+  assert.ok(h.types.at(-1).before?.contentText);
   const starts = h.rendererStarts();
   await h.enable();
   await h.enable();

@@ -333,7 +333,7 @@ test('editor commands implement the replacement forest, historical styling and i
   await h.left(0);
   assert.equal(h.text(), 'b1\nb2-edit\nb3\nC\nseparator\nD0\n');
   assert.ok(h.types.some((type) =>
-    decodeURIComponent(type.before?.contentIconPath?.toString() || '').includes('fill-opacity="0.18"'),
+    type.before?.backgroundColor === '#b4befe2e',
   ));
   assert.ok(!h.types.some((type) => type.backgroundColor === 'rgba(128, 128, 192, 0.14)'));
   await h.right(1);
@@ -360,9 +360,9 @@ test('nested empty blocks get an inline marker without inserting annotation text
   await h.left(0);
   assert.equal(h.text(), 'b2-edit\nb3\nC\nseparator\nD1\n');
   assert.ok(h.types.some((type) =>
-    decodeURIComponent(type.before?.contentIconPath?.toString() || '').includes('↪'),
+    type.before?.contentText?.includes('↪'),
   ));
-  assert.ok(h.types.every((type) => !type.after && !type.gutterIconPath && type.before));
+  assert.ok(h.types.every((type) => (!type.after || type.after.width === '1px') && !type.gutterIconPath && type.before));
   await h.right(0);
   assert.equal(h.text(), 'b1\nb2-edit\nb3\nC\nseparator\nD1\n');
   await h.right(0);
