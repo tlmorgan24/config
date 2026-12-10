@@ -359,6 +359,7 @@ Most of these are default, some are custom (or the keybinding was customised) an
 
 * cmd+click - "go to definition" on a reference or "find all references" on a definition. E.g. a function declaration is a "definition", while calls of that function are "references".
 * cmd+click on a `file:line` path in any VS Code terminal output opens the file at that line.
+* cmd+e in the editor saves the file and prepares `p -i 'if (firstline..lastline) { | } else { print }' file` in the terminal (where `|` represents the cursor). With no selection, prepares `p -i '|' file`. Uses the primary selection's inclusive line range.
 * Secondary click on a variable -> 'Rename symbol' - renames all occurrences of a symbol in a syntax-aware way (using the language server), rather than a dumb find-and-replace. Use this to change function/variable names.
 
 * alt+click - place additional cursor. Anything you type (inserts/deletes) will apply to all cursors simultaneously.

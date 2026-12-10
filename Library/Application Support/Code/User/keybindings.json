@@ -250,6 +250,13 @@
     "when": "terminalFocus && !terminalAltBufferActive"
   },
 
+  // Save and prepare a Perl edit of the selected lines (or the whole file), ready to type.
+  {
+    "key": "cmd+e",
+    "command": "perlEdit.prepare",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+
   // Smart Home, with an extra stop at the text after a leading `//` or `#` comment marker. Repeated
   // presses reach the marker, then column 0. Delete uses the same stops.
   {

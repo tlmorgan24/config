@@ -1,0 +1,16 @@
+{
+  "name": "perl-edit",
+  "displayName": "Perl Edit",
+  "description": "Save the file and prepare a Perl edit in the terminal",
+  "publisher": "tlmorgan24",
+  "version": "1.0.0",
+  "engines": { "vscode": "^1.93.0" },
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "scripts": { "test": "node --test *.test.js" },
+  "contributes": {
+    "commands": [
+      { "command": "perlEdit.prepare", "title": "Save and Prepare Perl Edit in Terminal" }
+    ]
+  }
+}
