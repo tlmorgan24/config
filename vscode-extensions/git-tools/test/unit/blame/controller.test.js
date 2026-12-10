@@ -402,6 +402,23 @@ for (const autoHide of [false, true]) {
   }
 }
 
+for (const uncommitted of [false, true]) {
+  test(`inline ${uncommitted ? 'uncommitted' : 'committed'} labels set their own font style`, async () => {
+    const h = harness(uncommitted, undefined, false, undefined, false, 'inline');
+    await h.enable();
+    const labels = h.types.filter((type) => type.before?.width?.endsWith('ch'));
+
+    assert.ok(labels.length > 0);
+    for (const { before } of labels) {
+      assert.equal(before.fontStyle, uncommitted ? 'italic' : 'normal');
+      if (uncommitted && before.contentText.trim()) {
+        assert.equal(before.contentText.trim(), 'uncommitted');
+      }
+    }
+    h.dispose();
+  });
+}
+
 test('changing layouts restores the gutter and replaces annotations without restarting', async () => {
   const h = harness(false, undefined, true);
   await h.enable();
@@ -683,6 +700,7 @@ test('blame reserves the gutter, renders the age bar first and restores the widt
   assert.ok(svg.indexOf('<rect') < svg.indexOf('<text'));
   assert.match(svg, /<rect x="0" width="3"/);
   assert.match(svg, /<text x="1ch"/);
+  assert.match(svg, /font-style="normal"/);
   assert.match(rendering.gutterIconSize, /width: 41ch/);
   assert.match(layout, /\.sticky-line-number-inner/);
   assert.match(layout, /\.sticky-line-number > \.codicon/);
@@ -1190,11 +1208,12 @@ test('uncommitted decorations use a dedicated colour and omit age bars in every 
       .filter((type) => type.gutterIconPath)
       .map((type) => decodeURIComponent(type.gutterIconPath.toString()).replace(/\u00a0/g, ' '));
 
-    assert.ok(icons.some((svg) => svg.includes('-- uncommitted --')));
+    assert.ok(icons.some((svg) => svg.includes('uncommitted')));
 
     for (const svg of icons) {
       assert.doesNotMatch(svg, /<rect|>now/);
       assert.ok(svg.includes(`fill="${uncommittedColour}"`));
+      assert.ok(svg.includes('font-style="italic"'));
     }
   }
 });

@@ -83,7 +83,7 @@ test('wide messages truncate safely and uncommitted lines have no time or age ba
   const formatted = formatLine(line, undefined, now);
   const dirty = plain(formatted.label);
 
-  assert.equal(dirty.trim(), '-- uncommitted --');
+  assert.equal(dirty.trim(), 'uncommitted');
   assert.equal(dirty.slice(0, 4), '    ');
   assert.equal(dirty.length, COLUMN_WIDTH);
   assert.equal(formatted.age, null);

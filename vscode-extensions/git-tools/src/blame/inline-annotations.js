@@ -77,6 +77,8 @@ exports.create = (vscode, formatting = require('./formatting')) => {
         decoration = vscode.window.createTextEditorDecorationType({
           before: {
             contentText: label,
+            // Attachments otherwise inherit the syntax token's font style.
+            fontStyle: formatted.colour === null ? 'italic' : 'normal',
             color: colour,
             width: `${COLUMN_WIDTH + 2}ch`,
             height: '1lh',

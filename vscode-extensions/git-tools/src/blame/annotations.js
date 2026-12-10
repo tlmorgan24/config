@@ -211,6 +211,7 @@ exports.create = (vscode, formatting = require('./formatting')) => {
         (historical || removed ? historicalBackground : '') +
         ageBar +
         `<text x="1ch" y="${baseline}" font-family="${fontFamily}" ` +
+        `font-style="${formatted.colour === null ? 'italic' : 'normal'}" ` +
         `font-size="${fontSize}" fill="${colour}" xml:space="preserve">` +
         // Keep the marker in the label icon so Monaco cannot hide it behind blame.
         `${xml(removed ? `↪ ${formatted.label}` : formatted.label)}</text></svg>`;
