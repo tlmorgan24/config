@@ -4,6 +4,9 @@ const { CursorHistory } = require("./history");
 function activate(context) {
   const history = new CursorHistory();
   let navigating = false;
+  let activatedEditor;
+  let activationTimer;
+  let newlyActivatedEditor;
   let pending = Promise.resolve();
   const serial = (action) => (...args) => {
     const next = pending.then(() => action(...args));
@@ -11,22 +14,53 @@ function activate(context) {
     return next;
   };
   const remember = (editor, kind) => {
-    if (!editor || navigating) return;
+    if (!editor || navigating || editor === activatedEditor) return;
     history.record({ uri: editor.document.uri, position: editor.selection.active,
       viewColumn: editor.viewColumn }, kind === vscode.TextEditorSelectionChangeKind.Mouse ||
         kind === vscode.TextEditorSelectionChangeKind.Command);
   };
+  const flushActivation = () => {
+    clearTimeout(activationTimer);
+    const editor = activatedEditor;
+    activatedEditor = undefined;
+    remember(editor);
+  };
   remember(vscode.window.activeTextEditor);
   context.subscriptions.push(
-    vscode.window.onDidChangeActiveTextEditor((editor) => remember(editor)),
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      flushActivation();
+      newlyActivatedEditor = navigating ? undefined : editor;
+      if (!editor || navigating) return;
+      // Focusing an editor by clicking first activates it at its old cursor position, then
+      // moves the selection. Record the final position once both events have been handled.
+      activatedEditor = editor;
+      activationTimer = setTimeout(flushActivation, 0);
+    }),
+    { dispose: () => clearTimeout(activationTimer) },
     vscode.window.onDidChangeTextEditorSelection((event) => {
-      if (event.textEditor === vscode.window.activeTextEditor) remember(event.textEditor, event.kind);
+      if (event.textEditor !== vscode.window.activeTextEditor) return;
+      if (event.textEditor === newlyActivatedEditor) {
+        newlyActivatedEditor = undefined;
+        if (event.kind === vscode.TextEditorSelectionChangeKind.Mouse) {
+          if (activatedEditor === event.textEditor) {
+            flushActivation();
+          } else if (history.index >= 0 && history.entries[history.index].uri.toString() ===
+              event.textEditor.document.uri.toString()) {
+            history.entries[history.index] = { uri: event.textEditor.document.uri,
+              position: event.textEditor.selection.active, viewColumn: event.textEditor.viewColumn };
+          }
+          return;
+        }
+      }
+      remember(event.textEditor, event.kind);
     }),
     vscode.workspace.onDidChangeTextDocument((event) =>
       history.changed(event.document.uri, event.contentChanges)),
   );
 
   async function navigate(direction, select) {
+    flushActivation();
+    newlyActivatedEditor = undefined;
     const origin = vscode.window.activeTextEditor;
     remember(origin);
     const target = history.target(direction);
@@ -66,6 +100,7 @@ function activate(context) {
       serial(async ({ command } = {}) => {
         const origin = vscode.window.activeTextEditor;
         if (!origin || !changeCommands.has(command)) return;
+        flushActivation();
         const anchor = origin.selection.anchor;
         const tab = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
         const originalSide = command.startsWith("workbench.action.compareEditor.") &&

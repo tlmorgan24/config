@@ -51,12 +51,22 @@ function harness() {
   let failOpen = false;
   let change = () => {};
   vscode.window.activeTextEditor = makeEditor("file:///a");
-  const context = { module: { exports: {} }, require: (id) => id === "vscode" ? vscode : require(id) };
+  const context = { module: { exports: {} }, setTimeout, clearTimeout,
+    require: (id) => id === "vscode" ? vscode : require(id) };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "extension.js"), "utf8"), context);
   context.module.exports.activate({ subscriptions: [] });
   return {
     vscode, calls,
     go: (name, args) => commands[`editorNavigation.${name}`](args),
+    async clickInto(line, uri) {
+      const editor = editors.get(uri) || makeEditor(uri);
+      vscode.window.activeTextEditor = editor;
+      handlers.editor(editor);
+      const p = new Position(line, 2);
+      editor.selection = new Selection(p, p);
+      handlers.selection({ textEditor: editor, kind: 2 });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    },
     async move(line, uri = "file:///a", kind = 2) {
       const editor = editors.get(uri) || makeEditor(uri);
       vscode.window.activeTextEditor = editor;
@@ -73,6 +83,16 @@ function harness() {
     failOpen: (value) => { failOpen = value; },
   };
 }
+
+test("clicking between editors records the clicked position without an intermediate stop", async () => {
+  const h = harness();
+  await h.move(20);
+  await h.clickInto(40, "file:///b");
+  await h.go("back");
+  assert.deepEqual(h.at(), ["file:///a", 20, 20]);
+  await h.go("forward");
+  assert.deepEqual(h.at(), ["file:///b", 40, 40]);
+});
 
 test("Shift Back/Forward keeps its anchor and does not destroy the forward route", async () => {
   const h = harness();
