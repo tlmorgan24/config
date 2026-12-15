@@ -266,14 +266,20 @@ output = !ls                 # Store stdout of command as string
 * `gap` - alias for `git add -p .` - stages changes interactively, patch by patch (instead of entire files)
 * `gaar` - alias for `git add -u && git restore --staged`
 * `gadr` - alias for `git add . && git restore --staged`
+
 * `gc` - alias for `git commit -m`
 * `gca` - alias for `git add -u && git commit -m` (like `git commit -am`)
 * `gcd` - alias for `git add . && git commit -m`
 * `gcp` - alias for `git add -p . && git commit -m`
-* `gcf` - alias for `git commit --amend --no-edit` - gcf stands for 'git commit fixup', because its effect is equivalent to fixing up the previous commit
+* `gce` - alias for `git commit --amend` - gce stands for 'git commit edit', because its effect is equivalent to an "edit" in a rebase.
+* `gcae` - alias for `git add -u && git commit --amend` (like `git commit -a --amend`)
+* `gcde` - alias for `git add . && git commit --amend`
+* `gcpe` - alias for `git add -p . && git commit --amend`
+* `gcf` - alias for `git commit --amend --no-edit` - gcf stands for 'git commit fixup', because its effect is equivalent to a "fixup" in a rebase.
 * `gcaf` - alias for `git add -u && git commit --amend --no-edit` (like `git commit -a --amend --no-edit`)
 * `gcdf` - alias for `git add . && git commit --amend --no-edit`
 * `gcpf` - alias for `git add -p . && git commit --amend --no-edit`
+
 * `gl` - alias for `git log --oneline`
 * `glt` - alias for `git log --graph --oneline --all` - tree view of all commits
 * `gs` - alias for `git status`

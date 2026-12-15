@@ -1,9 +1,9 @@
-# Convenient git shortcuts
 alias ga='git add'
 alias gaa='ga -u'  # Add tracked files (like the `-a` in `git commit -a`).
 # 'd' stands for 'dot' or 'directory', as stages entire current directory (except .gitignored)
 alias gad='ga .'
 alias gap='ga -p .'  # Stage changes interactively, patch by patch (instead of entire files).
+
 # gaar and gadr are functions rather than aliases, because zsh expands an alias before completing
 # it, so it would complete the paths as `git restore --staged` does, offering only files already
 # staged. Complete them instead as the commands that offer the files the first step will stage: `git
@@ -11,7 +11,6 @@ alias gap='ga -p .'  # Stage changes interactively, patch by patch (instead of e
 # gadr (modified and untracked files, as `git add .` stages).
 (( $+functions[compdef] )) && compdef _git gaar=git-restore
 gaar() { gaa && git restore --staged "$@"; }
-
 (( $+functions[compdef] )) && compdef _git gadr=git-add
 gadr() { gad && git restore --staged "$@"; }
 
@@ -19,8 +18,12 @@ alias gc='git commit -m'
 alias gca='gaa && gc'
 alias gcd='gad && gc'
 alias gcp='gap && gc'
-# gcf stands for 'git commit fixup', because its effect is equivalent to fixing up the previous
-# commit.
+# gce stands for 'git commit edit', because its effect is equivalent to an `edit` in a rebase.
+alias gce='git commit --amend'
+alias gcae='gaa && gce'
+alias gcde='gad && gce'
+alias gcpe='gap && gce'
+# gcf stands for 'git commit fixup', because its effect is equivalent to a `fixup` in a rebase.
 alias gcf='git commit --amend --no-edit'
 alias gcaf='gaa && gcf'
 alias gcdf='gad && gcf'
