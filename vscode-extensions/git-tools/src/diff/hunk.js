@@ -98,6 +98,36 @@ async function changedRanges(original, working, hunks, selections, gitPath) {
 
 exports.changedRanges = changedRanges;
 
+function displayedHunks(editor, original, working, originalUri) {
+  const information = editor.diffInformation?.find((info) => {
+    if (info.isStale || info.documentVersion !== editor.document.version) return false;
+    if (originalUri) return info.original?.toString() === originalUri.toString();
+    if (info.original?.scheme !== 'git') return false;
+    try {
+      const data = JSON.parse(info.original.query);
+      return data.path === editor.document.uri.fsPath && ['~', ''].includes(data.ref);
+    } catch { return false; }
+  });
+  if (!information) return;
+  const hunks = information.changes.map(({ original: old, modified }) => ({
+    oldStart: old.startLineNumber - 1,
+    oldCount: old.endLineNumberExclusive - old.startLineNumber,
+    newStart: modified.startLineNumber - 1,
+    newCount: modified.endLineNumberExclusive - modified.startLineNumber,
+  }));
+  // A current editor version does not guarantee the index has refreshed. Only
+  // trust displayed boundaries when they reproduce the actual working contents.
+  const before = lines(original);
+  const after = lines(working);
+  const result = [...before];
+  for (const hunk of [...hunks].reverse()) {
+    result.splice(hunk.oldStart, hunk.oldCount, ...after.slice(hunk.newStart, hunk.newStart + hunk.newCount));
+  }
+  if (result.join('') === working) return hunks;
+}
+
+exports.displayedHunks = displayedHunks;
+
 exports.register = (context) => {
   let busy = false;
   async function run(action) {
@@ -129,7 +159,8 @@ exports.register = (context) => {
         throw new Error('This file requires an ordinary tracked UTF-8 index entry without Git content filters. Use Source Control for this file.');
       }
       const original = originalDocument ? originalDocument.getText() : state.index;
-      const hunks = parseHunks(await diffText(original, working, 0, gitPath));
+      const hunks = displayedHunks(editor, original, working, originalUri) ??
+        parseHunks(await diffText(original, working, 0, gitPath));
       const chosen = selectedHunks(hunks, selections, document.lineCount);
       const unchanged = () => document.version === version &&
         originalDocument?.version === originalVersion &&

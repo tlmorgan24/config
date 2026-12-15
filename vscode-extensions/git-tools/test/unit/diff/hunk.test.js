@@ -58,6 +58,24 @@ function harness() {
   };
 }
 
+test('cursor hunks follow the displayed side of an ambiguous blank-line insertion', () => {
+  const h = harness();
+  const original = 'cursor_shape beam\n\nmacos_option_as_alt yes\n';
+  const working = 'cursor_shape beam\n\n# click\nmouse_map left\n\nmacos_option_as_alt yes\n';
+  h.editor.diffInformation = [{
+    documentVersion: h.editor.document.version,
+    original: { scheme: 'git', query: JSON.stringify({ path: '/repo/file', ref: '~' }) },
+    changes: [{ original: { startLineNumber: 2, endLineNumberExclusive: 2 },
+      modified: { startLineNumber: 2, endLineNumberExclusive: 5 } }],
+  }];
+  const hunks = h.displayedHunks(h.editor, original, working);
+  for (const line of [1, 2, 3]) assert.equal(h.selectedHunks(hunks, [selection(line)], 7).length, 1);
+  assert.equal(h.selectedHunks(hunks, [selection(4)], 7).length, 0);
+  assert.equal(h.displayedHunks(h.editor, original.replace('beam', 'block'), working), undefined);
+  h.editor.diffInformation[0].isStale = true;
+  assert.equal(h.displayedHunks(h.editor, original, working), undefined);
+});
+
 test('cursor hunks exclude context lines and anchor deletions at the visible gap', () => {
   const { selectedHunks } = harness();
   const changes = [hunk(0, 1, 0, 0), hunk(3, 2, 2, 2), hunk(8, 1, 6, 0)];
@@ -68,6 +86,27 @@ test('cursor hunks exclude context lines and anchor deletions at the visible gap
   assert.equal(selectedHunks(changes, [selection(5)], 7)[0], changes[2]);
   assert.equal(selectedHunks(changes, [selection(6)], 7)[0], changes[2]);
   assert.equal(selectedHunks([hunk(1, 1, 1, 0)], [selection(0)], 1).length, 1);
+});
+
+test('stage and revert accept the first displayed blank line of an insertion', async () => {
+  for (const action of ['stage', 'revert']) {
+    const h = harness();
+    const original = 'before\n\nafter\n';
+    const working = 'before\n\ninserted\n\nafter\n';
+    h.text(working);
+    h.lookup(async () => ({ index: original }));
+    h.editor.selections = [selection(1)];
+    h.editor.diffInformation = [{
+      documentVersion: h.editor.document.version,
+      original: { scheme: 'git', query: JSON.stringify({ path: '/repo/file', ref: '~' }) },
+      changes: [{ original: { startLineNumber: 2, endLineNumberExclusive: 2 },
+        modified: { startLineNumber: 2, endLineNumberExclusive: 4 } }],
+    }];
+    await h.run(action);
+    assert.deepEqual(h.errors, []);
+    assert.equal(h.calls.length, 1);
+    assert.equal(h.calls[0][0], action === 'stage' ? 'stageRanges' : 'replace');
+  }
 });
 
 test('cursor deletion gaps accept either adjacent line and stop at the document edges', () => {
