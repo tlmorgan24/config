@@ -7,6 +7,7 @@ jbhannah.autopairs-code  # Space inside empty bracket pairs, like zsh-autopair
 github.vscode-github-actions
 ms-azuretools.vscode-docker  # Also installs vscode-containers.
 golang.go
+mads-hartmann.bash-ide-vscode  # Shell definitions, references and completion
 ms-python.python  # Also installs pylance, debugpy, python-envs.
 ms-toolsai.jupyter  # Also installs jupyter keymap, renderers, cell-tags, slideshow.
 ms-toolsai.datawrangler
