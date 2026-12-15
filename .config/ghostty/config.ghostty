@@ -40,11 +40,15 @@ keybind = cmd+e=text:\x1b[101;9u
 keybind = cmd+s=text:\x1b[115;9u
 keybind = ctrl+escape=text:\x1b[27;5u
 
-# Intention: copy command-line program's current selection to clipboard (would use cmd+c, but
-# Ghostty already uses this to copy its OWN selection, e.g. following mouse drag). cmd+shift+c would
-# technically be 10u (9u is for cmd+c), but I still expect programs to expect cmd+c, hence use of 9u
-# here.
+# Ghostty uses cmd+c for its own selection when present, and otherwise passes \x1b[99;9u
+# to programs that enable the Kitty keyboard protocol. There is no way to pass \x1b[99;9u
+# to all programs while keeping Ghostty's own usage of cmd+c when it has a selection. So,
+# I bind cmd+shift+c to \x1b[99;9u as an alternative that always works. While cmd+shift+c
+# would normally be 10u, using 9u matches the cmd+c binding the programs expect.
 keybind = cmd+shift+c=text:\x1b[99;9u
+
+# Send cmd+a to programs instead of selecting the terminal's contents.
+keybind = cmd+a=text:\x1b[97;9u
 keybind = cmd+x=text:\x1b[120;9u
 
 keybind = cmd+z=text:\x1f

@@ -1,0 +1,13 @@
+# Copy Kitty's selection, or send cmd+c to the program when there is none.
+from kittens.tui.handler import result_handler
+
+
+def main(args: list[str]) -> None:
+    pass
+
+
+@result_handler(no_ui=True)
+def handle_result(args: list[str], answer: None, target_window_id: int, boss) -> None:
+    window = boss.window_id_map.get(target_window_id)
+    if window is not None and window.copy_or_noop():
+        window.write_to_child(b'\x1b[99;9u')

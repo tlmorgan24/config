@@ -426,6 +426,11 @@ nnoremap <Esc>[1;10B vG$
 inoremap <Esc>[1;10B <C-o>vG$
 xnoremap <Esc>[1;10B G$
 
+" cmd+a: select the whole file.
+nnoremap <Esc>[97;9u ggVG
+inoremap <Esc>[97;9u <Esc>ggVG
+xnoremap <Esc>[97;9u <Esc>ggVG
+
 " cmd+z: undo.
 nnoremap <Char-0x1f> u
 inoremap <Char-0x1f> <C-o>u
@@ -437,8 +442,8 @@ inoremap <Esc>/ <C-o><C-r>
 xnoremap <Esc>/ <Esc><C-r>
 
 " cmd+c: copy visual selection to system clipboard and enter insert mode (leaves vim registers
-" untouched). In Ghostty / VS Code, I actually only send this sequence by pressing cmd+shift+c,
-" because cmd+c is already used by them to mean copy TERMINAL's selection.
+" untouched). The terminal may use cmd+c for its own selection; cmd+shift+c sends this sequence
+" directly.
 xnoremap <Esc>[99;9u <Cmd>call system('pbcopy', getregion(getpos('v'), getpos('.'), #{type: mode()})
     \ + (mode() ==# 'V' ? [''] : []))<CR><Esc>i
 

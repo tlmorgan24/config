@@ -133,8 +133,25 @@
   },
 
   {
-    // Intention: copy command-line program's current selection to clipboard (would use cmd+c, but
-    // VS Code already uses this to copy its OWN selection, e.g. following mouse drag).
+    "key": "cmd+a",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": { "text": "\u001b[97;9u" },
+    "when": "terminalFocus"
+  },
+  {
+    "key": "cmd+c",
+    "command": "workbench.action.terminal.copySelection",
+    "when": "terminalFocus && terminalTextSelected"
+  },
+  {
+    "key": "cmd+c",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": { "text": "\u001b[99;9u" },
+    "when": "terminalFocus && !terminalTextSelected"
+  },
+  {
+    // Also send cmd+c's keybinding (\x1b[99;9u) when pressing cmd+shift+c, for consistency with
+    // Ghostty, which has to use it as explained in .config/ghostty/config.ghostty.
     "key": "cmd+shift+c",
     "command": "workbench.action.terminal.sendSequence",
     "args": {
@@ -552,8 +569,8 @@
     "when": "editorTextFocus"
   },
 
-  // macOS sends Fn+Left/Right as Home/End. Step through this file's Git history
-  // in the editor without saving.
+  // macOS sends Fn+Left/Right as Home/End. Step through this file's Git history in the editor
+  // without saving.
   {
     "key": "home",
     "command": "gitTools.previousFileRevision",

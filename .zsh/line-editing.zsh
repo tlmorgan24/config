@@ -340,9 +340,8 @@ delete-backward-line() {
 zle -N delete-backward-line
 bindkey $'^U' delete-backward-line
 
-# cmd+c: copy active selection to clipboard. In Ghostty / VS Code, I actually only send if press
-# cmd+shift+c, because cmd+c is already used by them to mean copy TERMINAL's selection (e.g.
-# following mouse drag) rather than ZSH's.
+# cmd+c: copy the active selection to the clipboard. The terminal may use cmd+c for its own
+# selection; cmd+shift+c sends this sequence directly.
 copy-selection-to-clipboard() {
   if (( REGION_ACTIVE )); then
     local start=$MARK
