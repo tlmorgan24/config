@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Move a directory's contents into its parent and remove empty directories."""
+
+import argparse
+import ctypes
+import errno
+import os
+import platform
+import sys
+import unicodedata
+
+
+def move_exclusive(source, destination):
+    """Rename without replacing an entry created after the clash check."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    system = platform.system()
+    if system == 'Darwin':
+        result = libc.renamex_np(os.fsencode(source), os.fsencode(destination), 4)
+    elif system == 'Linux' and hasattr(libc, 'renameat2'):
+        result = libc.renameat2(-100, os.fsencode(source), -100,
+                                os.fsencode(destination), 1)
+    else:
+        raise OSError(errno.ENOTSUP, 'exclusive rename is not supported')
+    if result:
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number), destination)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('-r', '--recursive', action='store_true',
+                        help='move all non-directory entries out of nested directories')
+    parser.add_argument('directory', help='directory to flatten')
+    args = parser.parse_args()
+
+    root = os.path.abspath(args.directory)
+    if os.path.islink(root) or not os.path.isdir(root):
+        parser.error('directory must be a directory, not a symbolic link')
+    parent = os.path.dirname(root)
+    if root == parent:
+        parser.error('cannot flatten the filesystem root')
+
+    moves = []
+    directories = []
+
+    def collect(directory):
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                if args.recursive and entry.is_dir(follow_symlinks=False):
+                    collect(entry.path)
+                else:
+                    moves.append((entry.path, os.path.join(parent, entry.name)))
+        directories.append(directory)
+
+    try:
+        collect(root)
+        names = {}
+        conflicts = []
+        for source, destination in moves:
+            # Conservatively catch names that collide on common macOS filesystems.
+            key = unicodedata.normalize('NFD', os.path.basename(destination)).casefold()
+            if key in names:
+                conflicts.append(f'{source} and {names[key]}')
+            else:
+                names[key] = source
+            if os.path.lexists(destination):
+                conflicts.append(f'{source} -> {destination}')
+        if conflicts:
+            print('flatten: name clashes; nothing moved:', file=sys.stderr)
+            for conflict in conflicts:
+                print(f'  {conflict}', file=sys.stderr)
+            return 1
+
+        for source, destination in moves:
+            move_exclusive(source, destination)
+        for directory in directories:
+            os.rmdir(directory)
+    except OSError as error:
+        print(f'flatten: {error}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
