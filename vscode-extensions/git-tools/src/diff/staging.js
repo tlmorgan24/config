@@ -1,5 +1,5 @@
 const vscode = require('vscode');
-const { stageWorkingRanges, indexState, stageHunk } = require('../git/patches');
+const { stageWorkingRanges, indexState } = require('../git/patches');
 
 function offset(text, line, column) {
   const lines = text.split('\n');
@@ -80,7 +80,25 @@ async function stageRanges(document, working, ranges, gitPath, unchanged) {
       'This file cannot be staged from this comparison. Staging requires an ordinary tracked UTF-8 file with LF line endings and no Git content filters. Use Source Control to stage it.',
     );
   }
-  if (content !== state.index) await stageHunk(state, content, gitPath, unchanged);
+  if (content === state.index) return;
+  const current = await indexState(document.uri, gitPath);
+  if (!unchanged() || current?.index !== state.index) {
+    throw new Error('The file or index has changed. Try staging again.');
+  }
+  // Native staging invalidates the index document immediately. A raw Git write
+  // followed by status() still waits for the Git provider's file-watcher debounce.
+  await vscode.commands.executeCommand('git.diff.stageHunk', {
+    modifiedUri: document.uri,
+    originalWithModifiedChanges: content,
+  });
+  // This native command starts the write without returning its promise.
+  // Keep our command busy until the resulting index contents are observable.
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    if ((await indexState(document.uri, gitPath))?.index === content) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error('Could not confirm staging completed. Check Source Control before trying again.');
 }
 
 exports.stageRanges = stageRanges;

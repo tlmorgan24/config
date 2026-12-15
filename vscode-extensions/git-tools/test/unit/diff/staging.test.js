@@ -19,6 +19,7 @@ function harness(t, original = Array.from({ length: 20 }, (_, i) => `line ${i + 
   const errors = [];
   const staged = [];
   const events = {};
+  let nativeDelay = 0;
   let stageable = [];
   const subscribe = (name) => (callback) => {
     events[name] = callback;
@@ -66,6 +67,14 @@ function harness(t, original = Array.from({ length: 20 }, (_, i) => `line ${i + 
         return { dispose() {} };
       },
       async executeCommand(id, key, value) {
+        if (id === 'git.diff.stageHunk') {
+          assert.equal(key.modifiedUri, uri);
+          staged.push(key.originalWithModifiedChanges);
+          const update = () => { state = { ...state, index: key.originalWithModifiedChanges }; };
+          if (nativeDelay) setTimeout(update, nativeDelay);
+          else update();
+          return;
+        }
         assert.equal(id, 'setContext');
         assert.equal(key, 'gitTools.historicalUris');
         stageable = Array.from(value);
@@ -74,6 +83,7 @@ function harness(t, original = Array.from({ length: 20 }, (_, i) => `line ${i + 
   };
   const sandbox = {
     exports: {},
+    setTimeout,
     require(id) {
       if (id === 'vscode') {
         return vscode;
@@ -82,10 +92,6 @@ function harness(t, original = Array.from({ length: 20 }, (_, i) => `line ${i + 
         return {
           ...actual,
           indexState: async () => state,
-          stageHunk: async (value, content, gitPath, unchanged) => {
-            assert.equal(unchanged(), true);
-            staged.push(content);
-          },
         };
       }
       throw new Error(id);
@@ -107,6 +113,8 @@ function harness(t, original = Array.from({ length: 20 }, (_, i) => `line ${i + 
     input,
     staged,
     errors,
+    nativeDelay: (value) => { nativeDelay = value; },
+    index: () => state.index,
     selectedContent: sandbox.exports.selectedContent,
     refresh: () => events.editor(),
     stageable: () => stageable,
@@ -134,6 +142,15 @@ function harness(t, original = Array.from({ length: 20 }, (_, i) => `line ${i + 
     },
   };
 }
+
+test('waits for native staging even when its command returns before the index write', async (t) => {
+  const h = harness(t);
+  h.nativeDelay(60);
+  const desired = h.original.replace('line 10\n', 'working\n');
+  await h.click(h.payload(desired));
+  assert.equal(h.index(), desired);
+  assert.deepEqual(h.errors, []);
+});
 
 test('native staging is enabled for an unambiguous comparison and stages only the clicked block', async (t) => {
   const h = harness(t);
@@ -182,6 +199,7 @@ test('explicit HEAD, commit refs and the empty index ref get custom staging; nat
   const h = harness(t);
 
   for (const ref of ['HEAD', 'HEAD^', 'abc123', '']) {
+    h.state({ index: h.original });
     h.input.original.query = JSON.stringify({ ref, path: h.document.uri.fsPath });
     await h.refresh();
     assert.equal(h.stageable().length, 2, ref);
