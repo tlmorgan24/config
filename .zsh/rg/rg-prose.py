@@ -125,6 +125,12 @@ def parse(args):
 
 
 def main(args):
+    if any(arg in ('--git', '--git-all') for arg in args):
+        from importlib.machinery import SourceFileLoader
+        git_path = Path(__file__).with_name('rg-git.py')
+        git_helper = SourceFileLoader('rg_git', str(git_path)).load_module()
+        if git_helper.strip_git(args)[0]:
+            os.execvp('python3', ['python3', str(git_path), *args])
     prose, fixed, options, patterns, operands = parse(args)
     if not prose:
         os.execvp('rg', ['rg', *args])
