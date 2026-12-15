@@ -756,6 +756,7 @@ Some of these are default, others are custom and applied by `./copy.sh` with `de
 * Four-finger swipe down for App Exposé (show all windows of current app)
 * Four-finger swipe left/right to switch between full-screen spaces.
 * cmd+tab - switch between most-recently focused apps
+* alt+cmd+c - copy path of currently selected Finder item (if multiple selected items, get copied separated by spaces)
 * cmd+- - zoom out
 * cmd+= - zoom in
 * cmd+0 - reset zoom
