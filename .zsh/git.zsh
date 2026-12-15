@@ -536,7 +536,7 @@ clonecd() {
 }
 
 # Like clonecd, but also opens the cloned repository in VS Code.
-cloneco() {
+clonecode() {
   clonecd "$@" && code .
 }
 

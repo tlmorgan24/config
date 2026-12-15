@@ -291,7 +291,7 @@ output = !ls                 # Store stdout of command as string
 ### Other
 * `restore [options] <path>` - like `git restore` (with same options), but defaults to `--staged --worktree` and asks for confirmation before overwriting untracked files. 
 * `clonecd [flags] <repository> [directory]` - like `git clone`, but then `cd`s into the cloned repository. Arguments are same as `git clone`.
-* `cloneco [flags] <repository> [directory]` - like `clonecd`, but also opens the repository in VS Code.ks
+* `clonecode [flags] <repository> [directory]` - like `clonecd`, but also opens the repository in VS Code.
 
 ### GitHub
 
