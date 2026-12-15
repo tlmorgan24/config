@@ -136,6 +136,76 @@ if command -v code >/dev/null; then
   done
 fi
 
+# Open coding and documentation files in VS Code. Leave HTML as default (opens in Safari, which can
+# be desirable).
+osascript -l JavaScript <<'JXA'
+ObjC.import('AppKit');
+ObjC.import('CoreServices');
+
+function run() {
+    var bundleID = $('com.microsoft.VSCode');
+    var application = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier(bundleID);
+    if (!ObjC.unwrap(application.path)) {
+        console.log("warning: VS Code isn't installed; skipping its file associations.");
+        return;
+    }
+    // Keep the existing explicit type preferences as well as resolving extensions below.
+    var types = [
+        ['JSON', $('public.json')],
+        ['JavaScript', $('com.netscape.javascript-source')],
+        ['CSS', $('public.css')],
+        ['Python', $('public.python-script')],
+    ];
+    var extensions = [
+        // Web source and styles. Deliberately omit html, htm, xhtml and other HTML variants.
+        // macOS shares .ts/.mts types with video files, so those will also open in VS Code.
+        'js', 'mjs', 'ts', 'mts', 'css',
+        // General-purpose languages, headers and build files.
+        'c', 'h', 'cc', 'hh', 'cpp', 'hpp', 'cxx', 'hxx', 'm', 'mm',
+        'fs', 'swift', 'java', 'py', 'r', 'rb', 'php', 'pl', 'pm',
+        'edn', 'f', 'f90', 'f95', 's', 'mk',
+        // Shell scripts and automation.
+        'sh', 'bash', 'zsh', 'ksh',
+        // Structured data, configuration, queries and infrastructure.
+        'json', 'csv', 'tsv', 'yaml', 'yml', 'xml', 'plist',
+        // Documentation and text.
+        'md', 'markdown', 'txt',
+    ];
+    // Excluded because the native API cannot set defaults for these unregistered (dynamic)
+    // types (error -50).
+    // .jsx, .cjs, .tsx, .cts, .vue, .svelte, .astro, .scss, .sass, .less, .cs, .fsi, .fsx, .vb,
+    // .go, .mod, .sum, .work, .rs, .kt, .kts, .scala, .sc, .groovy, .gradle, .dart, .pyi, .pyw,
+    // .ipynb, .rmd, .jl, .rake, .gemspec, .lua, .ex, .exs, .erl, .hrl, .clj, .cljs, .cljc, .hs,
+    // .lhs, .elm, .ml, .mli, .zig, .sol, .asm, .v, .sv, .vhd, .vhdl, .cmake, .fish, .ps1, .psm1,
+    // .psd1, .bat, .cmd, .awk, .sed, .jsonc, .json5, .toml, .ini, .cfg, .conf, .properties, .env,
+    // .xsd, .xsl, .xslt, .dtd, .sql, .graphql, .gql, .proto, .prisma, .tf, .tfvars, .hcl, .nix,
+    // .mdx, .rst, .adoc, .org, .tex, .bib.
+    extensions.forEach(function (extension) {
+        var type = $.UTTypeCreatePreferredIdentifierForTag(
+            $('public.filename-extension'), $(extension), null);
+        types.push(['.' + extension, ObjC.castRefToObject(type)]);
+    });
+    var seen = {};
+    types.forEach(function (entry) {
+        var identifier = ObjC.unwrap(entry[1]);
+        // The API rejects unregistered (dynamic) types. Leave their existing app choice alone.
+        if (identifier && identifier.indexOf('dyn.') === 0) return;
+        if (!identifier || seen[identifier]) return;
+        seen[identifier] = true;
+        // Several extensions can share a type. Never change HTML indirectly through an alias,
+        // or set a catch-all handler for unrelated documents.
+        if ($.UTTypeConformsTo(entry[1], $('public.html')) ||
+            ['public.item', 'public.content', 'public.data', 'public.text'].indexOf(identifier) !== -1) {
+            console.log('warning: skipping ' + entry[0] + ' because it resolves to ' + identifier + '.');
+            return;
+        }
+        var status = $.LSSetDefaultRoleHandlerForContentType(entry[1], 0xffffffff, bundleID);
+        if (status !== 0) {
+            console.log("warning: couldn't associate " + entry[0] + ' files with VS Code (error ' + status + ').');
+        }
+    });
+}
+JXA
 
 # Apply Maccy (clipboard history) settings with `defaults write` rather than by copying its
 # preferences file (macOS caches preferences, so a copied file can be ignored or overwritten, and
