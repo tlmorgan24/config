@@ -13,9 +13,9 @@ HERE = Path(__file__).resolve().parent
 SOURCE = '\n'.join('source ' + shlex.quote(str(HERE.parent / name))
                    for name in ('p/p.zsh', 'shuffle/shuffle.zsh', 'field-tools/field-tools.zsh',
                                 'shellify/shellify.zsh')) + '\n'
-SEARCH_SETUP = ('source ' + shlex.quote(str(HERE.parent / 'rg/rg.zsh')) + '\n'
+SEARCH_SETUP = ('source ' + shlex.quote(str(HERE.parents[1] / 'rg/rg.zsh')) + '\n'
                 + re.search(r'^fd\(\) \{\n.*?^\}',
-                            (HERE.parents[2] / '.zsh/filesystem.zsh').read_text(),
+                            (HERE.parents[2] / '.zsh/fd/fd.zsh').read_text(),
                             re.M | re.S).group() + '\n')
 
 

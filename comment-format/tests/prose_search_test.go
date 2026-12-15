@@ -21,7 +21,7 @@ func TestProseSearchFormatterOutput(t *testing.T) {
 			t.Skipf("prose-search integration requires %s: %v", tool, err)
 		}
 	}
-	wrapper, err := filepath.Abs("../../.zsh/text-processing/rg/rg.zsh")
+	wrapper, err := filepath.Abs("../../.zsh/rg/rg.zsh")
 	if err != nil {
 		t.Fatal(err)
 	}

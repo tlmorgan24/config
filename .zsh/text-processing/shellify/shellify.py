@@ -637,7 +637,7 @@ class Translator:
 
     def search_engine(self, name):
         if name not in self.search_engines:
-            path = (HERE.parent / 'rg/rg-prose.py' if name == 'rg'
+            path = (HERE.parents[1] / 'rg/rg-prose.py' if name == 'rg'
                     else HERE.parents[1] / 'fd/fd-invert.py')
             spec = importlib.util.spec_from_file_location('shellify_' + name, path)
             engine = importlib.util.module_from_spec(spec)

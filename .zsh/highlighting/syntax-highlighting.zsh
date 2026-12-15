@@ -637,6 +637,30 @@ _zsh_highlight_parameter_style() {
     && REPLY=positional-parameter || REPLY=parameter
 }
 
+# Colours names being declared in `name()` function definitions. The main highlighter recognises
+# the `()` as a reserved word, but colours the preceding name as a command lookup, so a new name
+# is red. Use its parsed `()` tokens to avoid matching parentheses in strings or comments.
+_zsh_highlight_highlighter_functiondefs_predicate() { _zsh_highlight_highlighter_main_predicate }
+
+_zsh_highlight_highlighter_functiondefs_paint() {
+  emulate -L zsh -o extended_glob
+  local entry text style previous_text gap
+  local -a fields previous
+  for entry in $_zsh_highlight__highlighter_main_cache; do
+    fields=(${(s: :)entry})
+    text=$BUFFER[fields[1]+1,fields[2]] style=${fields[3]%,}
+    if [[ $text == '()' && $style == $ZSH_HIGHLIGHT_STYLES[reserved-word] ]] &&
+        (( $#previous )); then
+      previous_text=$BUFFER[previous[1]+1,previous[2]]
+      gap=$BUFFER[previous[2]+1,fields[1]]
+      if [[ $previous_text == [[:IDENT:]][[:IDENT:]0-9]# && $gap == [[:blank:]]# ]]; then
+        _zsh_highlight_add_highlight $previous[1] $previous[2] function
+      fi
+    fi
+    previous=("${fields[@]}")
+  done
+}
+
 # Colours return, break and continue as keywords (as they are in other languages) rather than as
 # builtins, and the in of for/select/foreach/case, which zsh-syntax-highlighting leaves uncoloured.
 # Like the highlighters above, this relies on the main highlighter's cache.
@@ -2647,6 +2671,6 @@ _zsh_highlight_highlighter_selection_paint() {
 # Run these after main, so they can override main's colours (and regex after rainbow, as it needs
 # rainbow's brackets, and selection last, as it needs everything else's colours).
 ZSH_HIGHLIGHT_HIGHLIGHTERS=(
-  main continuation pathunderline arithmetic parameter keywords separators rainbow
+  main continuation pathunderline arithmetic parameter functiondefs keywords separators rainbow
   regex output heredoc selection
 )

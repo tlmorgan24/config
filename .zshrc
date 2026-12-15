@@ -11,7 +11,7 @@ if [[ -z "$_CONFIG_SHELL_WORKER" ]]; then
   # recording. So only trust it on the terminal it was set for, while the shell that set it is still
   # running (so it's not fooled by a closed terminal's reused number).
   if [[ -n "$CMDLOG_TTY" ]] && ! { [[ "$CMDLOG_TTY" == "$TTY" ]] \
-    && kill -0 "$CMDLOG_PID" 2>/dev/null }; then
+    && kill -0 "$CMDLOG_PID" 2>/dev/null; }; then
     unset CMDLOG_SESSION CMDLOG_TTY CMDLOG_PID
   fi
   if [[ -o interactive && -t 0 && -t 1 && "$TERM" != dumb && -z "$CMDLOG_SESSION" ]] \
@@ -52,8 +52,8 @@ if [[ -z "$_CONFIG_SHELL_WORKER" ]]; then
   # Let lowercase letters also match uppercase ones, so `re<tab>` completes README.md, while
   # uppercase letters still only match uppercase.
   zstyle ':completion:*' matcher-list 'm:{[:lower:]}={[:upper:]}'
-  # Colour completion matches by file type and group them under headings for aliases,
-  # functions and external commands.
+  # Colour completion matches by file type and group them under headings for aliases, functions and
+  # external commands.
   zstyle ':completion:*' list-colors 'di=1;34' 'ln=36' 'ex=1;32'
   zstyle ':completion:*' group-name ''
   zstyle ':completion:*:descriptions' format '%F{yellow}%d%f'
@@ -153,19 +153,19 @@ alias tac='gtac'
 # For rg, use the default regex engine where possible, and PCRE2 engine for features such as
 # backreferences and lookarounds. Note fd does not support PCRE2.
 alias rg='rg --engine=auto'
-source "${${(%):-%x}:A:h}/.zsh/text-processing/rg/rg.zsh"
 
+source "${${(%):-%x}:A:h}/.zsh/rg/rg.zsh"
+source "${${(%):-%x}:A:h}/.zsh/fd/fd.zsh"
 source "${${(%):-%x}:A:h}/.zsh/filesystem.zsh"
+source "${${(%):-%x}:A:h}/.zsh/convert.zsh"
+source "${${(%):-%x}:A:h}/.zsh/git.zsh"
+source "${${(%):-%x}:A:h}/.zsh/python/python.zsh"
 
-# Load command definitions before shellify, which shares their parsers and code builders.
 source "${${(%):-%x}:A:h}/.zsh/text-processing/p/p.zsh"
 source "${${(%):-%x}:A:h}/.zsh/text-processing/shuffle/shuffle.zsh"
 source "${${(%):-%x}:A:h}/.zsh/text-processing/field-tools/field-tools.zsh"
-source "${${(%):-%x}:A:h}/.zsh/text-processing/shellify/shellify.zsh"
-
 source "${${(%):-%x}:A:h}/.zsh/text-processing/loops.zsh"
-
-source "${${(%):-%x}:A:h}/.zsh/python/python.zsh"
+source "${${(%):-%x}:A:h}/.zsh/text-processing/shellify/shellify.zsh"
 
 # Usage: `goinit [directory [module name]]`
 #
@@ -246,23 +246,21 @@ vim() {
   command vim "${args[@]}"
 }
 
-source "${${(%):-%x}:A:h}/.zsh/git.zsh"
-
+export BAT_THEME="Catppuccin Mocha"
 # Set fzf's options before zoxide initialises its terminal picker.
 if [[ -z "$_CONFIG_SHELL_WORKER" ]]; then
   source "${${(%):-%x}:A:h}/.zsh/fzf/config.zsh"
 fi
-
-export BAT_THEME="Catppuccin Mocha"
 eval "$(zoxide init zsh)"  # After `brew install zoxide`
 
 # For p/IPython shell workers, skip command history and terminal input features.
 if [[ -z "$_CONFIG_SHELL_WORKER" ]]; then
   source "${${(%):-%x}:A:h}/.zsh/browse.zsh"
   source "${${(%):-%x}:A:h}/.zsh/claude.zsh"
-
   source "${${(%):-%x}:A:h}/.zsh/highlighting/context.zsh"
   source "${${(%):-%x}:A:h}/.zsh/cmdlog.zsh"
+  source "${${(%):-%x}:A:h}/.zsh/command-queue.zsh"
+  source "${${(%):-%x}:A:h}/.zsh/line-editing.zsh"
 
   # VS Code's shell integration does not reset the cursor shape at each prompt; Ghostty's does.
   # Restore a blinking line here after commands change its shape (`\e[5 q`).
@@ -274,10 +272,6 @@ if [[ -z "$_CONFIG_SHELL_WORKER" ]]; then
     }
     precmd_functions+=(_vscode_reset_cursor_precmd)
   fi
-
-  source "${${(%):-%x}:A:h}/.zsh/command-queue.zsh"
-
-  source "${${(%):-%x}:A:h}/.zsh/line-editing.zsh"
 
   # Highlight the syntax of the command being typed. Load this after everything that defines zle
   # widgets, as required by zsh-syntax-highlighting.

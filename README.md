@@ -343,6 +343,64 @@ Usage: `/review <spec-file> [--rounds <n>] [--model <model>] [--base <commit>]`
 * `<spec-file>` can be an absolute or relative path. A relative path is resolved against the folder the writer's shell is in, which is the folder the session started in, unless Claude has `cd`'d somewhere else during the session. If unsure, use an absolute path. `--model` is passed straight to `claude -p --model`, so it takes an alias for the latest model of a family (`sonnet`, the default; `opus`; `haiku`; or `fable`), or a full model ID (e.g. `claude-opus-5-5`). E.g. `/review spec.md --model opus --rounds 2`.
 * Beyond the necessary communication between writer and reviewer, they are isolated from each other as much as possible. The reviewer is a separate headless Claude Code (`claude -p`, Sonnet by default, with read-only tools), and its prompt is built by `review/review.sh` rather than by the writer, so it only ever sees the spec, diff and repo. It never sees the original session's conversation. The spec is copied when the review starts, so the writer is less likely to change it between reviews (and so the user can delete the original without waiting for the review to finish). At the end, the review summary is given to the writer so it can print it in the main session. This is for convenience, but while it is told to copy the summary exactly as it is, it could still misbehave. So, you can also check the original summary in `~/.cache/claude-review/<session id>/summary.md`, or run `~/.claude/review/review.sh summary` to print the latest summary from any session.
 
+## PDFs
+
+### Reslice
+
+`reslice [options] input.pdf output.pdf` - re-paginate a PDF by treating its pages as one vertical strip, scaling to the target width, and cutting into new pages. Text stays selectable and vector graphics stay vector; links and bookmarks are not carried over.
+
+* `--page a4` (default), `a3`, `a5`, `letter`, `legal`, or `<width>x<height>` in mm sets the target size.
+* `--margin <mm>` adds a margin (default 0).
+* `-A <fraction>`, `-B <fraction>`, or `-C <fraction>` searches for blank gaps after, before, or around each nominal cut. For example, `-C 0.1` searches within 10% of the nominal content height on either side. Page heights can then vary; the last page is padded to at least the target height.
+
+E.g.: `reslice --page a4 -C 0.1 capture.pdf paginated.pdf`.
+
+### Cropping PDFs
+
+Usage: `pdfcrop [options] <input-path> <output-path> `
+
+Options:
+  * --pages <selection> - page number(s) to crop, as comma-separated ranges, e.g. '1-3,5,7'
+  * --all <mm> - amount to crop from to all sides of the selected pages (can override selected sides below)
+  * --top <mm> - override crop amount from top
+  * --right <mm> - override crop amount from right
+  * --bottom <mm> - override crop amount from bottom
+  * --left <mm> - override crop amount from left
+  * `--force` - allow overwriting an existing output file
+  * `--upw`, `--opw`, `--upw-file`, `--opw-file` - pass PDF passwords or password file paths
+
+Individual edges override --all regardless of option order. Cropping preserves text and vectors;
+excluded content remains in the PDF (just hidden).
+
+Uses `pdfcpu crop` (installed by `./install.sh`) internally.
+
+### Poppler PDF tools
+
+These tools come from Poppler (`brew install poppler` in `install.sh`):
+
+* `pdfunite <source-paths...> <output-path>` - merge PDFs in the given order into the final output path.
+* `pdfseparate <source-path> <output-path-format>` - split a PDF into one file per page. Output format uses `%d` for 1-based page number, e.g. `'page-%d.pdf'` produces `page-1.pdf`, `page-2.pdf`, etc.
+* `pdfimages -all <source-path> <output-path-prefix>` - extract embedded images, saved as `<output-path-prefix>001.png`, `<output-path-prefix>002.jpg`, etc. Add `-p` to include page numbers in the suffix.
+
+## Convert
+
+Provides a simple, consistent interface for all sorts of file conversions.
+
+Usage: `convert [options] <source> <destination or extension>`
+
+With a destination path, infers the output format from its extension:
+  `convert file.svg converted.pdf` -> converted.pdf
+With just an extension, replaces the source's final extension and keep its name and directory:
+  `convert file.svg pdf` -> file.pdf
+
+The parent directory must exist. Success prints the absolute output path.
+
+Options:
+* `-f, --force` - Replace an existing destination file.
+* `-p, --page SPEC` - Select PDF pages (1-based) to include in the conversion. Can use comma-separated pages/ranges and -i for "ith page from last", e.g. `1,3-5,-1`. By default, all pages are used. Image output formats stack the selected pages vertically in the specified order.
+* `-r, --dpi N` - PDF/SVG rendering resolution, 1–2400 (default: 150).
+* `-h, --help` - Show usage and supported conversions.
+
 ## VS Code
 
 Most of these are default, some are custom (or the keybinding was customised) and some are from extensions. Third-party extensions are listed in `vscode-extensions.txt` and automatically installed by `./install.sh`; custom extensions are in the vscode-extensions directory and automatically installed by `./copy.sh`.
@@ -724,35 +782,6 @@ PDF-only options:
   * `--page <width>x<height>` - set PDF page size in mm. Default is A4. Can also use `--page max` to aim for a single page which perfectly fits all the content (if too long, falls back to maximum-possible page height for each page).
   * `-A`/`-B`/`-C` `<fraction>` - intelligently search for suitable cutting location to separate the PDF pages (passed to "reslice" tool below). Cannot use with `--page max`.
 
-### Reslice
-
-`reslice [options] input.pdf output.pdf` - re-paginate a PDF by treating its pages as one vertical strip, scaling to the target width, and cutting into new pages. Text stays selectable and vector graphics stay vector; links and bookmarks are not carried over.
-
-* `--page a4` (default), `a3`, `a5`, `letter`, `legal`, or `<width>x<height>` in mm sets the target size.
-* `--margin <mm>` adds a margin (default 0).
-* `-A <fraction>`, `-B <fraction>`, or `-C <fraction>` searches for blank gaps after, before, or around each nominal cut. For example, `-C 0.1` searches within 10% of the nominal content height on either side. Page heights can then vary; the last page is padded to at least the target height.
-
-E.g.: `reslice --page a4 -C 0.1 capture.pdf paginated.pdf`.
-
-### Cropping PDFs
-
-Usage: `pdfcrop [options] <input-path> <output-path> `
-
-Options:
-  * --pages <selection> - page number(s) to crop, as comma-separated ranges, e.g. '1-3,5,7'
-  * --all <mm> - amount to crop from to all sides of the selected pages (can override selected sides below)
-  * --top <mm> - override crop amount from top
-  * --right <mm> - override crop amount from right
-  * --bottom <mm> - override crop amount from bottom
-  * --left <mm> - override crop amount from left
-  * `--force` - allow overwriting an existing output file
-  * `--upw`, `--opw`, `--upw-file`, `--opw-file` - pass PDF passwords or password file paths
-
-Individual edges override --all regardless of option order. Cropping preserves text and vectors;
-excluded content remains in the PDF (just hidden).
-
-Uses `pdfcpu crop` (installed by `./install.sh`) internally.
-
 ## Other custom config
 
 * ctrl+arrow keys no longer open Mission Control / App Exposé / switch full-screen space, freeing them for other apps (e.g. terminal "jump to prompt" and VS Code "jump to previous/next cursor history location"). The functionality is not lost, thanks to the 4-finger trackpad gestures.
@@ -783,3 +812,4 @@ Every command run in an interactive shell is recorded by `cmdlog` (a Go program 
 * My VS Code blame view in "inline" mode gets interfered with by wrapped lines (if wrapping is toggled on, i.e. with alt+z). There is no way around this aupported by VS Code, which is why the hacky "gutter" mode exists (trade off is it is slower and may break with VS Code updates).
 * VS Code opens the gutter diffs really small; this cannot be customised.
 * In VS Code, double-click selects the clicked word, triple-click selects the clicked line, and quadruple click selects the entire file. I wanted to change the behaviour so that e.g. triple click selects the whole-line except leading whitespace (much like my cmd+left behaviour), and quadruple click selects the clicked paragraph. But, it was not possible.
+* ctrl+cmd+down in VS Code causes a beep. This seems to be the bug of https://github.com/electron/electron/issues/2617, which won't be fixed, but I could try the suggested workarounds it if it ends up bothering me.

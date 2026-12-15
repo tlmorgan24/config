@@ -15,6 +15,31 @@ ERROR = "fg=#f38ba8"
 
 
 class OutputHighlighting(unittest.TestCase):
+    def test_function_declarations(self):
+        name = "install_formula_if_missing"
+        blue = "fg=#89b4fa"
+        definition = '''install_formula_if_missing() {
+  local formula="$1"
+  shift
+  local executable
+  for executable in "$@"; do
+    if ! command -v "$executable" >/dev/null 2>&1; then
+      brew install "$formula"
+      return
+    fi
+  done
+}'''
+        self.check_cases([
+            (definition, name, [blue] * len(name)),
+            (f"{name} () {{ :; }}", name, [blue] * len(name)),
+            (f"outer() {{ {name}() {{ :; }}; }}", name, [blue] * len(name)),
+            ("echo() { :; }", "echo", [blue] * 4),
+            (name, name, [ERROR] * len(name)),
+            (f'echo "{name}()"', name, [GREEN] * len(name)),
+            (f"echo '{name}()'", name, [GREEN] * len(name)),
+            (f"# {name}() {{ :; }}", name, ["fg=#9399b2,italic"] * len(name)),
+        ], "setopt interactivecomments\n")
+
     def test_escaped_path_brackets(self):
         filename = 'CS4218-QuestionBank(Unit+Integration+CFG+TestGen+PerfTest).pdf'
         with tempfile.TemporaryDirectory() as directory:
