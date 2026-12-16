@@ -14,20 +14,93 @@ gaar() { gaa && git restore --staged "$@"; }
 (( $+functions[compdef] )) && compdef _git gadr=git-add
 gadr() { gad && git restore --staged "$@"; }
 
-alias gc='git commit -m'
-alias gca='gaa && gc'
-alias gcd='gad && gc'
-alias gcp='gap && gc'
-# gce stands for 'git commit edit', because its effect is equivalent to an `edit` in a rebase.
-alias gce='git commit --amend'
-alias gcae='gaa && gce'
-alias gcde='gad && gce'
-alias gcpe='gap && gce'
-# gcf stands for 'git commit fixup', because its effect is equivalent to a `fixup` in a rebase.
-alias gcf='git commit --amend --no-edit'
-alias gcaf='gaa && gcf'
-alias gcdf='gad && gcf'
-alias gcpf='gap && gcf'
+# Usage: `gc [<options>...] [<message>] [<options/paths>...]`. The first bare argument is the
+# message, unless a message option (e.g. -m) was supplied. Use -- before paths when omitting the
+# message.
+_git-commit() {
+  local -a args original option_specs matches
+  local arg flag spec name selected
+  local -i takes_value i explicit_message=0
+  original=("$@")
+  while (( $# )); do
+    arg="$1"
+    shift
+    if [[ "$arg" == -- ]]; then
+      args+=("$arg" "$@")
+      break
+    elif [[ "$arg" == --* ]]; then
+      # Git's own completion metadata marks required values with '=' and includes negated and hidden
+      # options. Resolve abbreviations against that same inventory.
+      if (( ! ${#option_specs} )); then
+        option_specs=(${(z)$(git commit --git-completion-helper-all)})
+      fi
+      name="${arg%%=*}"
+      matches=()
+      for spec in "${option_specs[@]}"; do
+        [[ "$spec" == -- ]] && continue
+        if [[ "${spec%=}" == "$name" ]]; then
+          matches=("$spec")
+          break
+        elif [[ "${spec%=}" == "$name"* ]]; then
+          matches+=("$spec")
+        fi
+      done
+      # Leave unknown or ambiguous options untouched so Git reports its own error.
+      if (( ${#matches} != 1 )); then
+        git commit "${original[@]}"
+        return $?
+      fi
+      selected="${matches[1]}"
+      args+=("$arg")
+      case "${selected%=}" in
+        --message|--file|--reuse-message|--reedit-message) explicit_message=1 ;;
+      esac
+      if [[ "$selected" == *= && "$arg" != *=* ]] && (( $# )); then
+        args+=("$1")
+        shift
+      fi
+    elif [[ "$arg" == -?* ]]; then
+      args+=("$arg")
+      takes_value=0
+      # Required short-option values can be attached or follow a bundle, e.g. -avm.
+      for (( i = 2; i <= ${#arg}; i++ )); do
+        flag="${arg[i]}"
+        case "$flag" in
+          F|m|c|C|t)
+            [[ "$flag" != t ]] && explicit_message=1
+            (( i == ${#arg} )) && takes_value=1
+            break
+            ;;
+          S|u) break ;;  # Git requires optional values to be attached.
+        esac
+      done
+      if (( takes_value && $# )); then
+        args+=("$1")
+        shift
+      fi
+    else
+      (( ! explicit_message )) && args+=(-m)
+      args+=("$arg" "$@")
+      break
+    fi
+  done
+  git commit "${args[@]}"
+}
+
+gc() { _git-commit "$@"; }
+alias gaac='gaa && gc'
+alias gadc='gad && gc'
+alias gapc='gap && gc'
+# ge stands for 'git edit', because its effect is equivalent to an `edit` in a rebase.
+ge() { _git-commit --amend "$@"; }
+alias gaae='gaa && ge'
+alias gade='gad && ge'
+alias gape='gap && ge'
+# gf stands for 'git fixup', because its effect is equivalent to a `fixup` in a rebase.
+alias gf='git commit --amend --no-edit'
+alias gaaf='gaa && gf'
+alias gadf='gad && gf'
+alias gapf='gap && gf'
 
 alias gl='git log --oneline'
 alias glt='gl --graph --all'  # Tree view of all commits

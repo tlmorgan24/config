@@ -270,18 +270,18 @@ output = !ls                 # Store stdout of command as string
 * `gaar` - alias for `git add -u && git restore --staged`
 * `gadr` - alias for `git add . && git restore --staged`
 
-* `gc` - alias for `git commit -m`
-* `gca` - alias for `git add -u && git commit -m` (like `git commit -am`)
-* `gcd` - alias for `git add . && git commit -m`
-* `gcp` - alias for `git add -p . && git commit -m`
-* `gce` - alias for `git commit --amend` - gce stands for 'git commit edit', because its effect is equivalent to an "edit" in a rebase.
-* `gcae` - alias for `git add -u && git commit --amend` (like `git commit -a --amend`)
-* `gcde` - alias for `git add . && git commit --amend`
-* `gcpe` - alias for `git add -p . && git commit --amend`
-* `gcf` - alias for `git commit --amend --no-edit` - gcf stands for 'git commit fixup', because its effect is equivalent to a "fixup" in a rebase.
-* `gcaf` - alias for `git add -u && git commit --amend --no-edit` (like `git commit -a --amend --no-edit`)
-* `gcdf` - alias for `git add . && git commit --amend --no-edit`
-* `gcpf` - alias for `git add -p . && git commit --amend --no-edit`
+* `gc` - like `git commit`, but allows providing message as a positional argument instead of requiring `-m` (if neither `-m` nor positional argument provided, opens editor as usual).
+* `gaac` - alias for `git add -u && gc`
+* `gadc` - alias for `git add . && gc`
+* `gapc` - alias for `git add -p . && gc`
+* `ge` - like `gc`, but with `--amend` option included. 'ge' stands for 'git edit', because its effect is equivalent to an "edit" in a rebase.
+* `gaae` - alias for `git add -u && ge`
+* `gade` - alias for `git add . && ge`
+* `gape` - alias for `git add -p . && ge`
+* `gf` - alias for `git commit --amend --no-edit` - 'gf' stands for 'git fixup', because its effect is equivalent to a "fixup" in a rebase.
+* `gaaf` - alias for `git add -u && gf`
+* `gadf` - alias for `git add . && gf`
+* `gapf` - alias for `git add -p . && gf`
 
 * `gl` - alias for `git log --oneline`
 * `glt` - alias for `git log --graph --oneline --all` - tree view of all commits
