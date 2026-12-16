@@ -311,11 +311,20 @@
     "editor.defaultFormatter": "tlmorgan24.comment-format",
     "editor.formatOnSave": true
   },
+  "[toml]": {
+    "editor.tabSize": 2,
+    "editor.defaultFormatter": "tlmorgan24.comment-format",
+    "editor.formatOnSave": true
+  },
   "[yaml]": {
-    "editor.tabSize": 2
+    "editor.tabSize": 2,
+    "editor.defaultFormatter": "tlmorgan24.comment-format",
+    "editor.formatOnSave": true
   },
   "[xml]": {
-    "editor.tabSize": 2
+    "editor.tabSize": 2,
+    "editor.defaultFormatter": "tlmorgan24.comment-format",
+    "editor.formatOnSave": true
   },
   "[graphql]": {
     "editor.tabSize": 2

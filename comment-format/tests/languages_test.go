@@ -29,6 +29,9 @@ func TestRegistryParity(t *testing.T) {
 		"kotlin":     "//",
 		"css":        "/*",
 		"html":       "<!--",
+		"xml":        "<!--",
+		"toml":       "#",
+		"yaml":       "#",
 		"sql":        "--",
 		"perl":       "#",
 	}

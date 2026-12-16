@@ -549,7 +549,7 @@ test("a registry alias receives the same editing behavior " +
 
 for (const [language, prefix] of [["c", "//"], ["cpp", "//"], ["csharp", "//"],
   ["java", "//"], ["rust", "//"], ["kotlin", "//"],
-  ["sql", "--"], ["perl", "#"], ["rust", "///"], ["rust", "//!"], ["csharp", "///"]]) {
+  ["sql", "--"], ["perl", "#"], ["toml", "#"], ["yaml", "#"], ["rust", "///"], ["rust", "//!"], ["csharp", "///"]]) {
   test(`${language} ${prefix} line actions continue and remove bullets`, () => {
     assert.equal(enter(`${prefix} - first|`, language), `${prefix} - first\n${prefix} - `);
     assert.equal(enter(`${prefix} - |`, language, 4, planBackspace), `${prefix} `);
@@ -564,6 +564,12 @@ test("HTML actions preserve delimiters without adding star decoration", () => {
   assert.equal(enter("<!--\n- first|\n- second\n-->", "html"), "<!--\n- first\n- \n- second\n-->");
   assert.equal(enter("<!--\n- |\n-->", "html", 4, planBackspace), "<!--\n\n-->");
   assert.equal(enter("<!--\ntext -->|", "html"), null);
+});
+
+test("XML actions preserve delimiters without adding star decoration", () => {
+  assert.equal(enter("<!--\n- first|\n- second\n-->", "xml"), "<!--\n- first\n- \n- second\n-->");
+  assert.equal(enter("<!--\n- |\n-->", "xml", 4, planBackspace), "<!--\n\n-->");
+  assert.equal(enter("<!--\ntext -->|", "xml"), null);
 });
 
 test("Rust inner documentation delimiters survive Enter", () => {
@@ -593,3 +599,14 @@ test("HTML embedded actions stop at tag lines and non-JavaScript script types", 
   assert.equal(enter("<style type=text/less>\n/* - text| */\n</style>", "html"), null);
   assert.equal(enter("<script>\n/**\n * @param value text|\n */\n</script>", "html"), null);
 });
+
+for (const [language, source] of [
+  ["yaml", "value: >\n  # - first|"],
+  ["yaml", "value: 'text\n  # - first|\n  end'"],
+  ["toml", "value = \"\"\"\n# - first|\n\"\"\""],
+  ["xml", "<![CDATA[\n<!-- - first| -->\n]]>"],
+]) {
+  test(`${language} actions leave scalar data alone: ${source}`, () => {
+    assert.equal(enter(source, language), null);
+  });
+}

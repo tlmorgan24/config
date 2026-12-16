@@ -23,6 +23,18 @@
       "scanner": "sql",
       "documentCommand": "comment-format"
     },
+    "xml": {
+      "scanner": "xml",
+      "documentCommand": "comment-format"
+    },
+    "toml": {
+      "scanner": "toml",
+      "documentCommand": "comment-format"
+    },
+    "yaml": {
+      "scanner": "yaml",
+      "documentCommand": "comment-format"
+    },
     "html": {
       "scanner": "html",
       "documentCommand": "comment-format"

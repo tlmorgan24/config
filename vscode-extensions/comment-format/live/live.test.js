@@ -1225,7 +1225,7 @@ test("deletion creating an extra table item does not restructure the row", async
 
 for (const [language, prefix] of [["c", "//"], ["cpp", "//"], ["csharp", "//"],
   ["java", "//"], ["rust", "//"], ["kotlin", "//"],
-  ["sql", "--"], ["perl", "#"], ["rust", "///"], ["rust", "//!"], ["csharp", "///"]]) {
+  ["sql", "--"], ["perl", "#"], ["toml", "#"], ["yaml", "#"], ["rust", "///"], ["rust", "//!"], ["csharp", "///"]]) {
   test(`${language} ${prefix} live wrapping preserves caret and marker`, async () => {
     const h = harness(`${prefix} alpha beta gamma delt|`, language, prefix === "#" ? 23 : 24);
     h.type("a"); await h.drain();
@@ -1235,6 +1235,15 @@ for (const [language, prefix] of [["c", "//"], ["cpp", "//"], ["csharp", "//"],
 
 test("HTML live wrapping preserves delimiters and plain body", async () => {
   const h = harness("<!--\nalpha beta gamma delt|\n-->", "html", 21);
+  h.type("a"); await h.drain();
+  assert.equal(h.output(), "<!--\nalpha beta gamma\ndelta|\n-->");
+  await h.enter(); await h.drain();
+  h.type("new"); await h.drain();
+  assert.equal(h.output(), "<!--\nalpha beta gamma\ndelta\nnew|\n-->");
+});
+
+test("XML live wrapping preserves delimiters and plain body", async () => {
+  const h = harness("<!--\nalpha beta gamma delt|\n-->", "xml", 21);
   h.type("a"); await h.drain();
   assert.equal(h.output(), "<!--\nalpha beta gamma\ndelta|\n-->");
   await h.enter(); await h.drain();
@@ -1280,3 +1289,15 @@ test("HTML non-code script data receives no live edits", async () => {
   );
   assert.equal(h.editor.edits.length, 0);
 });
+
+for (const [language, source] of [
+  ["yaml", "value: >\n  # alpha beta gamma delt|"],
+  ["toml", "value = \"\"\"\n# alpha beta gamma delt|\n\"\"\""],
+  ["xml", "<![CDATA[\n<!-- alpha beta gamma delt| -->\n]]>"],
+]) {
+  test(`${language} live reflow leaves scalar data alone`, async () => {
+    const h = harness(source, language, 21);
+    h.type("a"); await h.drain();
+    assert.equal(h.output(), source.replace("|", "a|"));
+  });
+}

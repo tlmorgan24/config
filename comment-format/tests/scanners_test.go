@@ -112,9 +112,9 @@ type commentStyle struct{ open, close string }
 func commentStyles(name string) []commentStyle {
 	styles := []commentStyle{{"/*", "*/"}, {"/**", "*/"}}
 	switch name {
-	case "html":
+	case "html", "xml":
 		return []commentStyle{{"<!--", "-->"}}
-	case "perl", "python", "shell":
+	case "perl", "python", "shell", "toml", "yaml":
 		return []commentStyle{{"#", ""}}
 	case "css":
 		return styles
