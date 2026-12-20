@@ -136,8 +136,29 @@ if command -v code >/dev/null; then
   done
 fi
 
-# Open coding and documentation files in VS Code. Leave HTML as default (opens in Safari, which can
-# be desirable).
+# Open SVG, HTML, XHTML and WebM files in Safari (I set these explicitly because I noticed Chrome
+# could become the default for them if installed).
+osascript -l JavaScript <<'JXA'
+ObjC.import('AppKit');
+ObjC.import('CoreServices');
+
+function run() {
+    var bundleID = $('com.apple.Safari');
+    var application = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier(bundleID);
+    if (!ObjC.unwrap(application.path)) {
+        console.log("warning: Safari isn't installed; skipping its file associations.");
+        return;
+    }
+    ['public.svg-image', 'public.html', 'public.xhtml', 'org.webmproject.webm'].forEach(function (identifier) {
+        var status = $.LSSetDefaultRoleHandlerForContentType($(identifier), 0xffffffff, bundleID);
+        if (status !== 0) {
+            throw new Error("Couldn't associate " + identifier + ' with Safari (error ' + status + ').');
+        }
+    });
+}
+JXA
+
+# Open coding and documentation files in VS Code. Leave the existing HTML default alone.
 osascript -l JavaScript <<'JXA'
 ObjC.import('AppKit');
 ObjC.import('CoreServices');
