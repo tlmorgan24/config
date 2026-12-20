@@ -156,6 +156,7 @@ alias rg='rg --engine=auto'
 
 source "${${(%):-%x}:A:h}/.zsh/rg/rg.zsh"
 source "${${(%):-%x}:A:h}/.zsh/fd/fd.zsh"
+source "${${(%):-%x}:A:h}/.zsh/curl.zsh"
 source "${${(%):-%x}:A:h}/.zsh/filesystem.zsh"
 source "${${(%):-%x}:A:h}/.zsh/convert.zsh"
 source "${${(%):-%x}:A:h}/.zsh/git.zsh"
