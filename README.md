@@ -157,6 +157,10 @@ I keep `SH_WORD_SPLIT` and `GLOB_SUBST` off, and set IFS to be `\n`. This means 
 
 Note fzf provides ctrl+r (search command history) ctrl+t (search for file/directory) and alt+c (search for directory to cd into) shortcuts, but these are superseded by my ctrl+r, ctrl+f, and cd. My ctrl+r replaces fzf's, but ctrl+t and alt+c remain available if desired.
 
+### Networking
+
+* `curl-waterfall https://example.com` - show network timing measurements outputted/derived from `curl` and display them as a waterfall. Use `--width n` to set the chart width to `n` characters.
+
 ### General utilities
 
 * ctrl+z then cmd+enter - queue commands. While a command runs, press ctrl+z to suspend it, then type the next command and press cmd+enter to queue it and resume the first. Queued commands run in turn once the previous one succeeds (ctrl+z then cmd+enter again to queue more). cmd+enter on an empty line just resumes without adding anything more to queue. A failure, ctrl+c, or `unqueue` drops the queue. `requeue` repopulates and executes the queue. E.g. if `cmd` fails, running `cmd && requeue` retries it with the same queue that the previous failure dropped.

@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Measure one HTTP(S) response with curl and draw a terminal waterfall."""
+
+import argparse
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+
+
+def milliseconds(seconds):
+    return f'{seconds * 1000:.0f} ms'
+
+
+def render(data, width, colour=True):
+    """Render cumulative measurements and intervals on one shared time axis."""
+    dns, tcp, tls, pre, first, total = (
+        float(data['time_' + key]) for key in
+        ('namelookup', 'connect', 'appconnect', 'pretransfer', 'starttransfer', 'total')
+    )
+    post = data.get('time_posttransfer')
+    sent = float(post) if post is not None else pre
+    rtt = tcp - dns if tcp > dns and data.get('num_connects', 1) else None
+    server = first - sent - rtt if rtt is not None else None
+    lines = []
+    for label, value in (
+        ('DNS resolution finished:', dns),
+        ('TCP handshake finished:', tcp),
+        ('TLS handshake finished:', tls if tls else None),
+        ('Start sending request:', pre),
+        ('Finish sending request:', sent if post is not None else None),
+        ('First byte received:', first),
+        ('Last byte received:', total),
+    ):
+        if label == 'Finish sending request:' and post is None:
+            continue
+        lines.append(f'{label:<27} {milliseconds(value):>10}' if value is not None
+                     else f'{label:<27} {"n/a":>10}')
+
+    # Round the axis up to readable multiples of 1, 2 or 5.
+    step = max(total * 1000 / 4, 0.001)
+    power = 10 ** math.floor(math.log10(step))
+    step = next(n * power for n in (1, 2, 5, 10) if n * power >= step)
+    intervals = max(1, math.ceil(total * 1000 / step))
+    limit = step * intervals / 1000
+    def position(value):
+        # Ticks sit at character centres: offset bar edges by half a cell.
+        return 1 + max(0, min(width * 2, round(value / limit * width * 2)))
+
+    def bar(start, end):
+        left, right = position(start), position(end)
+        # Keep positive intervals visible at half-character precision.
+        if end > start and right == left:
+            left = min(left, width * 2)
+            right = left + 1
+        cells = [0] * (width + 1)
+        for half in range(left, right):
+            cells[half // 2] |= 1 << (half % 2)
+        return ''.join(' ▌▐█'[cell] for cell in cells)
+
+    labels = [' '] * (width + 12)
+    ticks = ['─'] * (width + 1)
+    for index in range(intervals + 1):
+        column = round(index * width / intervals)
+        label = f'{index * step:g}'
+        labels[column:column + len(label)] = label
+        ticks[column] = '│'
+    lines += ['', '         ' + ''.join(labels).rstrip() + ' ms',
+              '         ' + ''.join(ticks)]
+
+    stages = [('DNS', 0, dns), ('TCP', dns, tcp)]
+    if tls:
+        stages.append(('TLS', tcp, tls))
+    send_row = len(stages)
+    send_end = sent if post is not None else pre + max(0, first - pre - (rtt or 0))
+    stages += [('Send', pre, send_end), ('Wait', sent, first), ('Receive', first, total)]
+
+    # TTFB and Response share horizontal space on separate rows.
+    ttfb_text = f'TTFB {milliseconds(first)}'
+    ttfb_width = (len(ttfb_text) if send_row == 2
+                  else max(len('TTFB'), len(milliseconds(first))))
+    response_width = max(len('Response'), len(milliseconds(total - pre)))
+    response_column = 2
+    total_column = max(ttfb_width + 3, response_column + response_width + 3)
+    last_row = len(stages) - 1
+    brackets = [[' '] * (total_column + 2 + max(5, len(milliseconds(total))))
+                for _ in stages]
+
+    def write(row, column, text):
+        brackets[row][column:column + len(text)] = text
+
+    for row in range(len(stages)):
+        if row < last_row:
+            write(row, 0, '│')
+        if row >= send_row:
+            write(row, response_column, '│')
+        write(row, total_column, '│')
+    write(0, 0, '┐' + '─' * (total_column - 1) + '┐')
+    write(last_row - 1, 0, '┘')
+    if send_row > 2:
+        write(send_row, 0, '├' + '─' * (response_column - 1) + '┐')
+    else:
+        write(send_row, response_column - 1, '─┐')
+    write(last_row, 0, '─' * response_column + '┴'
+          + '─' * (total_column - response_column - 1) + '┘')
+    if send_row == 2:
+        write(1, 2, ttfb_text)
+    else:
+        write(1, 2, 'TTFB')
+        write(2, 2, milliseconds(first))
+    write(send_row, response_column + 2, 'Response')
+    write(send_row + 1, response_column + 2, milliseconds(total - pre))
+    write(1, total_column + 2, 'Total')
+    write(2, total_column + 2, milliseconds(total))
+
+    overlap = sent > first
+    for row, (label, start, end) in enumerate(stages):
+        duration = milliseconds(end - start) if end >= start else 'overlap'
+        stage_bar = bar(start, end)
+        if label == 'Send' and post is None:
+            duration = '? ms'
+            stage_bar = stage_bar.translate(str.maketrans('█▐▌', '▒🮍🮌'))
+        lanes = ''.join(brackets[row])
+        line = f'{label:<9}{stage_bar} {duration:>10}'
+        if label == 'Send' and post is None and colour:
+            line = '\033[31m' + line + '\033[0m'
+        lines.append(f'{line}  {lanes}'.rstrip())
+
+    # Request/response overlap and negative estimates cannot be split into serial stages.
+    lines.append('')
+    for label, start, end, value in (
+        ('RTT', sent, sent + (rtt or 0), rtt),
+        ('Server', sent + (rtt or 0) / 2, first - (rtt or 0) / 2, server),
+    ):
+        valid = value is not None and value >= 0 and (label == 'RTT' or not overlap)
+        estimate_bar = bar(start, end) if valid else ' ' * (width + 1)
+        if label == 'RTT' and valid and server is not None and server >= 0 and not overlap:
+            # Model equal outward and return journeys around server processing.
+            outward = bar(sent, sent + rtt / 2)
+            inward = bar(first - rtt / 2, first)
+            halves = {' ': 0, '▌': 1, '▐': 2, '█': 3}
+            estimate_bar = ''.join(' ▌▐█'[halves[left] | halves[right]]
+                                   for left, right in zip(outward, inward))
+        duration = milliseconds(value) if valid else 'n/a'
+        lines.append(f'{label:<9}{estimate_bar} {duration:>10}')
+    lines += ['', 'RTT and Server are estimates based on TCP connection setup.']
+    if post is None:
+        lines.append('curl < 8.10: Send is included in Wait and cannot be separated; its red bar shows a theoretical maximum.')
+    if rtt is None:
+        lines.append('No measurable new TCP handshake; RTT and Server are unavailable.')
+    elif server < 0 or overlap:
+        lines.append('Timings do not support a non-negative serial server estimate; shown as n/a.')
+    if overlap:
+        lines.append('Request and response overlap; Send and Receive can overlap on the time axis.')
+    if data.get('proxy_used') or any(os.environ.get(key) for key in
+                                       ('https_proxy', 'HTTPS_PROXY', 'http_proxy',
+                                        'HTTP_PROXY', 'all_proxy', 'ALL_PROXY')):
+        lines.append('A proxy may be in use; connection timings can include the proxy.')
+    return '\n'.join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, epilog=(
+        'Requires Python 3 and curl 7.70+. Does not follow redirects.'))
+    parser.add_argument('url', help='URL to request (quote URLs containing shell punctuation)')
+    parser.add_argument('--width', type=int, help='waterfall width in characters')
+    args = parser.parse_args()
+    width = args.width if args.width is not None else max(
+        16, min(60, shutil.get_terminal_size((110, 24)).columns - 63))
+    if width < 16 or width > 240:
+        parser.error('--width must be between 16 and 240')
+    try:
+        result = subprocess.run([
+            'curl', '-q', '--silent', '--show-error', '--globoff',
+            '--proto', '=http,https', '--output', os.devnull,
+            '--write-out', '%{json}', '--url', args.url,
+        ], stdout=subprocess.PIPE, text=True)
+        if result.returncode:
+            return result.returncode
+        data = json.loads(result.stdout)
+        print(render(data, width, colour=sys.stdout.isatty() and 'NO_COLOR' not in os.environ))
+    except (OSError, ValueError, KeyError) as error:
+        print(f'curl-waterfall: {error} (requires curl 7.70+)', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
