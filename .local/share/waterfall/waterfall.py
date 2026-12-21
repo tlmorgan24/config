@@ -53,7 +53,7 @@ def render(data, width, colour=True):
     send_known = data.get('send_known', True)
     wait = data.get('durations', {}).get('Wait',
                     first - sent if first is not None and sent is not None else None)
-    server = wait - rtt if wait is not None and rtt is not None and send_known else None
+    server = wait - rtt if wait is not None and rtt is not None else None
     response = data.get('response', total - pre if pre is not None else None)
     not_applicable = data.get('not_applicable', set())
 
@@ -146,7 +146,7 @@ def render(data, width, colour=True):
         write(send_row, 1, '─' * (response_column - 1) + '┐', response_colour)
     else:
         write(send_row, response_column - 1, '─┐', response_colour)
-    write(last_row, 0, '─' * response_column + '┴', response_colour)
+    write(last_row, 0, '─' * response_column + '┘', response_colour)
     write(last_row, response_column + 1,
           '─' * (total_column - response_column - 1) + '┘', total_colour)
     if send_row == 2:
@@ -188,7 +188,9 @@ def render(data, width, colour=True):
         line = f'{label:<9}{stage_bar} {duration:>{duration_width}}'
         value = measured.get(label, end - start if start is not None and end is not None else None)
         negative = value is not None and value < 0 and label not in not_applicable
-        if colour and (negative or (label == 'Send' and not send_known)):
+        if colour and label == 'Send' and not send_known:
+            line = '\033[97m' + line + '\033[0m'
+        elif colour and negative:
             line = '\033[31m' + line + '\033[0m'
         lines.append(f'{line}  {lanes}'.rstrip())
 
@@ -220,7 +222,9 @@ def render(data, width, colour=True):
             lines.append(f'{label:<9}{estimate_bar} {duration:>{duration_width}}')
         lines += ['', 'RTT and Server are estimates based on TCP connection setup.']
     if not send_known:
-        lines.append('curl < 8.10: Send is included in Wait and cannot be separated; its red bar shows a theoretical maximum.')
+        lines.append(
+            'curl < 8.10: Send is included in Wait and cannot be separated; '
+            'its grey bar shows a theoretical maximum and it is assumed zero in calculating Server.')
     if can_estimate_rtt and ((server is not None and server < 0) or overlap):
         lines.append('Timings do not support a non-negative serial server estimate; shown as ?.')
     if overlap:

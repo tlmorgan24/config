@@ -159,7 +159,10 @@ Note fzf provides ctrl+r (search command history) ctrl+t (search for file/direct
 
 ### Networking
 
-* `curl` is wrapped to have a `--wf`/`--waterfall` option to show network timings as a waterfall. Use `--width n` to set the chart width. Waterfall mode measures one HTTP(S) transfer: redirects, retries, multiple URLs, configuration files, remote filename output and custom `--write-out` are rejected.
+* `curl` is wrapped to have a `--wf`/`--waterfall` option to show network timings as a waterfall. If waterfall is enabled:
+  * `--width n` sets chart width
+  * `--runs n` does same request `n` times in a fresh curl process, and reports the xth-percentile with x determined by the `-px` option. E.g. `-p90 --runs 20` reports p90 timings across 20 runs. `-px` without `--runs` defaults to 10 runs; `--runs` without `-px` defaults to p50 (median). Bare `-p` retains curl’s `--proxytunnel` meaning. 
+  * Each run measures one HTTP(S) transfer: redirects, retries, multiple URLs, configuration files, remote filename output and custom `--write-out` are rejected.
 * `har recording.har` - show network timings waterfall for each request in a HAR file, in its recorded entry order. Use `--entry n` to select one request by its 1-based position; `--width n` to set the chart width.
 
 ### General utilities
