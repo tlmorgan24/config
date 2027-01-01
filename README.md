@@ -314,7 +314,7 @@ output = !ls                 # Store stdout of command as string
 ### GitHub
 
 * `pr [options]` - pushes current branch and creates PR to merge it into main. The .md file passed with `--md <filepath>` (anywhere among the options) is parsed to use its level-1 header (e.g. `# My PR title`) as the PR title and the rest of the file as the body (assuming no other level-1 headers). Other options (e.g. `--draft`) are passed to `gh pr create`, except title/body options can't be combined with `--md`. If neither these nor `--md` are provided, will be prompted to enter title and body manually.
-* `repo [gh repo create options] <path>` - creates a private GitHub repo (unless `--public`/`--internal` passed) set as the origin of the directory specified by `<path>`. If directory exists (e.g. `.`), it is `git init`ed (if not already), and any commits are pushed. If the directory doesn't exist, it is created and `git init`ed. Refuses if the directory already has an `origin` remote.
+* `repo [gh repo create options] <path>` - creates private GitHub repo (unless `--public`/`--internal` passed) set as the origin of the directory specified by `<path>`. Last component of path == name of repo. If the directory exists (e.g. `.`), it is `git init`ed (if not already) and any commits are pushed. Refuses if the directory already has an `origin` remote. If the directory doesn't exist, the repo is created and then `git clone`d.
 
 ### Interactive tools
 
