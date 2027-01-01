@@ -4,8 +4,8 @@
 # multi-select (Tab to select, confirm selection with enter, sent as separate lines of
 # stdout). Selections are kept while moving between directories, and the header shows how many there
 # are, along with the directory being browsed. If initial directory not provided, assume current
-# working directory. From the initial directory, can interactively browse by pressing alt+left to come
-# out of the directory (with the cursor on the directory just left), alt+right to go into the
+# working directory. From the initial directory, can interactively browse by pressing left to come
+# out of the directory (with the cursor on the directory just left), right to go into the
 # highlighted directory. Press alt+r to instead search everything below the directory, and again to
 # go back to browsing it (both keeping the query). Press alt+s to cycle the search mode (see
 # _fzf_search_mode_opts).
@@ -66,7 +66,9 @@ browse() {
     --pointer='' --marker=''  # Use the row's own mark without fzf's leading indent.
     --tiebreak=index  # Keep equal match scores in their original order.
     --accept-nth=1  # Only output the full path.
-    --bind="alt-right:transform(browse-action in {1}),alt-left:transform(browse-action out)"
+    --bind="right:transform(browse-action in {1}),left:transform(browse-action out)"
+    # Ghostty sends Escape+b/f for Option+Left/Right; other terminals may send alt arrows.
+    --bind="alt-b:backward-char,alt-f:forward-char,alt-left:backward-char,alt-right:forward-char"
     --bind="alt-o:transform(browse-action sort)"
     --bind="alt-t:transform(browse-action type)"
     --bind="alt-h:transform(browse-action hidden)"
@@ -81,7 +83,7 @@ browse() {
     --ansi  # Preserve colours.
   )
 
-  local help=(⌥←/→ out/in ⌥s 'search mode' ⌥i insensitive ⌥r recursive ⌥o 'sort order' ⌥t types \
+  local help=(←/→ out/in ⌥←/→ 'move cursor' ⌥s 'search mode' ⌥i insensitive ⌥r recursive ⌥o 'sort order' ⌥t types \
     ⌥h 'show hidden')
   if [[ "$multi" == true ]]; then
     FZF_OPTS+=(--bind="tab:transform(browse-action mark {1})")

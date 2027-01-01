@@ -420,7 +420,7 @@ class Browse(Interactive):
         self.request("change-query(child)")
         self.wait_for(1)
         self.expected_query = ""
-        os.write(self.master, b"\x1b[1;3C")
+        os.write(self.master, b"\x1b[C")
         self.wait_for(1)
         self.wait_for_file(state / "dir", str((self.home / "files/child").resolve()) + "\n")
         os.write(self.master, b"\t")
@@ -577,24 +577,27 @@ class Browse(Interactive):
         self.process.communicate(timeout=5)
         self.assertEqual(self.process.returncode, 130)
 
-    def test_arrows_edit_query_without_changing_directory(self):
+    def test_option_arrows_move_by_character_without_changing_directory(self):
         self.wait_for(3, "fuzzy> ")
         state = self.state_directory()
         directory = (state / "dir").read_text()
-        os.write(self.master, b"\x1b[D\x1b[C")
-        self.request("change-query(child)")
-        self.wait_for(1)
-        self.expected_query = "chilXd"
-        os.write(self.master, b"\x1b[D\x1b[D\x1b[CX")
+        self.request("change-query(one two)")
+        self.expected_query = "one two"
+        self.wait_for(0)
+        self.expected_query = "one tXwo"
+        os.write(self.master, b"\x1bb\x1bbX")
+        self.wait_for(0)
+        self.expected_query = "one tXwYo"
+        os.write(self.master, b"\x1bfY")
         self.wait_for(0)
         self.assertEqual((state / "dir").read_text(), directory)
 
-    def test_alt_left_presses_reach_root(self):
+    def test_left_presses_reach_root(self):
         self.wait_for(3, "fuzzy> ")
         # browse resolves the initial path; macOS's /tmp is itself a symlink to /private/tmp.
         child = (self.home / "files").resolve()
         for directory in (self.home / "files").resolve().parents:
-            self.request("trigger(alt-left)")
+            self.request("trigger(left)")
             rows = subprocess.check_output(
                 [str(ROOT / ".local/share/browse/provide-contents"), str(directory)])
             self.wait_for(len(rows.splitlines()))
@@ -633,7 +636,7 @@ class Browse(Interactive):
         self.wait_for(0)
         os.write(self.master, b"\x1br")
         self.wait_for(1)
-        self.request("trigger(alt-left)")
+        self.request("trigger(left)")
         self.wait_for(1)
         self.request("accept")
         output, _ = self.process.communicate(timeout=5)

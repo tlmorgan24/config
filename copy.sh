@@ -198,7 +198,7 @@ function run() {
     // .go, .mod, .sum, .work, .rs, .kt, .kts, .scala, .sc, .groovy, .gradle, .dart, .pyi, .pyw,
     // .ipynb, .rmd, .jl, .rake, .gemspec, .lua, .ex, .exs, .erl, .hrl, .clj, .cljs, .cljc, .hs,
     // .lhs, .elm, .ml, .mli, .zig, .sol, .asm, .v, .sv, .vhd, .vhdl, .cmake, .fish, .ps1, .psm1,
-    // .psd1, .bat, .cmd, .awk, .sed, .jsonc, .json5, .toml, .ini, .cfg, .conf, .properties, .env,
+    // .psd1, .bat, .cmd, .awk, .sed, .jsonl, .jsonc, .json5, .toml, .ini, .cfg, .conf, .properties, .env,
     // .xsd, .xsl, .xslt, .dtd, .sql, .graphql, .gql, .proto, .prisma, .tf, .tfvars, .hcl, .nix,
     // .mdx, .rst, .adoc, .org, .tex, .bib.
     extensions.forEach(function (extension) {
