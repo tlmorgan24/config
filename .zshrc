@@ -282,3 +282,6 @@ fi
 # Split unquoted command substitution on newlines, preserving spaces and tabs. Set this after
 # third-party initialisations. Functions loaded earlier but called later still see this updated IFS.
 IFS=$'\n'
+
+# Show the corresponding documentation when a custom command receives --help.
+source "${${(%):-%x}:A:h}/.zsh/help.zsh"

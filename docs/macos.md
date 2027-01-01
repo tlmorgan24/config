@@ -31,7 +31,7 @@ Some of these are default, others are custom and applied by `./copy.sh` with `de
 * Clicking the wallpaper only shows the desktop if in Stage Manager, rather than always.
 * No gaps between tiled windows.
 
-### Scrollshot
+### `scrollshot`
 
 `scrollshot [options] output_path` - take scrolling screenshot of current Safari tab and save as PDF (if output path ends in .pdf) or PNG (otherwise).
 

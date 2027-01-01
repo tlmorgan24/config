@@ -7,6 +7,8 @@
 * `gaar` - alias for `git add -u && git restore --staged`
 * `gadr` - alias for `git add . && git restore --staged`
 
+#### Commits: `gc`, `ge` and `gf`
+
 * `gc` - like `git commit`, but allows providing message as a positional argument instead of requiring `-m` (if neither `-m` nor positional argument provided, opens editor as usual).
 * `gaac` - alias for `git add -u && gc`
 * `gadc` - alias for `git add . && gc`
@@ -20,6 +22,8 @@
 * `gadf` - alias for `git add . && gf`
 * `gapf` - alias for `git add -p . && gf`
 
+#### Logs and status
+
 * `gl` - alias for `git log --oneline`
 * `glt` - alias for `git log --graph --oneline --all` - tree view of all commits
 * `gs` - alias for `git status`
@@ -28,15 +32,28 @@
 
 * `push [options]` - pushes current branch to its upstream (if one is configured) or the same-name branch on origin (setting this as the upstream). Options (e.g. `--tags`) are passed to `git push`, except `-f`/`--force` becomes `--force-with-lease --force-if-includes`, so a force push can't overwrite remote commits you haven't integrated locally (use `git push --force` directly to overwrite them anyway).
 * `pull [options]` - merges current branch's remote into local. Options (e.g. `--rebase`) are passed to `git pull`.
+
+#### `reset-origin` and `reset-main`
+
 * `reset-origin <branch>` - resets chosen local branch to its corresponding remote branch, keeping uncommitted changes (aborts if any are in files that differ from the remote branch). The remote branch is automatically fetched. If the local branch has commits that the remote branch doesn't, lists them and asks for confirmation before dropping them.
 * `reset-main` - equivalent to `reset-origin main`
+
+#### `rebase-origin` and `rebase-main`
+
 * `rebase-origin <branch> [options]` - rebases current branch onto chosen remote branch. The remote branch is automatically fetched before the rebase. Options (e.g. `--autostash`) are passed to `git rebase`.
 * `rebase-main [options]` - equivalent to `rebase-origin main [options]`
+
+#### `merge-origin` and `merge-main`
+
 * `merge-origin <branch> [options]` - merges chosen remote branch into current branch. The remote branch is automatically fetched before the merge. Options (e.g. `--no-ff`) are passed to `git merge`.
 * `merge-main [options]` - equivalent to `merge-origin main [options]`
 
 ### Other
+
 * `restore [options] <path>` - like `git restore` (with same options), but defaults to `--staged --worktree` and asks for confirmation before overwriting untracked files. 
+
+#### `clonecd` and `clonecode`
+
 * `clonecd [flags] <repository> [directory]` - like `git clone`, but then `cd`s into the cloned repository. Arguments are same as `git clone`.
 * `clonecode [flags] <repository> [directory]` - like `clonecd`, but also opens the repository in VS Code.
 
@@ -53,4 +70,6 @@
 * `checkout` - interactive `git checkout` of any commit, using same tool as `rebase`, but just to look around the graph of all branches, with the preview showing the diff of the highlighted commit. Starts on the current commit (HEAD). Choose the commit to check out (leaving HEAD detached there) by pressing enter. If given any arguments, runs `git checkout` with them directly (non-interactive).
 * `switch` - interactive `git switch` that previews the logs of each branch. Type to fuzzy search, navigate with up/down arrows. Choose the branch to switch to by pressing enter. If given any arguments, runs `git switch` with them directly (non-interactive).
 
+<!-- help: rebase pick drop -->
 Note (to make the tools work intuitively), `pick` can mark any commit HEAD doesn't already contain, whereas `rebase` and `drop` can only mark commits it DOES contain (with further limitations if there are merge commits).
+<!-- /help -->

@@ -1,3 +1,5 @@
+### `convert`
+
 Provides a simple, consistent interface for all sorts of file conversions.
 
 Usage: `convert [options] <source> <destination or extension>`

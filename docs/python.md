@@ -1,6 +1,8 @@
+### `python`, `pip` and `pip3`
+
 `python` is an alias for `python3`. `uv` is used to manage virtual environments, and `pip`/`pip3` are set up to run `uv pip`. Python defaults to its own personal venv, with ipython and useful packages for interactive work. Activating another venv takes precedence.
 
-### ipython
+### `py` and `ipython`
 
 `py` launches `ipython` with `from math import *; from statistics import *; from numpy import argmin, argmax, argsort, percentile` run automatically at startup.
 

@@ -25,6 +25,7 @@ rsync -av "${test_excludes[@]}" \
   --exclude='.gitignore' \
   --exclude='/README.md' \
   --exclude='/VERSIONS.md' \
+  --exclude='/docs/' \
   --exclude='/cmdlog/' \
   --exclude='/git-tools/' \
   --include='/comment-format/' \
@@ -38,6 +39,11 @@ rsync -av "${test_excludes[@]}" \
   --exclude='/versions.sh' \
   "$script_dir/" \
   "$HOME/"
+
+# Install generated command help so it works without the original config repo.
+help_dir="$HOME/.local/share/config-help"
+python3 "$script_dir/.local/share/config-help/build.py" "$script_dir/docs" > "$help_dir/commands.zsh.tmp"
+mv "$help_dir/commands.zsh.tmp" "$help_dir/commands.zsh"
 
 # Ensure custom commands are accessible.
 ZPROFILE="$HOME/.zprofile"  # Best place to put PATH exports

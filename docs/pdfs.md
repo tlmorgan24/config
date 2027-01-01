@@ -1,4 +1,4 @@
-### Reslice
+### `reslice`
 
 `reslice [options] input.pdf output.pdf` - re-paginate a PDF by treating its pages as one vertical strip, scaling to the target width, and cutting into new pages. Text stays selectable and vector graphics stay vector; links and bookmarks are not carried over.
 
@@ -8,7 +8,7 @@
 
 E.g.: `reslice --page a4 -C 0.1 capture.pdf paginated.pdf`.
 
-### Cropping PDFs
+### `pdfcrop`
 
 Usage: `pdfcrop [options] <input-path> <output-path> `
 

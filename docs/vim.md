@@ -1,4 +1,9 @@
+### `vim`
+
 * Run `vim file:number` to open a file at a specific line (still accepts the usual `vim file +number` syntax).
+
+### Keybindings
+
 * Mouse click -	move cursor
 * Mouse drag - enter visual mode and select dragged-over region
 * shift+mouse drag (not in VS Code) - terminal selection (rather than vim selection), copyable to clipboard with cmd+c
